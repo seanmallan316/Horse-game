@@ -103,14 +103,16 @@ func play(name: String, volume := 0.0) -> void:
 	var u := _ui[_ui_i]
 	_ui_i = (_ui_i + 1) % _ui.size()
 	u.stream = HorseFX._load("res://assets/audio/%s.wav" % name)
-	u.volume_db = volume
+	# a touch of variation so repeated interface sounds never feel canned
+	u.pitch_scale = randf_range(0.97, 1.03) if name.begins_with("ui_") else 1.0
+	u.volume_db = volume + randf_range(-0.8, 0.4)
 	u.play()
 
 
 func _process(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 2.0)
-	_wind.volume_db = lerpf(_wind.volume_db, linear_to_db(0.12 + wind_amount * 0.35), k)
-	_rush.volume_db = lerpf(_rush.volume_db, linear_to_db(maxf(speed_factor * speed_factor * 0.6, 0.001)), k)
+	_wind.volume_db = lerpf(_wind.volume_db, linear_to_db(0.1 + wind_amount * 0.3), k)
+	_rush.volume_db = lerpf(_rush.volume_db, linear_to_db(maxf(speed_factor * speed_factor * 0.32, 0.001)), k)
 	_rain.volume_db = lerpf(_rain.volume_db, linear_to_db(maxf(rain_amount * 0.7, 0.001)), k)
 	_rain_heavy.volume_db = lerpf(_rain_heavy.volume_db, linear_to_db(maxf((rain_amount - 0.6) * 1.5, 0.001)), k)
 	_grass.volume_db = lerpf(_grass.volume_db, linear_to_db(maxf(grass_amount * 0.35, 0.001)), k)

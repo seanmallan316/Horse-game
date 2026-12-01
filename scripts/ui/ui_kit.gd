@@ -27,20 +27,17 @@ static func load_fonts() -> void:
 	if display:
 		return
 	var fb: Array[Font] = [ThemeDB.fallback_font]
-	var cz := FontFile.new()
-	cz.load_dynamic_font("res://assets/fonts/Cinzel-VF.ttf")
+	var cz: FontFile = (load("res://assets/fonts/Cinzel-VF.ttf") as FontFile).duplicate()
 	cz.fallbacks = fb
 	var dv := FontVariation.new()
 	dv.base_font = cz
 	dv.variation_opentype = {"wght": 700}
 	dv.spacing_glyph = 1
 	display = dv
-	var dc := FontFile.new()
-	dc.load_dynamic_font("res://assets/fonts/CinzelDecorative-Bold.ttf")
+	var dc: FontFile = (load("res://assets/fonts/CinzelDecorative-Bold.ttf") as FontFile).duplicate()
 	dc.fallbacks = fb
 	deco = dc
-	var cg := FontFile.new()
-	cg.load_dynamic_font("res://assets/fonts/CormorantGaramond-VF.ttf")
+	var cg: FontFile = (load("res://assets/fonts/CormorantGaramond-VF.ttf") as FontFile).duplicate()
 	cg.fallbacks = fb
 	var bv := FontVariation.new()
 	bv.base_font = cg

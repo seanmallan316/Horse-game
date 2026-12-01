@@ -27,6 +27,20 @@ var _discover_t := 0.0
 var _travelling := false
 
 
+## Debug: captures the master mix to a WAV (checks levels and what is audible).
+func _record_audio(path: String, secs: float) -> void:
+	var rec := AudioEffectRecord.new()
+	AudioServer.add_bus_effect(0, rec)
+	rec.set_recording_active(true)
+	await get_tree().create_timer(secs, true, false, true).timeout
+	rec.set_recording_active(false)
+	var w := rec.get_recording()
+	if w:
+		w.save_to_wav(path)
+	print("RECAUDIO saved ", path, " ", w.get_length() if w else -1.0)
+	get_tree().quit()
+
+
 func _trace(label: String) -> void:
 	if _args.has("trace"):
 		print("TRACE %6d ms  %s" % [Time.get_ticks_msec(), label])
@@ -101,6 +115,8 @@ func _ready() -> void:
 	if _args.has("weather"):
 		atmosphere.set_weather(_args.weather)
 		atmosphere._w = Atmosphere.WEATHER[_args.weather].duplicate()
+	if _args.has("recaudio"):
+		_record_audio(String(_args.recaudio), float(_args.get("secs", "12")))
 	var demo: String = _args.get("demo", "")
 	if demo == "intro":
 		SaveData.state.intro_played = false

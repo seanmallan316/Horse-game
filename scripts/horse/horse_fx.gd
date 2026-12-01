@@ -16,6 +16,7 @@ var _streams := {}
 var _pool: Array[AudioStreamPlayer3D] = []
 var _pool_i := 0
 var _breath: AudioStreamPlayer3D
+var _calm: AudioStreamPlayer3D     # resting breaths while standing or walking
 var _voice: AudioStreamPlayer3D
 var _tack: AudioStreamPlayer3D
 var _dust: GPUParticles3D
@@ -54,6 +55,15 @@ func _ready() -> void:
 	_voice.unit_size = 10.0
 	_voice.bus = "SFX"
 	add_child(_voice)
+	_calm = AudioStreamPlayer3D.new()
+	_calm.unit_size = 2.5
+	_calm.max_distance = 14.0
+	_calm.bus = "SFX"
+	_calm.stream = _load("res://assets/audio/breath_loop.wav", true)
+	_calm.volume_db = -60.0
+	add_child(_calm)
+	if _calm.stream:
+		_calm.play(randf() * 5.0)
 	_tack = AudioStreamPlayer3D.new()
 	_tack.unit_size = 3.0
 	_tack.bus = "SFX"
@@ -76,11 +86,20 @@ static func _load(path: String, loop := false) -> AudioStream:
 	var key := path + ("#loop" if loop else "")
 	if _cache.has(key):
 		return _cache[key]
-	if not ResourceLoader.exists(path):
+	# recorded loops and long one-shots ship as OGG Vorbis, short hits as WAV
+	var ogg := path.get_basename() + ".ogg"
+	if ResourceLoader.exists(ogg):
+		path = ogg
+	elif not ResourceLoader.exists(path):
 		_cache[key] = null
 		return null
 	var s: AudioStream = load(path)
-	if loop and s is AudioStreamWAV:
+	if s is AudioStreamOggVorbis:
+		if loop:
+			var o := (s as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+			o.loop = true
+			s = o
+	elif loop and s is AudioStreamWAV:
 		var w := (s as AudioStreamWAV).duplicate() as AudioStreamWAV
 		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		w.loop_end = int(w.get_length() * w.mix_rate)
@@ -159,7 +178,8 @@ func _on_footfall(surface: String, pos: Vector3, strength: float) -> void:
 	pl.stream = set[randi() % set.size()]
 	pl.global_position = pos
 	pl.pitch_scale = randf_range(0.9, 1.12)
-	pl.volume_db = linear_to_db(clampf(strength, 0.2, 1.0)) + (0.0 if local_player else -4.0)
+	# hoofbeats lead the mix: the rider's own horse sits right under the camera
+	pl.volume_db = linear_to_db(clampf(strength, 0.25, 1.0)) + (3.0 if local_player else -3.0)
 	pl.play()
 	var sp := absf(horse.speed)
 	var back := -horse.forward()
@@ -179,7 +199,7 @@ func _on_footfall(surface: String, pos: Vector3, strength: float) -> void:
 	# stride-locked rhythm: one breath per stride at the canter/gallop
 	_stride_count += 1
 	if sp > 6.5 and _stride_count % 4 == 0:
-		_play(_breath, "gallop_breath_%d" % (randi() % 3 + 1), -6.0 + (1.0 - horse.stamina / maxf(horse.stats.get("stamina", 100.0), 1.0)) * 6.0)
+		_play(_breath, "gallop_breath_%d" % (randi() % 3 + 1), -2.0 + (1.0 - horse.stamina / maxf(horse.stats.get("stamina", 100.0), 1.0)) * 6.0)
 		_breath.global_position = horse.rig.bone_world("Head_end").origin
 		if Game.cold > 0.3:
 			_burst(_vapor, _breath.global_position, 4, horse.forward() * (sp * 0.5) + Vector3(0, -0.3, 0), 0.25)
@@ -263,6 +283,12 @@ func _on_landed(impact: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _calm and is_instance_valid(horse) and horse.rig and horse.rig.skeleton:
+		# soft resting breaths fade in when the horse stands or walks, out when it works
+		var sp := absf(horse.speed)
+		var want := (1.0 - smoothstep(1.5, 3.5, sp)) * (0.55 + 0.45 * horse.rig.effort)
+		_calm.volume_db = lerpf(_calm.volume_db, linear_to_db(maxf(want * 0.5, 0.0005)), 1.0 - exp(-delta * 2.0))
+		_calm.global_position = horse.rig.bone_world("Head_end").origin
 	if absf(horse.speed) > 10.0:
 		_gallop_time += delta
 	elif absf(horse.speed) < 1.0 and _gallop_time > 15.0:

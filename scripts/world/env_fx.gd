@@ -22,6 +22,7 @@ var _river: AudioStreamPlayer
 var _thunder: AudioStreamPlayer
 var _eagle_t := 40.0
 var _neigh_t := 30.0
+var _gust_t := 20.0
 var _one: AudioStreamPlayer
 
 
@@ -260,6 +261,12 @@ func _ambience(delta: float, cp: Vector3, night: float, rain: float) -> void:
 		_eagle_t = randf_range(50.0, 120.0)
 		if night < 0.3:
 			_play_one("eagle_cry", -10.0)
+	# gusts sweep through when the wind is up
+	_gust_t -= delta * (0.4 + Audio.wind_amount * 1.6)
+	if _gust_t <= 0.0:
+		_gust_t = randf_range(18.0, 40.0)
+		if Audio.wind_amount > 0.25:
+			_play_one("wind_gust_%d" % (randi() % 2 + 1), -14.0 + Audio.wind_amount * 6.0)
 	if _neigh_t <= 0.0:
 		_neigh_t = randf_range(40.0, 90.0)
 		_play_one("distant_neigh", -12.0)
