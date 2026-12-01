@@ -258,12 +258,21 @@ void fragment() {
 	float hoof = 1.0 - smoothstep(0.08 + leg_offset * 0.6, 0.13 + leg_offset * 0.6, p.y);
 	float growth = 0.85 + 0.15 * vnoise(vec3(atan(p.x, p.z) * 40.0, p.y * 4.0, 0.0));
 	col = mix(col, vec3(0.035, 0.03, 0.028) * growth * (1.0 + sock * 2.5), hoof);
+	// real coats are never one flat colour: soft tonal drifts, lighter hair on
+	// the barrel and flank, darker along the topline and down the legs
+	float drift = fbm(p * 2.3 + 7.0);
+	col *= mix(0.86, 1.1, drift);
+	col *= mix(1.0, 0.82, smoothstep(1.25, 1.5, p.y) * (1.0 - leg));
+	col *= mix(1.0, 0.78, leg * smoothstep(0.55, 0.2, p.y));
+	// photographed bays sit deeper and less saturated than a raw albedo pick
+	float cl = dot(col, vec3(0.3, 0.59, 0.11));
+	col = mix(vec3(cl), col, 0.8) * 0.88;
 	ALBEDO = col;
 	EMISSION = emit;
 	// a horse coat is a soft sheen, not a gloss: rough base with a fuzzy rim
-	float sheen = mix(mix(0.62, 0.46, gloss), 0.38, hoof);
-	ROUGHNESS = mix(sheen + (1.0 - grain) * 0.08, 0.22, soak) + mud_mask * 0.3;
-	SPECULAR = mix(0.3, 0.6, soak);
+	float sheen = mix(mix(0.74, 0.6, gloss), 0.42, hoof);
+	ROUGHNESS = clamp(mix(sheen + (1.0 - grain) * 0.1, 0.3, soak) + mud_mask * 0.3, 0.0, 1.0);
+	SPECULAR = mix(0.2, 0.5, soak);
 	RIM = 0.18;
 	RIM_TINT = 0.9;
 	SSS_STRENGTH = 0.12;

@@ -11,6 +11,19 @@ uniform float night = 0.0;
 uniform float cloud_dark = 0.0;   // storm clouds
 uniform vec3 sunset : source_color = vec3(1.0, 0.55, 0.3);
 uniform float sunset_amount = 0.0;
+// Photographed skies (Poly Haven "qwantani" day series). Two are blended by
+// time of day; the sun light in the scene is aimed at the sun in the photo.
+uniform sampler2D hdri_a : filter_linear, repeat_enable;
+uniform sampler2D hdri_b : filter_linear, repeat_enable;
+uniform float hdri_mix = 0.0;
+uniform float hdri_on = 0.0;
+uniform float hdri_exposure = 1.0;
+uniform float overcast = 0.0;   // rain/cloudy: flatten toward grey cloud
+
+vec3 sample_hdri(sampler2D t, vec3 d) {
+	vec2 uv = vec2(0.5 + atan(d.x, -d.z) / 6.2831853, acos(clamp(d.y, -1.0, 1.0)) / 3.14159265);
+	return texture(t, uv).rgb;
+}
 
 float cloud_density(vec2 uv) {
 	float n = texture(cloud_noise, uv).r * 0.7 + texture(cloud_detail, uv * 3.1 + vec2(0.2, 0.7)).r * 0.3;
@@ -21,9 +34,21 @@ void sky() {
 	vec3 d = EYEDIR;
 	float up = clamp(d.y, 0.0, 1.0);
 	vec3 col = mix(horizon, zenith, pow(up, 0.5));
+	if (hdri_on > 0.0) {
+		// photographed sky as the base; clouds, weather and night go on top
+		vec3 hd = d;
+		hd.y = max(hd.y, 0.002);
+		vec3 photo = mix(sample_hdri(hdri_a, normalize(hd)), sample_hdri(hdri_b, normalize(hd)), hdri_mix) * hdri_exposure;
+		float lum = dot(photo, vec3(0.3, 0.59, 0.11));
+		photo = mix(photo, vec3(lum * 0.55 + 0.05) * vec3(0.82, 0.86, 0.92), overcast);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		photo *= 1.3;
+#endif
+		col = photo;
+	}
 	// warm band near the horizon at dawn and dusk, strongest toward the sun
 	float sd0 = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(LIGHT0_DIRECTION.x, 0.0, LIGHT0_DIRECTION.z))), 0.0);
-	col = mix(col, sunset, sunset_amount * (1.0 - smoothstep(0.0, 0.35, up)) * (0.35 + 0.65 * sd0));
+	col = mix(col, sunset, (1.0 - hdri_on * 0.85) * sunset_amount * (1.0 - smoothstep(0.0, 0.35, up)) * (0.35 + 0.65 * sd0));
 	// night sky with stars
 	if (night > 0.0) {
 		col = mix(col, vec3(0.01, 0.016, 0.04) + vec3(0.02, 0.03, 0.06) * (1.0 - up), night);
@@ -60,7 +85,8 @@ void sky() {
 		col = mix(col, cc, c * fade * 0.96);
 	}
 	if (d.y < 0.0) {
-		col = mix(horizon, below, smoothstep(0.0, -0.12, d.y));
+		vec3 ground_col = hdri_on > 0.0 ? mix(col, below, 0.6) : horizon;
+		col = mix(ground_col, below, smoothstep(0.0, -0.12, d.y));
 	}
 	COLOR = col;
 }

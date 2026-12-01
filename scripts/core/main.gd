@@ -27,6 +27,11 @@ var _discover_t := 0.0
 var _travelling := false
 
 
+func _trace(label: String) -> void:
+	if _args.has("trace"):
+		print("TRACE %6d ms  %s" % [Time.get_ticks_msec(), label])
+
+
 func _ready() -> void:
 	Game.main = self
 	for a in OS.get_cmdline_user_args():
@@ -43,18 +48,23 @@ func _ready() -> void:
 	if _args.has("shot"):
 		process_mode = Node.PROCESS_MODE_ALWAYS   # screenshots must fire even while a menu pauses the game
 	_make_materials()
+	_trace('_make_materials()')
 	atmosphere = Atmosphere.new()
 	add_child(atmosphere)
 	atmosphere.setup(mats.grass, mats.cloud_noise, mats.cloud_detail, Game.quality)
+	_trace('atmosphere.setup(mats.grass, mats.cloud_noise, mats.cloud_detail, Game.quality)')
 	terrain = preload("res://scripts/world/terrain.gd").new()
 	add_child(terrain)
 	terrain.setup(mats.terrain, Game.quality, mats.water)
+	_trace('terrain.setup(mats.terrain, Game.quality, mats.water)')
 	grass = preload("res://scripts/world/grass.gd").new()
 	add_child(grass)
 	grass.setup(mats.grass, Game.quality)
+	_trace('grass.setup(mats.grass, Game.quality)')
 	scatter = preload("res://scripts/world/scatter.gd").new()
 	add_child(scatter)
 	scatter.setup(mats.rock, mats.foliage, Game.quality)
+	_trace('scatter.setup(mats.rock, mats.foliage, Game.quality)')
 	var w := Node3D.new()
 	w.name = "World"
 	add_child(w)
@@ -62,6 +72,7 @@ func _ready() -> void:
 	landmarks = Landmarks.new()
 	add_child(landmarks)
 	add_child(Birds.new())
+	_trace('add_child(Birds.new())')
 
 	var rig := CameraRig.new()
 	add_child(rig)
@@ -76,10 +87,14 @@ func _ready() -> void:
 	env_fx = EnvFX.new()
 	env_fx.atm = atmosphere
 	add_child(env_fx)
+	_trace('add_child(env_fx)')
 
 	_apply_realm(true)
+	_trace('_apply_realm(true)')
 	_spawn_player()
+	_trace('_spawn_player()')
 	_connect_signals()
+	_trace('_connect_signals()')
 
 	if _args.has("time"):
 		atmosphere.time_of_day = float(_args.time)
@@ -150,11 +165,34 @@ func _make_materials() -> void:
 	mats.terrain = make.call("res://shaders/terrain.gdshader")
 	mats.grass = make.call("res://shaders/grass.gdshader")
 	mats.grass.set_shader_parameter("wind_noise", patch)
+	EnvAssets.wind_tex = patch
 	mats.rock = make.call("res://shaders/rock.gdshader")
 	mats.foliage = make.call("res://shaders/foliage.gdshader")
 	mats.water = make.call("res://shaders/water.gdshader")
 	for k in ["terrain", "grass"]:
 		mats[k].set_shader_parameter("cloud_tex", clouds)
+
+
+## Photographed ground textures for the realm (soil, field, rock, snow).
+func _apply_ground(d: Dictionary) -> void:
+	var sets: Array = d.get("ground", [])
+	var tex := func(set_name: String, kind: String) -> Texture2D:
+		var p := "res://assets/textures/%s/%s_%s_1k.jpg" % [set_name, set_name, kind]
+		return load(p) if ResourceLoader.exists(p) else null
+	var targets: Array = [mats.terrain]
+	if terrain and terrain.far_material:
+		targets.append(terrain.far_material)
+	for m: ShaderMaterial in targets:
+		if sets.size() < 3 or tex.call(sets[0], "diffuse") == null:
+			m.set_shader_parameter("photo_on", 0.0)
+			continue
+		m.set_shader_parameter("soil_tex", tex.call(sets[0], "diffuse"))
+		m.set_shader_parameter("soil_nrm", tex.call(sets[0], "nor_gl"))
+		m.set_shader_parameter("field_tex", tex.call(sets[1], "diffuse"))
+		m.set_shader_parameter("rock_tex", tex.call(sets[2], "diffuse"))
+		m.set_shader_parameter("rock_nrm", tex.call(sets[2], "nor_gl"))
+		m.set_shader_parameter("snow_tex", tex.call("snow_02", "diffuse"))
+		m.set_shader_parameter("photo_on", 1.0)
 
 
 ## Pushes the realm's palette into the shaders and rebuilds everything.
@@ -167,6 +205,7 @@ func _apply_realm(first := false) -> void:
 			m.set_shader_parameter(c.to_upper(), Vector3(col.r, col.g, col.b))
 		m.set_shader_parameter("dry_bias", float(d.dry_bias) * 0.5)
 		m.set_shader_parameter("snowline", float(d.get("snowline", 9999.0)))
+	_apply_ground(d)
 	atmosphere.configure(d)
 	Audio.set_space(d.id)
 	if not first:

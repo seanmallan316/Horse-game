@@ -22,6 +22,7 @@ func setup(mat: ShaderMaterial, quality: int) -> void:
 	material = mat
 	match quality:
 		0:
+			hero_density = 0.18
 			radius_cells = 2
 			density = 3.0
 			builds_per_frame = 2
@@ -124,6 +125,9 @@ func _build_cell(k: Vector2i) -> void:
 		var fl := _flowers(k, rng)
 		if fl:
 			mmi.add_child(fl)
+	if tier == 0 and not "--nohero" in OS.get_cmdline_user_args():
+		for hero in _hero_clumps(k, rng):
+			mmi.add_child(hero)
 	_cells[k] = {"node": mmi, "tier": tier}
 
 
@@ -173,6 +177,58 @@ func _flowers(k: Vector2i, rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 	mmi.material_override = flower_mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mmi
+
+
+var hero_density := 0.55     # scanned grass clumps per m² near the camera
+
+
+## Photogrammetry grass clumps and flowers right around the rider, where the
+## eye can tell real from fake. Grouped per variant into MultiMeshes.
+func _hero_clumps(k: Vector2i, rng: RandomNumberGenerator) -> Array:
+	var out := []
+	var desert: bool = WorldGen.def.get("id", "") == "ember_canyons"
+	var sets := [["grass", hero_density * (0.35 if desert else 1.0)], ["flower", 0.03 if not desert else 0.015]]
+	if WorldGen.def.get("id", "") == "verdant_steppe":
+		sets.append(["lawn", hero_density * 0.6])
+	var ox := k.x * CELL
+	var oz := k.y * CELL
+	for sd in sets:
+		var vars := EnvAssets.variants(sd[0])
+		if vars.is_empty():
+			continue
+		var sr := EnvAssets.scale_range(sd[0])
+		var per := []
+		for v in vars:
+			per.append([])
+		var n := int(CELL * CELL * float(sd[1]))
+		for i in n:
+			var x := ox + rng.randf() * CELL
+			var z := oz + rng.randf() * CELL
+			if WorldGen.mountain_factor(x, z) > 0.3 or WorldGen.water_height(x, z) != -INF:
+				continue
+			var s := rng.randf_range(sr.x, sr.y) * lerpf(0.85, 1.2, WorldGen.dryness(x, z))
+			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)),
+				Vector3(x, WorldGen.height(x, z) - 0.03, z))
+			per[rng.randi_range(0, vars.size() - 1)].append(t)
+		for vi in vars.size():
+			if per[vi].is_empty():
+				continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true   # compatibility renderer needs instance colours for COLOR to survive
+			mm.mesh = vars[vi].mesh
+			mm.instance_count = per[vi].size()
+			for i in per[vi].size():
+				mm.set_instance_transform(i, per[vi][i])
+				mm.set_instance_color(i, Color.WHITE)
+			var m := MultiMeshInstance3D.new()
+			m.multimesh = mm
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.visibility_range_end = 42.0 if sd[0] != "flower" else 60.0
+			m.visibility_range_end_margin = 8.0
+			m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			out.append(m)
+	return out
 
 
 ## A small flower: thin stem and a star of petals, ~35 cm tall.

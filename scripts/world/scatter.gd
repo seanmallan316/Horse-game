@@ -97,10 +97,18 @@ func _build(k: Vector2i, collide: bool) -> void:
 		var z := clampf(cz + rng.randfn(0.0, 7.0), oz, oz + CHUNK)
 		if not clear_spawn.call(x, z) or WorldGen.water_height(x, z) != -INF:
 			continue
-		var s := rng.randf_range(0.6, 1.5)
-		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.7, 1.1), s)),
-			Vector3(x, WorldGen.height(x, z) - 0.15, z))
-		_add(per_variant, "shrub:%d" % rng.randi_range(0, shrub_meshes.size() - 1), t)
+		var sset := _shrub_set(rng)
+		var vars := EnvAssets.variants(sset)
+		if vars.is_empty():
+			var s0 := rng.randf_range(0.6, 1.5)
+			_add(per_variant, "shrub:%d" % rng.randi_range(0, shrub_meshes.size() - 1),
+				Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s0), Vector3(x, WorldGen.height(x, z) - 0.15, z)))
+			continue
+		var sr := EnvAssets.scale_range(sset)
+		var s := rng.randf_range(sr.x, sr.y)
+		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.85, 1.15), s)),
+			Vector3(x, WorldGen.height(x, z) - 0.05, z))
+		_add(per_variant, "env:%s:%d" % [sset, rng.randi_range(0, vars.size() - 1)], t)
 
 	# boulders, occasionally big enough to climb onto
 	var rock_n := int(floor(_def.rocks * rng.randf_range(0.0, 1.6) + mf * 3.0))
@@ -110,20 +118,37 @@ func _build(k: Vector2i, collide: bool) -> void:
 		if not clear_spawn.call(x, z):
 			continue
 		var big := rng.randf() < 0.22
-		var s := rng.randf_range(1.4, 2.6) if big else rng.randf_range(0.35, 1.0)
 		var y := WorldGen.height(x, z)
-		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, y - 0.2 * s, z))
-		var vi_r := rng.randi_range(0, rock_meshes.size() - 1)
-		_add(per_variant, "rock:%d" % vi_r, t)
-		if s > 0.5:
-			obst.append([Vector3(x, y, z), s * 1.1, y + s * 0.55])
+		var rset := _rock_set(rng, big)
+		var rvars := EnvAssets.variants(rset)
+		if rvars.is_empty():
+			continue
+		var rvi := rng.randi_range(0, rvars.size() - 1)
+		var rv: Dictionary = rvars[rvi]
+		var rr := EnvAssets.scale_range(rset)
+		var s := rng.randf_range(rr.x, rr.y) * (1.6 if big else 1.0)
+		var tilt := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.15, 0.15))
+		var t := Transform3D(tilt.scaled(Vector3.ONE * s), Vector3(x, y - float(rv.height) * s * 0.18, z))
+		_add(per_variant, "env:%s:%d" % [rset, rvi], t)
+		var rad := float(rv.radius) * s
+		if rad > 0.4:
+			obst.append([Vector3(x, y, z), rad, y + float(rv.height) * s * 0.82])
 			if collide:
 				var body := StaticBody3D.new()
 				var cs := CollisionShape3D.new()
-				cs.shape = _rock_shape(vi_r)
+				cs.shape = _env_shape(rset, rvi)
 				body.add_child(cs)
 				body.transform = t
 				root.add_child(body)
+	# fallen logs and stumps in the highlands
+	if _def.get("id", "") == "pine_highlands" and rng.randf() < 0.5:
+		var lv := EnvAssets.variants("log")
+		if not lv.is_empty():
+			var lx := ox + rng.randf() * CHUNK
+			var lz := oz + rng.randf() * CHUNK
+			if clear_spawn.call(lx, lz) and WorldGen.water_height(lx, lz) == -INF:
+				_add(per_variant, "env:log:%d" % rng.randi_range(0, lv.size() - 1),
+					Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(lx, WorldGen.height(lx, lz) - 0.05, lz)))
 
 	# broadleaf trees in small groves, pines in forests
 	var groves := [["tree", _def.trees], ["pine", _def.pines]]
@@ -162,6 +187,17 @@ func _build(k: Vector2i, collide: bool) -> void:
 		var vi := int(parts[1])
 		var xf: Array = per_variant[key]
 		match typ:
+			"env":
+				var ev: Array = EnvAssets.variants(parts[1])
+				var mesh: Mesh = ev[int(parts[2])].mesh
+				var veg: bool = EnvAssets.SETS[parts[1]][1]
+				var m := _mmi(mesh, null, xf, true)
+				m.visibility_range_end = 260.0 if veg else 520.0
+				m.visibility_range_end_margin = 30.0
+				m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				if veg and parts[1] != "shrub":
+					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(m)
 			"shrub":
 				root.add_child(_mmi(shrub_meshes[vi], foliage_mat, xf, true))
 			"rock":
@@ -177,6 +213,31 @@ func _build(k: Vector2i, collide: bool) -> void:
 		_chunks[k].node.queue_free()
 	_chunks[k] = {"node": root, "collide": collide}
 	WorldGen.set_obstacles(k, obst)
+
+
+var _env_shapes := {}
+func _env_shape(set_name: String, i: int) -> Shape3D:
+	var key := "%s:%d" % [set_name, i]
+	if not _env_shapes.has(key):
+		_env_shapes[key] = (EnvAssets.variants(set_name)[i].mesh as Mesh).create_convex_shape(true, true)
+	return _env_shapes[key]
+
+
+func _shrub_set(rng: RandomNumberGenerator) -> String:
+	match _def.get("id", ""):
+		"pine_highlands":
+			return "fern" if rng.randf() < 0.55 else "shrub"
+		"ember_canyons":
+			return "small_plant"
+	return "shrub" if rng.randf() < 0.6 else "small_plant"
+
+
+func _rock_set(rng: RandomNumberGenerator, big: bool) -> String:
+	if _def.get("id", "") == "ember_canyons":
+		return "desert_boulder"
+	if big:
+		return "boulder"
+	return "stone" if rng.randf() < 0.55 else "boulder"
 
 
 var _rock_shapes := {}
@@ -203,7 +264,8 @@ func _mmi(mesh: Mesh, mat: Material, xf: Array, shadows: bool) -> MultiMeshInsta
 		mm.set_instance_color(i, Color.WHITE)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.material_override = mat
+	if mat:
+		mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = 900.0
 	return mmi

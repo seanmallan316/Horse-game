@@ -183,14 +183,60 @@ func _pose(delta: float, sp: float, gallop: float) -> void:
 		a[side + "UpLeg"] = [[ax_fwd, sgn * 0.72], [ax_left, -0.95 - stir * 0.3]]
 		a[side + "Leg"] = [[ax_left, 1.25 + stir], [ax_fwd, -sgn * 0.35]]
 		a[side + "Foot"] = [[ax_left, -0.35]]
-		a[side + "Arm"] = [[ax_fwd, -sgn * 1.2], [ax_left, -0.3 - _lean * 0.4]]
-		a[side + "ForeArm"] = [[ax_left, -1.25], [ax_up, -sgn * 0.5]]
-		a[side + "Hand"] = [[ax_left, 0.25]]
+		var lean_total := _lean * 1.0 + _jump * 0.35
+		var ik := _arm_ik(side, sgn, lean_total, t)
+		if not ik.is_empty():
+			a[side + "Arm"] = ik[0]
+			a[side + "ForeArm"] = ik[1]
+		else:
+			a[side + "Arm"] = [[ax_fwd, -sgn * 1.2], [ax_left, -0.3 - _lean * 0.4]]
+			a[side + "ForeArm"] = [[ax_left, -1.25], [ax_up, -sgn * 0.5]]
+		a[side + "Hand"] = [[ax_left, 0.35], [ax_fwd, sgn * 0.2]]
 		for f in ["Index", "Middle", "Ring"]:
 			for j in [1, 2, 3]:
 				a[side + "Hand" + f + str(j)] = [[ax_fwd, -sgn * 0.75]]
 		a[side + "HandThumb2"] = [[ax_fwd, -sgn * 0.3]]
 	_apply(a)
+
+
+## Two-bone IK for an arm: the hand goes to the reins just above the withers,
+## the elbow bends down, back and slightly out. Returns absolute global
+## rotations (skeleton space) for the upper arm and the forearm.
+func _arm_ik(side: String, sgn: float, lean: float, t: float) -> Array:
+	var ia: int = bone.get(side + "Arm", -1)
+	var ifo: int = bone.get(side + "ForeArm", -1)
+	var ih: int = bone.get(side + "Hand", -1)
+	if ia < 0 or ifo < 0 or ih < 0:
+		return []
+	var ra := skeleton.get_bone_global_rest(ia)
+	var rf := skeleton.get_bone_global_rest(ifo)
+	var rh := skeleton.get_bone_global_rest(ih)
+	var hips := skeleton.get_bone_global_rest(bone["Hips"]).origin
+	var body := (skeleton.get_bone_global_rest(bone["Head"]).origin - hips).length()
+	# shoulder follows the torso lean around the hips
+	var lq := Quaternion(ax_left, lean)
+	var sh := hips + lq * (ra.origin - hips)
+	var bob := sin(t * 2.0) * 0.01 * body
+	var target := hips + ax_fwd * 0.62 * body + ax_up * (0.42 * body + bob) + ax_left * sgn * 0.11 * body
+	var la := ra.origin.distance_to(rf.origin)
+	var lb := rf.origin.distance_to(rh.origin)
+	var to := target - sh
+	var dist := clampf(to.length(), absf(la - lb) + 0.001, (la + lb) * 0.985)
+	var dir := to.normalized()
+	var pole := (-ax_up * 0.7 - ax_fwd * 0.3 + ax_left * sgn * 0.55).normalized()
+	pole = (pole - dir * pole.dot(dir)).normalized()
+	var cos_a := clampf((la * la + dist * dist - lb * lb) / (2.0 * la * dist), -1.0, 1.0)
+	var elbow := sh + (dir * cos_a + pole * sqrt(1.0 - cos_a * cos_a)) * la
+	var hand := sh + dir * dist
+	var u0 := (rf.origin - ra.origin).normalized()
+	var f0 := (rh.origin - rf.origin).normalized()
+	var u1 := (elbow - sh).normalized()
+	var f1 := (hand - elbow).normalized()
+	var qa := Quaternion(u0, u1) * ra.basis.get_rotation_quaternion()
+	# forearm: carry the upper-arm swing, then swing the forearm itself
+	var f_after := Quaternion(u0, u1) * f0
+	var qf := Quaternion(f_after, f1) * Quaternion(u0, u1) * rf.basis.get_rotation_quaternion()
+	return [qa.normalized(), qf.normalized()]
 
 
 func _apply(a: Dictionary) -> void:
@@ -200,7 +246,9 @@ func _apply(a: Dictionary) -> void:
 		var pg: Quaternion = g[p] if p >= 0 else Quaternion()
 		var gi: Quaternion = pg * _rest_local[i]
 		var name := _clean(i)
-		if a.has(name):
+		if a.has(name) and a[name] is Quaternion:
+			gi = a[name]
+		elif a.has(name):
 			var d := Quaternion()
 			for e in a[name]:
 				d = Quaternion(e[0], e[1]) * d

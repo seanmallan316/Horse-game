@@ -31,6 +31,17 @@ var _w := {}                     # current blended weather values
 var _weather_t := 180.0
 var _def: Dictionary
 
+## Photographed sky series (hour, Poly Haven HDRI). Blended pairwise by time.
+const SKY_SERIES := [[5.6, "qwantani_dawn_puresky"], [6.4, "qwantani_sunrise_puresky"], [7.9, "qwantani_morning_puresky"],
+	[9.8, "qwantani_mid_morning_puresky"], [12.3, "qwantani_noon_puresky"], [15.0, "qwantani_afternoon_puresky"],
+	[16.9, "qwantani_late_afternoon_puresky"], [18.2, "qwantani_sunset_puresky"], [19.0, "qwantani_dusk_2_puresky"],
+	[21.0, "qwantani_night_puresky"]]
+var _suns := {}
+var _sky_tex := {}
+var _pair := [-1, -1]
+var _sky_res := "2k"
+var hdri_enabled := false
+
 
 func setup(grass_m: ShaderMaterial, noise_tex: Texture2D, noise_tex2: Texture2D, quality: int) -> void:
 	grass_mat = grass_m
@@ -97,7 +108,50 @@ func setup(grass_m: ShaderMaterial, noise_tex: Texture2D, noise_tex2: Texture2D,
 	add_child(snow_fx)
 
 
+func _load_sky_data() -> void:
+	_sky_res = "1k" if (OS.has_feature("web") or OS.has_feature("mobile") or Game.quality == 0) else "2k"
+	if not ResourceLoader.exists("res://assets/sky/%s/%s.hdr" % [_sky_res, SKY_SERIES[0][1]]):
+		_sky_res = "2k" if _sky_res == "1k" else "1k"
+	if FileAccess.file_exists("res://assets/sky/sky_suns.json"):
+		_suns = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sky/sky_suns.json"))
+	hdri_enabled = not "--nohdri" in OS.get_cmdline_user_args() and not _suns.is_empty() and ResourceLoader.exists("res://assets/sky/%s/%s.hdr" % [_sky_res, SKY_SERIES[0][1]])
+	sky_mat.set_shader_parameter("hdri_on", 1.0 if hdri_enabled else 0.0)
+
+
+func _sky(name: String) -> Texture2D:
+	if not _sky_tex.has(name):
+		_sky_tex[name] = load("res://assets/sky/%s/%s.hdr" % [_sky_res, name])
+	return _sky_tex[name]
+
+
+## Picks the two photographed skies around the current hour, sets the blend,
+## and returns the photographed sun direction (az, el) at this moment.
+func _update_hdri() -> Vector2:
+	var n := SKY_SERIES.size()
+	var t := time_of_day
+	var i := n - 1
+	for j in n:
+		if t >= SKY_SERIES[j][0]:
+			i = j
+	var t0: float = SKY_SERIES[i][0]
+	var j2 := (i + 1) % n
+	var t1: float = SKY_SERIES[j2][0] + (24.0 if j2 == 0 else 0.0)
+	if t < SKY_SERIES[0][0]:
+		t += 24.0
+	var f := clampf((t - t0) / maxf(t1 - t0, 0.01), 0.0, 1.0)
+	if _pair[0] != i or _pair[1] != j2:
+		_pair = [i, j2]
+		sky_mat.set_shader_parameter("hdri_a", _sky(SKY_SERIES[i][1]))
+		sky_mat.set_shader_parameter("hdri_b", _sky(SKY_SERIES[j2][1]))
+	sky_mat.set_shader_parameter("hdri_mix", f * f * (3.0 - 2.0 * f))
+	var a: Array = _suns.get(SKY_SERIES[i][1], [0.0, 0.5])
+	var b: Array = _suns.get(SKY_SERIES[j2][1], [0.0, 0.5])
+	return Vector2(lerp_angle(float(a[0]), float(b[0]), f), lerpf(float(a[1]), float(b[1]), f))
+
+
 func configure(def: Dictionary) -> void:
+	if _suns.is_empty():
+		_load_sky_data()
 	_def = def
 	sky_mat.set_shader_parameter("zenith", def.zenith)
 	sky_mat.set_shader_parameter("horizon", def.horizon)
@@ -205,6 +259,16 @@ func _process(delta: float) -> void:
 		az = lerpf(deg_to_rad(100.0), deg_to_rad(260.0), nf)
 	sun.rotation = Vector3(-maxf(elev, 0.04), az, 0.0)
 	var night := 1.0 - smoothstep(-0.12, 0.12, sin(day_f * PI) * 0.6)
+	if hdri_enabled:
+		var ae := _update_hdri()
+		if not moon:
+			# aim the light at the sun in the photograph
+			var e := maxf(ae.y, 0.03)
+			var sd := Vector3(sin(ae.x) * cos(e), sin(e), -cos(ae.x) * cos(e))
+			sun.global_basis = Basis.looking_at(-sd, Vector3.UP)
+			elev = e
+		sky_mat.set_shader_parameter("overcast", clampf(float(_w.dark) * 1.25, 0.0, 1.0))
+		sky_mat.set_shader_parameter("hdri_exposure", 0.85 * float(_w.light))
 	var low := 1.0 - smoothstep(0.05, 0.45, maxf(elev, 0.0))
 	var sunset := low * (1.0 - night)
 	var light: float = _w.light

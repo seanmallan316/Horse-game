@@ -29,7 +29,7 @@ func setup(mat: ShaderMaterial, quality: int, water_mat: ShaderMaterial = null) 
 
 func _build_far() -> void:
 	var half := 4096.0
-	var res := 192
+	var res := 192 if (Game.quality == 0 or OS.has_feature("web")) else 320
 	var mesh := build_patch(-half, -half, half * 2.0, res, 0.0)
 	_far = MeshInstance3D.new()
 	_far.mesh = mesh

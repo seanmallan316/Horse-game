@@ -9,6 +9,7 @@ static func all() -> Array[Dictionary]:
 	return [
 		{
 			"id": "verdant_steppe",
+			"ground": ["forrest_ground_01", "aerial_grass_rock", "rocky_terrain_02"],
 			"name": "Verdant Steppe",
 			"subtitle": "Where the wind remembers",
 			"seed": 20261130,
@@ -30,6 +31,7 @@ static func all() -> Array[Dictionary]:
 		},
 		{
 			"id": "pine_highlands",
+			"ground": ["leaves_forest_ground", "aerial_grass_rock", "mossy_rock"],
 			"name": "Pine Highlands",
 			"subtitle": "Rivers that sing beneath the snow",
 			"seed": 77310,
@@ -47,6 +49,7 @@ static func all() -> Array[Dictionary]:
 		},
 		{
 			"id": "ember_canyons",
+			"ground": ["red_laterite_soil_stones", "aerial_sand", "sandstone_cracks"],
 			"name": "Ember Canyons",
 			"subtitle": "The stone burns with old light",
 			"seed": 9187,

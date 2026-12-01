@@ -6,3 +6,4 @@
 *.keystore
 !tools/*.keystore
 tools/.cache/
+tools/__pycache__/

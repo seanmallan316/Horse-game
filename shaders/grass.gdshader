@@ -62,6 +62,8 @@ void fragment() {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	NORMAL = up_view;
 	SPECULAR = 0.0;
-	ALBEDO *= mix(0.9, 1.35, v_h);
+	// no bounce light or translucency here: lift the shaded base of the sward
+	ALBEDO *= mix(1.7, 1.45, v_h);
+	AO = mix(0.8, 1.0, v_h);
 #endif
 }

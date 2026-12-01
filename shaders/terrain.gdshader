@@ -11,6 +11,19 @@ uniform float hole_radius = 0.0;
 uniform float sink = 0.0;
 uniform float wet = 0.0;   // ground soaked by rain 0..1
 
+// Photographed ground (Poly Haven scans). Each realm picks its own set: the soil
+// under the sward, the field seen from afar, the rock on slopes, and snow.
+uniform sampler2D soil_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D soil_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D field_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D snow_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float photo_on = 0.0;
+uniform float soil_scale = 0.4;    // repeats per metre
+uniform float field_scale = 0.06;
+uniform float rock_scale = 0.16;
+
 varying vec3 wpos;
 varying vec3 wnorm;
 
@@ -54,6 +67,58 @@ void fragment() {
 		rough = mix(mix(0.95, 0.55, wet), 0.03, puddle);
 		NORMAL = mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, puddle);
 	}
+	if (photo_on > 0.0) {
+		// photo detail rides on the realm's palette: divide each scan by its own
+		// average colour so the large-scale tint stays art-directed
+		vec2 suv = wpos.xz * soil_scale;
+		vec3 soil = texture(soil_tex, suv).rgb;
+		vec3 soil_avg = textureLod(soil_tex, vec2(0.5), 12.0).rgb + 0.001;
+		// field: two rotated scales break up tiling
+		vec2 fuv = wpos.xz * field_scale;
+		vec2 fuv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * wpos.xz * field_scale * 0.31;
+		vec3 field = texture(field_tex, fuv).rgb * texture(field_tex, fuv2).rgb * 2.0;
+		vec3 field_avg = textureLod(field_tex, vec2(0.5), 12.0).rgb;
+		field_avg = field_avg * field_avg * 2.0 + 0.001;
+		float near = 1.0 - smoothstep(25.0, 90.0, cam_dist);
+		vec3 det = mix(field / field_avg, soil / soil_avg, near * 0.75);
+		// rock on slopes: projected from the two sides so cliffs aren't smeared
+		float rockw = clamp(smoothstep(0.24, 0.45, slope) + smoothstep(170.0, 300.0, wpos.y) * 0.7, 0.0, 1.0) * (1.0 - snow);
+		vec3 rdet = vec3(1.0);
+		vec3 rn_ws = vec3(0.0);
+		if (rockw > 0.01) {
+			vec2 bw = abs(wnorm.xz) + 0.001;
+			bw /= bw.x + bw.y;
+			vec3 ra = texture(rock_tex, wpos.zy * rock_scale).rgb;
+			vec3 rb = texture(rock_tex, wpos.xy * rock_scale + 0.37).rgb;
+			vec3 r_avg = textureLod(rock_tex, vec2(0.5), 12.0).rgb + 0.001;
+			rdet = (ra * bw.x + rb * bw.y) / r_avg;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+			vec3 na = texture(rock_nrm, wpos.zy * rock_scale).rgb * 2.0 - 1.0;
+			vec3 nb = texture(rock_nrm, wpos.xy * rock_scale + 0.37).rgb * 2.0 - 1.0;
+			rn_ws = vec3(0.0, na.y, na.x) * bw.x * sign(wnorm.x) + vec3(nb.x, nb.y, 0.0) * bw.y;
+#endif
+		}
+		det = mix(det, rdet, rockw);
+		det = mix(det, texture(snow_tex, wpos.xz * 0.25).rgb / (textureLod(snow_tex, vec2(0.5), 12.0).rgb + 0.001), snow);
+		// mostly the scans' light and shade; only a little of their own hue
+		float dl = dot(det, vec3(0.3, 0.59, 0.11));
+		det = mix(vec3(dl), det, mix(0.3, 0.7, rockw));
+		col *= clamp(det, vec3(0.0), vec3(2.2));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		// world-space normal detail: soil close up, rock on slopes
+		vec3 wn = wnorm;
+		if (near > 0.01) {
+			vec3 sn = texture(soil_nrm, suv).rgb * 2.0 - 1.0;
+			wn += vec3(sn.x, 0.0, -sn.y) * 0.9 * near * (1.0 - rockw);
+		}
+		wn += rn_ws * 0.8 * rockw;
+		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(normalize(wn), 0.0)).xyz, 0.85));
+#endif
+		rough = mix(rough, 0.82, rockw);
+	}
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	col *= mix(1.6, 1.0, smoothstep(15.0, 70.0, cam_dist));
+#endif
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = mix(0.15, 0.6, wet);
