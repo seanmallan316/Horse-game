@@ -648,6 +648,11 @@ func _run_demo(demo: String) -> void:
 				Races.race_finished.connect(func(res): print("SOAK RESULT place=", res.place, "/", res.field, " time=", res.time, " horse=", res.horse.get("name", "-"), " chest=", res.chest))
 		"lobby":
 			ui.show_lobby()
+		"pause":
+			ui.show_pause()
+			ui.toast("Bramble nickers softly. Your bond grows.", "reward")
+		"dialogue":
+			ui.show_dialogue("Esme the Wrangler", ["Fine horse you have there. The steppe wind favours a steady rider.", "Ride to the red banners if you fancy a race."])
 		"touchtest":
 			# feeds a finger drag on the left stick and reports whether the horse moves
 			await get_tree().create_timer(1.0).timeout
