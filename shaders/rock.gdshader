@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/bump.gdshaderinc"
 uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
 
 varying vec3 wpos;
@@ -23,6 +24,10 @@ void fragment() {
 	// mossy/lichen tops
 	float moss = smoothstep(0.55, 0.9, wn.y) * smoothstep(0.45, 0.7, n);
 	base = mix(base, vec3(0.12, 0.14, 0.06), moss * 0.6);
+	// cracks and grain
+	float crack = 1.0 - smoothstep(0.0, 0.04, abs(texture(detail_noise, wpos.xz * 0.9 + wpos.y * 0.7).r - 0.5));
+	base *= 1.0 - crack * 0.45;
+	NORMAL = bump_normal(NORMAL, VERTEX, n * 0.6 + fine * 0.4 - crack * 0.5, 0.08);
 	ALBEDO = base;
 	ROUGHNESS = mix(0.75, 0.95, fine);
 	SPECULAR = 0.3;

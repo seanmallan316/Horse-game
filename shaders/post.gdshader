@@ -60,8 +60,8 @@ void fragment() {
 	if (sun_vis > 0.0) {
 		vec2 p = (uv - sun_uv) * vec2(aspect, 1.0);
 		float d = length(p);
-		float glow = exp(-d * 5.0) * 0.35 + exp(-d * 22.0) * 0.6;
-		float halo = smoothstep(0.03, 0.0, abs(d - 0.32)) * 0.06;
+		float glow = exp(-d * 7.0) * 0.16 + exp(-d * 28.0) * 0.35;
+		float halo = smoothstep(0.02, 0.0, abs(d - 0.32)) * 0.025;
 		vec3 fl = sun_color * (glow + halo);
 		vec2 axis = vec2(0.5) - sun_uv;
 		for (int i = 1; i <= 4; i++) {

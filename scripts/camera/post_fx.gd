@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 				vis *= atm.sun.light_energy / 2.1
 				mat.set_shader_parameter("sun_color", atm.sun.light_color)
 	_sun_vis = lerpf(_sun_vis, vis, 1.0 - exp(-6.0 * delta))
-	mat.set_shader_parameter("sun_vis", _sun_vis * (0.9 if Game.quality > 0 else 0.5))
+	mat.set_shader_parameter("sun_vis", _sun_vis * (0.6 if Game.quality > 0 else 0.35))
 	# rain on the lens, lightning
 	var wet := 0.0
 	if atm:

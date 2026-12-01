@@ -336,6 +336,7 @@ func _process(delta: float) -> void:
 		SaveData.state.pos = [p.x, p.y, p.z]
 		SaveData.state.heading = Game.player.heading
 	ui.update_hud(delta)
+	_auto_quality(delta)
 	_debug_capture()
 
 
@@ -451,6 +452,40 @@ func end_race() -> void:
 	Races.cleanup()
 	Game.set_state("explore")
 	landmarks.refresh()
+
+
+var _slow_t := 0.0
+var _boot_t := 0.0
+## Keeps the game smooth on weaker machines: after a sustained low frame rate
+## it switches off the most expensive effects, one step at a time.
+func _auto_quality(delta: float) -> void:
+	if _args.has("shot") or Game.state == "title":
+		return
+	_boot_t += delta
+	if _boot_t < 12.0:
+		return
+	var fps := Engine.get_frames_per_second()
+	_slow_t = _slow_t + delta if fps < 40.0 else maxf(_slow_t - delta * 2.0, 0.0)
+	if _slow_t < 6.0:
+		return
+	_slow_t = 0.0
+	var env: Environment = atmosphere.env
+	if env.volumetric_fog_enabled:
+		env.volumetric_fog_enabled = false
+		env.ssil_enabled = false
+		ui.toast("Performance: volumetric light disabled.", "info")
+	elif env.ssr_enabled or env.ssao_enabled:
+		env.ssr_enabled = false
+		env.ssao_enabled = false
+		ui.toast("Performance: screen-space effects disabled.", "info")
+	elif grass.density > grass.base_density * 0.45:
+		grass.density *= 0.6
+		grass._center = Vector2i(999999, 999999)
+		atmosphere.sun.directional_shadow_max_distance = 80.0
+		ui.toast("Performance: lighter grass and shadows.", "info")
+	else:
+		return
+	SaveData.state.settings.quality = maxi(Game.quality - 1, 0)
 
 
 # --- capture helpers ---------------------------------------------------------------

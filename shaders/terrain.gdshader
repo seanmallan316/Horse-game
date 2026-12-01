@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/land_common.gdshaderinc"
+#include "res://shaders/bump.gdshaderinc"
 
 // Used by the single low-resolution far terrain mesh: it cuts a hole where the
 // detailed near chunks are drawn and sits slightly lower to hide any seam.
@@ -34,6 +35,16 @@ void fragment() {
 	col = mix(col, vec3(0.85, 0.88, 0.93), snow);
 	rough = mix(rough, 0.6, snow);
 	col *= mix(1.0, 0.62, cloud_shadow(wpos.xz));
+	// close up: soil grain, pebbles and clods
+	if (cam_dist < 40.0) {
+		float g1 = texture(detail_noise, wpos.xz * 2.3).r;
+		float g2 = texture(detail_noise, wpos.xz * 3.6 + 0.3).r;
+		float pebble = smoothstep(0.72, 0.8, g2);
+		float hgt = g1 * 0.6 + g2 * 0.4 + pebble * 0.5;
+		float k = 1.0 - smoothstep(8.0, 30.0, cam_dist);
+		NORMAL = bump_normal(NORMAL, VERTEX, hgt, 0.06 * k);
+		col = mix(col, col * vec3(1.25, 1.2, 1.1), pebble * 0.6 * k);
+	}
 	if (wet > 0.0) {
 		// soaked soil darkens; puddles gather on flat ground
 		float pn = texture(detail_noise, wpos.xz * 0.045).r * 0.7 + texture(patch_noise, wpos.xz * 0.02).r * 0.3;
