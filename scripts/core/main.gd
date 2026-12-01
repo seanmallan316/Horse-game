@@ -587,8 +587,23 @@ func _run_demo(demo: String) -> void:
 				"horse": HorseCatalog.instance_of(HorseCatalog.template("windsong"), "demo"), "chest": false,
 				"carrots": 0, "hay": 0, "crowns": 60, "first_win": true,
 				"standings": [{"name": "You", "time": 83.4, "player": true}, {"name": "Esme on Dusty", "time": 85.1, "player": false}]})
-		"race":
-			Game.begin_race(Races.races_for(Worlds.current)[int(_args.get("race", "0"))])
+		"race", "autorace":
+			var rc: Dictionary = Races.races_for(Worlds.current)[int(_args.get("race", "0"))]
+			Game.begin_race(rc)
+			if demo == "autorace":
+				# soak test: the player's horse rides itself
+				player_brain.queue_free()
+				var ai := Brains.RaceAIBrain.new()
+				ai.waypoints = Races._expanded_points(rc)
+				ai.index = 1
+				ai.skill = 1.02
+				Game.player.brain = ai
+				Game.player.add_child(ai)
+				ai.setup(Game.player)
+				for r in Races.racers:
+					if r.get("local", false):
+						r["brain"] = ai
+				Races.race_finished.connect(func(res): print("SOAK RESULT place=", res.place, "/", res.field, " time=", res.time, " horse=", res.horse.get("name", "-"), " chest=", res.chest))
 		"lobby":
 			ui.show_lobby()
 		"lore":

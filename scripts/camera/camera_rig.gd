@@ -100,11 +100,11 @@ func _process(delta: float) -> void:
 
 	var tp := target.global_position + Vector3(0, 1.75 if mode != 1 else 1.3, 0)
 	_focus = tp if _focus == Vector3.ZERO else _focus.lerp(tp, 1.0 - exp(-delta * 10.0))
-	var dist := distance + clampf(sp / 14.0, 0.0, 1.0) * 1.6 + _lag + MODE_DIST[mode]
+	var dist: float = distance + clampf(sp / 14.0, 0.0, 1.0) * 1.6 + _lag + MODE_DIST[mode]
 	if h and h.flying:
 		dist += 3.0
 	var dir := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch))
-	var pos := _focus + dir * dist
+	var pos: Vector3 = _focus + dir * dist
 	var gh := WorldGen.height(pos.x, pos.z) + 0.6
 	if pos.y < gh:
 		pos.y = gh
