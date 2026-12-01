@@ -37,11 +37,11 @@ void fragment() {
 	col *= mix(1.0, 0.62, cloud_shadow(wpos.xz));
 	// close up: soil grain, pebbles and clods
 	if (cam_dist < 40.0) {
-		float g1 = texture(detail_noise, wpos.xz * 2.3).r;
+		float g1 = texture(detail_noise, wpos.xz * 1.3).r;
 		float g2 = texture(detail_noise, wpos.xz * 3.6 + 0.3).r;
 		float pebble = smoothstep(0.72, 0.8, g2);
 		float hgt = g1 * 0.6 + g2 * 0.4 + pebble * 0.5;
-		float k = 1.0 - smoothstep(8.0, 30.0, cam_dist);
+		float k = (1.0 - smoothstep(8.0, 30.0, cam_dist)) * (1.0 - smoothstep(0.12, 0.25, slope));
 		NORMAL = bump_normal(NORMAL, VERTEX, hgt, 0.06 * k);
 		col = mix(col, col * vec3(1.25, 1.2, 1.1), pebble * 0.6 * k);
 	}
