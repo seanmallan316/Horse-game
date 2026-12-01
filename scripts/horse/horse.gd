@@ -190,7 +190,7 @@ func _ride(delta: float) -> void:
 
 	var gallop_now := speed > GAIT_SPEED[Gait.CANTER] + 1.0
 	if gallop_now:
-		var drain := 8.0
+		var drain := 5.5
 		if trait_name == "Endurance":
 			drain *= 0.75
 		elif trait_name == "Sprinter":
@@ -202,7 +202,7 @@ func _ride(delta: float) -> void:
 			stamina_locked = true
 			stamina_empty.emit()
 	else:
-		var regen := 7.0 if speed < GAIT_SPEED[Gait.TROT] + 0.5 else 3.5
+		var regen := 8.0 if speed < GAIT_SPEED[Gait.TROT] + 0.5 else 4.5
 		regen *= float(stats.get("regen_mult", 1.0))
 		stamina = minf(stamina + regen * delta, stats.stamina)
 		if stamina_locked and stamina > stats.stamina * 0.3:

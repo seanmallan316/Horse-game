@@ -78,7 +78,7 @@ func _make(realm: String, i: int, name: String, type: String, laps: int, pts: Pa
 	var tier := WorldDefs.index_of(realm)
 	return {"id": "%s:race%d" % [realm, i], "realm": realm, "name": name, "type": type, "laps": laps,
 		"points": pts, "length": length, "start": pts[0], "opponents": 0 if type == "trial" else 5,
-		"skill": [0.84, 0.89, 0.94][tier], "gold": length / (12.2 + tier * 0.8), "silver": length / (10.6 + tier * 0.8)}
+		"skill": [0.84, 0.89, 0.94][tier], "gold": length / (10.2 + tier * 0.5), "silver": length / (8.9 + tier * 0.5)}
 
 
 func _snap(p: Vector2, rng: RandomNumberGenerator) -> Vector3:

@@ -38,6 +38,7 @@ var _noise := FastNoiseLite.new()
 
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera = Camera3D.new()
 	camera.near = 0.15
 	camera.far = 7000.0
