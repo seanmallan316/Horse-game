@@ -184,7 +184,7 @@ static func _make_flower() -> ArrayMesh:
 	for q in [[Vector3(-w, 0, 0), 0.0], [Vector3(w, 0, 0), 0.0], [Vector3(0, h, 0), 1.0]]:
 		st.set_color(Color(0.5, 0, 0, 0.0))
 		st.set_normal(Vector3.BACK)
-		st.set_uv(Vector2(0, q[1]))
+		st.set_uv(Vector2(0.0, q[1]))
 		st.add_vertex(q[0])
 	var c := Vector3(0, h, 0)
 	var petals := 5
@@ -196,7 +196,7 @@ static func _make_flower() -> ArrayMesh:
 		for v in [c, p0, p1]:
 			st.set_color(Color(1.0 if v == c else 0.5, 0, 0, 1.0))
 			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2(0, 1.0))
+			st.set_uv(Vector2(1.0 if v == c else 0.75, 1.0))
 			st.add_vertex(v)
 	return st.commit()
 
@@ -244,6 +244,6 @@ static func _make_clump(blades: int) -> ArrayMesh:
 			for qi in quad:
 				st.set_color(col)
 				st.set_normal(nrm)
-				st.set_uv(Vector2(0.5, uvs[qi]))
+				st.set_uv(Vector2(tint, uvs[qi]))
 				st.add_vertex(pts[qi])
 	return st.commit()

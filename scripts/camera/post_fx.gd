@@ -69,7 +69,7 @@ func _process(delta: float) -> void:
 	flash = maxf(flash - delta * 6.0, 0.0)
 	mat.set_shader_parameter("flash", flash)
 	# blur the world behind menus
-	var menu_open := Game.main != null and Game.main.ui != null and Game.main.ui._open != null
+	var menu_open := Game.main != null and Game.main.ui != null and Game.main.ui._open != null and Game.state != "title"
 	_menu = lerpf(_menu, 1.0 if menu_open else 0.0, 1.0 - exp(-8.0 * delta))
 	mat.set_shader_parameter("menu_blur", _menu if _menu > 0.02 else 0.0)
 

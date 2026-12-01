@@ -44,7 +44,7 @@ void vertex() {
 	vec3 canopy = meadow_color(root.xz, dry);
 	vec3 tipc = mix(canopy * 1.1, C_STRAW, INSTANCE_CUSTOM.z * 0.3);
 	vec3 basec = canopy * 0.32;
-	v_col = mix(basec, tipc, smoothstep(0.0, 1.0, h)) * mix(0.85, 1.15, COLOR.r);
+	v_col = mix(basec, tipc, smoothstep(0.0, 1.0, h)) * mix(0.85, 1.15, UV.x);
 }
 
 void fragment() {
@@ -52,9 +52,16 @@ void fragment() {
 	vec3 up_view = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	NORMAL = normalize(mix(n, up_view, 0.55));
 	ALBEDO = v_col * mix(1.0, 0.75, wet) * mix(1.0, 0.62, cloud_shadow(wpos_g.xz));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	BACKLIGHT = v_col * 0.3;
+#endif
 	ROUGHNESS = mix(0.82, 0.35, wet);
 	SPECULAR = mix(0.18, 0.5, wet);
 	AO = mix(0.45, 1.0, v_h);
 	AO_LIGHT_AFFECT = 0.4;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	NORMAL = up_view;
+	SPECULAR = 0.0;
+	ALBEDO *= mix(0.9, 1.35, v_h);
+#endif
 }

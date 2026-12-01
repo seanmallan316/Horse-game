@@ -15,14 +15,18 @@ var quality := 2                # 0 phone, 1 laptop, 2 desktop
 var rain_level := 0.0           # current rain 0..1 (set by Atmosphere)
 var ground_wet := 0.0           # how soaked the ground is 0..1
 var cold := 0.0                 # 0 warm .. 1 cold enough to see breath
+var compat := false             # running on the Compatibility renderer (web browsers)
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	compat = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	_setup_input()
 	var q: int = SaveData.state.settings.get("quality", -1)
 	if q < 0:
 		q = 0 if OS.has_feature("mobile") else 2
+		if OS.has_feature("web"):
+			q = 0 if (OS.has_feature("web_android") or OS.has_feature("web_ios")) else 1
 	quality = q
 
 

@@ -195,10 +195,12 @@ func _add(d: Dictionary, key: String, t: Transform3D) -> void:
 func _mmi(mesh: Mesh, mat: Material, xf: Array, shadows: bool) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true   # keeps vertex colours intact on every renderer
 	mm.mesh = mesh
 	mm.instance_count = xf.size()
 	for i in xf.size():
 		mm.set_instance_transform(i, xf[i])
+		mm.set_instance_color(i, Color.WHITE)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = mat

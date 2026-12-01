@@ -129,7 +129,7 @@ func _make_particles(col: Color, life: float, up: float, size: float, amount: in
 	qm.vertex_color_use_as_albedo = true
 	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	qm.particles_anim_h_frames = 1
-	if soft:
+	if soft and not Game.compat:
 		# lit, soft-edged smoke so dust picks up the sun
 		qm.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 		qm.proximity_fade_enabled = true
@@ -190,6 +190,34 @@ func _on_footfall(surface: String, pos: Vector3, strength: float) -> void:
 			_play(_tack, "tack_jingle_%d" % (randi() % 3 + 1), -16.0)
 
 
+## The web renderer can't emit particles one by one: fire a short one-shot
+## copy of the emitter at the hoof instead (pooled).
+var _compat_pool := {}
+func _burst_compat(p: GPUParticles3D, pos: Vector3, n: int, vel: Vector3, jitter: float) -> void:
+	if not _compat_pool.has(p):
+		var arr := []
+		for i in 4:
+			var c := p.duplicate() as GPUParticles3D
+			c.one_shot = true
+			c.explosiveness = 0.9
+			c.process_material = (p.process_material as ParticleProcessMaterial).duplicate()
+			add_child(c)
+			arr.append(c)
+		_compat_pool[p] = [arr, 0]
+	var entry: Array = _compat_pool[p]
+	var c: GPUParticles3D = entry[0][entry[1]]
+	entry[1] = (entry[1] + 1) % entry[0].size()
+	var m := c.process_material as ParticleProcessMaterial
+	m.direction = vel.normalized() if vel.length() > 0.01 else Vector3.UP
+	m.initial_velocity_min = vel.length() * 0.6
+	m.initial_velocity_max = vel.length() + jitter * 2.0
+	m.spread = 25.0 + jitter * 20.0
+	c.amount = maxi(n, 2)
+	c.global_position = pos
+	c.restart()
+	c.emitting = true
+
+
 func _set_clod_color(surface: String) -> void:
 	var col := Color(0.16, 0.12, 0.08)
 	if surface == "grass" and Game.ground_wet < 0.4:
@@ -203,6 +231,9 @@ func _set_clod_color(surface: String) -> void:
 
 
 func _burst(p: GPUParticles3D, pos: Vector3, n: int, vel: Vector3, jitter: float) -> void:
+	if Game.compat:
+		_burst_compat(p, pos, n, vel, jitter)
+		return
 	var xf := Transform3D(Basis(), pos)
 	for i in n:
 		var v := vel + Vector3(randf_range(-1, 1), randf_range(-0.3, 1.0), randf_range(-1, 1)) * jitter

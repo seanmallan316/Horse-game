@@ -19,8 +19,8 @@ void vertex() {
 	float bend = (gust * 1.2 - 0.2 + sin(TIME * 3.1 + root.x + root.z) * 0.12) * wind_strength;
 	vec3 offs = vec3(wind_dir.x, 0.0, wind_dir.y) * bend * h * h * 0.18;
 	VERTEX = root + (VERTEX - root) * shrink + offs * shrink;
-	v_petal = COLOR.a;
-	v_col = mix(vec3(0.05, 0.12, 0.02), INSTANCE_CUSTOM.rgb, COLOR.a) * mix(0.8, 1.15, COLOR.r);
+	v_petal = step(0.5, UV.x);
+	v_col = mix(vec3(0.05, 0.12, 0.02), INSTANCE_CUSTOM.rgb, v_petal) * mix(0.8, 1.15, UV.x);
 }
 
 void fragment() {

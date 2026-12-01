@@ -227,6 +227,10 @@ func _process(delta: float) -> void:
 	fogc = fogc.lerp(Color(0.45, 0.47, 0.5), _w.dark * 0.6)
 	if weather == "dust":
 		fogc = fogc.lerp(Color(0.75, 0.55, 0.38), 0.6)
+	if Game.compat:
+		# no aerial perspective on the web renderer: thinner, sky-tinted fog
+		env.fog_density *= 0.4
+		fogc = fogc.lerp(Color(_def.zenith), 0.35)
 	env.fog_light_color = fogc
 	if grass_mat:
 		grass_mat.set_shader_parameter("wind_strength", _w.wind)

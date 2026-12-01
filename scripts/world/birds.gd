@@ -40,10 +40,12 @@ void fragment() { ALBEDO = vec3(0.06, 0.06, 0.07); }
 	_mm = MultiMesh.new()
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
 	_mm.use_custom_data = true
+	_mm.use_colors = true
 	_mm.mesh = mesh
 	_mm.instance_count = FLOCKS * PER_FLOCK
 	for i in _mm.instance_count:
 		_mm.set_instance_custom_data(i, Color(randf(), 0, 0, 0))
+		_mm.set_instance_color(i, Color.WHITE)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = _mm
 	mmi.material_override = mat

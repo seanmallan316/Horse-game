@@ -468,7 +468,7 @@ func _setup_materials() -> void:
 		if is_body:
 			_build_topline(new_mesh)
 		m.mesh = new_mesh
-		if not is_body and Game.quality >= 1:
+		if not is_body and Game.quality >= 1 and not Game.compat:
 			_add_shells(m)
 		if is_body:
 			coat_mat = ShaderMaterial.new()
