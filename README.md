@@ -21,6 +21,7 @@ godot --path .
 | Map / Menu | M / Esc or Tab | Back / Start | Menu |
 | Spur burst (while galloping) | Shift again | A again | Gallop again |
 | Photo mode | P | | |
+| Camera style (chase / side tracking / front / wide) | V | Right stick click | |
 
 ## Project layout
 | Path | What lives there |

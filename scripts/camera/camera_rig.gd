@@ -19,6 +19,12 @@ var cinematic := false        # slow orbit used on the title screen
 var shake := 0.0              # legacy direct shake
 var trauma := 0.0             # 0..1, decays; shake = trauma^2
 var touch_look := Vector2.ZERO  # set by TouchControls
+## 0 chase, 1 low side tracking (like the reference footage), 2 front tracking, 3 wide
+var mode := 0
+const MODE_NAMES := ["Chase camera", "Side tracking camera", "Front tracking camera", "Wide camera"]
+const MODE_YAW := [0.0, PI * 0.5, PI * 0.88, PI * 0.25]
+const MODE_PITCH := [-0.1, 0.02, 0.0, -0.22]
+const MODE_DIST := [0.0, 1.5, 0.5, 9.0]
 
 var _since_input := 10.0
 var _focus := Vector3.ZERO
@@ -78,11 +84,11 @@ func _process(delta: float) -> void:
 	var sp := absf(h.speed) if h else 0.0
 	if cinematic:
 		yaw += delta * 0.08
-	elif _since_input > recenter_delay and sp > 1.0 and h:
-		var behind := h.heading
-		var k := 1.0 - exp(-delta * clampf(sp / 6.0, 0.4, 2.0))
+	elif _since_input > recenter_delay and (sp > 1.0 or mode > 0) and h:
+		var behind: float = h.heading + MODE_YAW[mode]
+		var k := 1.0 - exp(-delta * clampf(sp / 6.0, 0.4, 2.0) * (2.0 if mode > 0 else 1.0))
 		yaw = lerp_angle(yaw, behind, k)
-		pitch = lerpf(pitch, -0.1 if not h.flying else -0.25, k * 0.5)
+		pitch = lerpf(pitch, (-0.25 if h.flying else MODE_PITCH[mode]), k * 0.5)
 
 	# surge / brake: camera falls back as the horse accelerates
 	var acc := (sp - _prev_speed) / maxf(delta, 0.001)
@@ -92,9 +98,9 @@ func _process(delta: float) -> void:
 	if h:
 		_ahead = lerpf(_ahead, clampf(h._turn_rate * 0.35, -0.5, 0.5), 1.0 - exp(-2.5 * delta))
 
-	var tp := target.global_position + Vector3(0, 1.75, 0)
+	var tp := target.global_position + Vector3(0, 1.75 if mode != 1 else 1.3, 0)
 	_focus = tp if _focus == Vector3.ZERO else _focus.lerp(tp, 1.0 - exp(-delta * 10.0))
-	var dist := distance + clampf(sp / 14.0, 0.0, 1.0) * 1.6 + _lag
+	var dist := distance + clampf(sp / 14.0, 0.0, 1.0) * 1.6 + _lag + MODE_DIST[mode]
 	if h and h.flying:
 		dist += 3.0
 	var dir := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch))
@@ -125,6 +131,12 @@ func _process(delta: float) -> void:
 	_fov_punch = maxf(_fov_punch - delta * 8.0, 0.0)
 	_fov = lerpf(_fov, want_fov, 1.0 - exp(-delta * 3.0))
 	camera.fov = _fov
+
+
+func cycle_mode() -> String:
+	mode = (mode + 1) % MODE_NAMES.size()
+	_since_input = 10.0
+	return MODE_NAMES[mode]
 
 
 func snap_behind() -> void:

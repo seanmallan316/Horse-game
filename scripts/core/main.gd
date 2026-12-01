@@ -364,6 +364,8 @@ var photo_mode := false
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("camera_mode") and Game.state in ["explore", "race"]:
+		ui.toast(Game.camera_rig.cycle_mode(), "info")
 	if e is InputEventKey and e.pressed and e.physical_keycode == KEY_P and Game.state == "explore":
 		photo_mode = not photo_mode
 		ui.root.visible = not photo_mode

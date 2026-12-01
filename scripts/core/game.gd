@@ -67,13 +67,14 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"spur": [KEY_SHIFT], "slow": [KEY_CTRL, KEY_C], "jump": [KEY_SPACE], "rear": [KEY_R],
 		"interact": [KEY_E], "ascend": [KEY_SPACE], "descend": [KEY_CTRL, KEY_Q],
-		"map": [KEY_M], "pause": [KEY_ESCAPE, KEY_TAB], "feed": [KEY_F], "call": [KEY_H],
+		"map": [KEY_M], "pause": [KEY_ESCAPE, KEY_TAB], "feed": [KEY_F], "call": [KEY_H], "camera_mode": [KEY_V],
 		"look_left": [], "look_right": [], "look_up": [], "look_down": [],
 	}
 	var pads := {
 		"spur": [JOY_BUTTON_A], "slow": [JOY_BUTTON_B], "jump": [JOY_BUTTON_X], "rear": [JOY_BUTTON_Y],
 		"interact": [JOY_BUTTON_RIGHT_SHOULDER], "map": [JOY_BUTTON_BACK], "pause": [JOY_BUTTON_START],
 		"ascend": [JOY_BUTTON_X], "descend": [JOY_BUTTON_LEFT_SHOULDER], "feed": [JOY_BUTTON_DPAD_UP],
+		"camera_mode": [JOY_BUTTON_RIGHT_STICK],
 	}
 	var axes := {
 		"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0],
