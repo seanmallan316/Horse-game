@@ -5,7 +5,7 @@ An open-world horse riding, racing and discovery game for **Godot 4.7** (Forward
 Ride across three streamed realms (4 km x 4 km each), race for new horses, bond with your stable, and follow the hints toward something nobody will tell you about.
 
 ## Play it in your browser
-**https://seanmallan316.github.io/horse-game/** (latest build, updated with every release; desktop Chrome/Edge/Firefox recommended, click the page once to enable sound).
+**https://seanmallan316.github.io/Horse-game/** (latest build, updated with every release; desktop Chrome/Edge/Firefox recommended, click the page once to enable sound).
 
 The web version uses Godot's Compatibility renderer, so a few desktop-only effects (volumetric fog, SSAO/SSR, subsurface, hoofprint decals, shell manes) are skipped there. Publish a new web build with `tools/publish_web.sh`.
 
