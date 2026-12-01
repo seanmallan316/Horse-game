@@ -16,11 +16,16 @@ var rain_level := 0.0           # current rain 0..1 (set by Atmosphere)
 var ground_wet := 0.0           # how soaked the ground is 0..1
 var cold := 0.0                 # 0 warm .. 1 cold enough to see breath
 var compat := false             # running on the Compatibility renderer (web browsers)
+var touch := false              # phone/tablet (native or in a browser): on-screen controls, no pointer lock
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	compat = RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	if OS.has_feature("web") and DisplayServer.is_touchscreen_available() and not touch:
+		# a touchscreen laptop still has a mouse; only treat small screens as phones
+		touch = DisplayServer.screen_get_size().x < 1400
 	_setup_input()
 	var q: int = SaveData.state.settings.get("quality", -1)
 	if q < 0:

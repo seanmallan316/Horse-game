@@ -65,7 +65,7 @@ func _ready() -> void:
 	Races.countdown.connect(_on_countdown)
 	Races.checkpoint_passed.connect(func(i, n): Audio.play("checkpoint", -4.0))
 	Races.race_prepared.connect(func(r): if r.get("type", "") == "challenge": compass.queue_redraw())
-	if DisplayServer.is_touchscreen_available() or OS.has_feature("mobile"):
+	if Game.touch:
 		touch = TouchControls.new()
 		root.add_child(touch)
 
@@ -243,7 +243,7 @@ func show_hud() -> void:
 func set_prompt(text: String) -> void:
 	if prompt == null:
 		return
-	var key := "E" if not OS.has_feature("mobile") else "Act"
+	var key := "E" if not Game.touch else "Act"
 	prompt.text = "" if text == "" else "[%s]  %s" % [key, text]
 
 
@@ -373,7 +373,7 @@ func _close_panel() -> void:
 		_open.queue_free()
 	_open = null
 	get_tree().paused = false
-	if Game.state in ["explore", "race"] and not OS.has_feature("mobile"):
+	if Game.state in ["explore", "race"] and not Game.touch:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -392,6 +392,18 @@ func _centered_panel(min_size: Vector2) -> Array:
 	return [cc, v]
 
 
+func _input(e: InputEvent) -> void:
+	# first real finger on the glass: switch to touch controls for good
+	if e is InputEventScreenTouch and not Game.touch:
+		Game.touch = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if touch == null:
+			touch = TouchControls.new()
+			root.add_child(touch)
+			# let the new controls see the very touch that created them
+			touch._input(e)
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("pause"):
 		if _open:
@@ -407,7 +419,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		else:
 			show_map()
 		get_viewport().set_input_as_handled()
-	elif e is InputEventMouseButton and e.pressed and _open == null and Game.state in ["explore", "race"] and not OS.has_feature("mobile"):
+	elif e is InputEventMouseButton and e.pressed and _open == null and Game.state in ["explore", "race"] and not Game.touch:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -1063,12 +1075,15 @@ class TouchControls:
 			Input.action_release(action)
 
 	func _input(e: InputEvent) -> void:
+		var vw := get_viewport().get_visible_rect().size.x
+		if OS.get_environment("TOUCH_DEBUG") != "" and (e is InputEventScreenTouch or e is InputEventScreenDrag):
+			print("TC ", e.get_class(), " idx=", e.index, " pos=", e.position, " vw=", vw, " stick_id=", _stick_id, " look_id=", _look_id)
 		if e is InputEventScreenTouch:
 			if e.pressed:
-				if e.position.x < size.x * 0.4 and _stick_id < 0:
+				if e.position.x < vw * 0.4 and _stick_id < 0:
 					_stick_id = e.index
 					_stick_origin = e.position
-				elif e.position.x >= size.x * 0.4 and _look_id < 0:
+				elif e.position.x >= vw * 0.4 and _look_id < 0:
 					_look_id = e.index
 					_look_last = e.position
 			else:
@@ -1094,4 +1109,7 @@ class TouchControls:
 			draw_circle(_stick_origin, 90.0, Color(1, 1, 1, 0.12))
 			draw_circle(_stick_origin + _stick * 90.0, 34.0, Color(1, 1, 1, 0.35))
 		else:
-			draw_circle(Vector2(170, size.y - 170), 80.0, Color(1, 1, 1, 0.08))
+			var c := Vector2(170, size.y - 170)
+			draw_circle(c, 80.0, Color(1, 1, 1, 0.14))
+			draw_circle(c, 34.0, Color(1, 1, 1, 0.3))
+			draw_string(get_theme_default_font(), c + Vector2(-58, 112), "drag to ride", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))

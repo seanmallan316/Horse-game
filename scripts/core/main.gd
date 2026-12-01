@@ -299,7 +299,7 @@ func _start_explore() -> void:
 	Game.set_state("explore")
 	Game.camera_rig.cinematic = false
 	ui.show_hud()
-	if not OS.has_feature("mobile") and not _args.has("shot"):
+	if not Game.touch and not _args.has("shot"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Audio.set_mood("explore")
 	ui.realm_splash(Worlds.def())
@@ -606,6 +606,26 @@ func _run_demo(demo: String) -> void:
 				Races.race_finished.connect(func(res): print("SOAK RESULT place=", res.place, "/", res.field, " time=", res.time, " horse=", res.horse.get("name", "-"), " chest=", res.chest))
 		"lobby":
 			ui.show_lobby()
+		"touchtest":
+			# feeds a finger drag on the left stick and reports whether the horse moves
+			await get_tree().create_timer(1.0).timeout
+			var vs := get_viewport().get_visible_rect().size
+			var k := Vector2(DisplayServer.window_get_size()) / vs   # events are given in window pixels
+			var t := InputEventScreenTouch.new()
+			t.index = 0
+			t.pressed = true
+			t.position = Vector2(150, vs.y - 150) * k
+			Input.parse_input_event(t)
+			for i in 10:
+				var d := InputEventScreenDrag.new()
+				d.index = 0
+				d.position = Vector2(150, vs.y - 150 - i * 10) * k
+				d.relative = Vector2(0, -10) * k
+				Input.parse_input_event(d)
+				await get_tree().process_frame
+			await get_tree().create_timer(4.0).timeout
+			print("TOUCHTEST touch_mode=", Game.touch, " controls=", ui.touch != null, " stick=", player_brain.touch_stick, " speed=", Game.player.speed, " gait=", Game.player.gait_name())
+			get_tree().quit()
 		"lore":
 			ui.show_lore(Lore.STONES.verdant_steppe[0][0], Lore.STONES.verdant_steppe[0][1])
 		"crystal":
