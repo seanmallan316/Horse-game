@@ -51,10 +51,20 @@ func _ready() -> void:
 
 func add_trauma(amount: float) -> void:
 	trauma = clampf(trauma + amount, 0.0, 1.0)
+	_rumble(clampf(amount * 0.8, 0.0, 0.6), clampf(amount * 1.2, 0.0, 1.0), 0.12 + amount * 0.25)
 
 
 func punch_fov(amount: float) -> void:
 	_fov_punch = maxf(_fov_punch, amount)
+	_rumble(0.15, 0.35, 0.15)
+
+
+## Controller rumble on every connected pad (ignored where unsupported).
+func _rumble(weak: float, strong: float, secs: float) -> void:
+	if not Game.pad or Game.state == "title":
+		return
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, weak, strong, secs)
 
 
 func _unhandled_input(e: InputEvent) -> void:

@@ -243,7 +243,7 @@ func show_hud() -> void:
 func set_prompt(text: String) -> void:
 	if prompt == null:
 		return
-	var key := "E" if not Game.touch else "Act"
+	var key := "RB" if Game.pad else ("E" if not Game.touch else "Act")
 	prompt.text = "" if text == "" else "[%s]  %s" % [key, text]
 
 
@@ -366,6 +366,23 @@ func _open_panel(c: Control, pause := true) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if touch:
 		touch.visible = false
+	_focus_first.call_deferred(c)
+
+
+## Puts keyboard/gamepad focus on the first usable control in a menu, so a
+## controller can always drive it (d-pad/stick to move, A to press, B back).
+func _focus_first(root_c: Control) -> void:
+	if not is_instance_valid(root_c) or not root_c.is_inside_tree():
+		return
+	if get_viewport().gui_get_focus_owner() and root_c.is_ancestor_of(get_viewport().gui_get_focus_owner()):
+		return
+	for n in root_c.find_children("*", "Control", true, false):
+		var c := n as Control
+		if c.is_visible_in_tree() and c.focus_mode != Control.FOCUS_NONE and (c is BaseButton or c is Range):
+			if c is BaseButton and (c as BaseButton).disabled:
+				continue
+			c.grab_focus()
+			return
 
 
 func _close_panel() -> void:
@@ -393,6 +410,19 @@ func _centered_panel(min_size: Vector2) -> Array:
 
 
 func _input(e: InputEvent) -> void:
+	# a controller took over: hide the on-screen controls, steer menus by focus
+	var pad_event := e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf((e as InputEventJoypadMotion).axis_value) > 0.4)
+	if pad_event:
+		if not Game.pad:
+			Game.pad = true
+			if touch:
+				touch.visible = false
+		if _open and get_viewport().gui_get_focus_owner() == null:
+			_focus_first(_open)
+	elif Game.pad and (e is InputEventKey or e is InputEventScreenTouch or (e is InputEventMouseMotion and (e as InputEventMouseMotion).relative.length() > 4.0)):
+		Game.pad = false
+		if touch and e is InputEventScreenTouch and _open == null:
+			touch.visible = true
 	# first real finger on the glass: switch to touch controls for good
 	if e is InputEventScreenTouch and not Game.touch:
 		Game.touch = true
@@ -405,7 +435,13 @@ func _input(e: InputEvent) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e.is_action_pressed("pause"):
+	if _open and e.is_action_pressed("ui_cancel") and e is InputEventJoypadButton:
+		# B backs out of any menu
+		_close_panel()
+		if Game.state == "title":
+			show_title()
+		get_viewport().set_input_as_handled()
+	elif e.is_action_pressed("pause"):
 		if _open:
 			_close_panel()
 			if Game.state == "title":

@@ -34,7 +34,7 @@ class PlayerBrain:
 			r = r.normalized()
 			dir = (r * v.x - f * v.y).normalized()
 		var moving := mag > 0.15
-		var analog := Input.get_connected_joypads().size() > 0 and absf(Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)) > 0.15 or touch_stick.length() > 0.15
+		var analog := (Game.pad and mag > 0.15) or touch_stick.length() > 0.15
 
 		if Input.is_action_just_pressed("spur"):
 			if gait == Horse.Gait.GALLOP and h.try_burst():

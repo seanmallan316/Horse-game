@@ -355,7 +355,10 @@ func continue_game() -> void:
 		SaveData.state.intro_played = true
 		await _play_intro()
 	if not SaveData.state.intro_seen:
-		ui.toast("W/A/S/D ride  Shift spur on  Ctrl ease off  Space jump  R rear  E interact  M map  Esc menu", "help")
+		if Game.pad or Input.get_connected_joypads().size() > 0:
+			ui.toast("Left stick ride  RT/A urge on  LT/B ease off  X jump  Y rear  RB interact  Back map  Start menu", "help")
+		else:
+			ui.toast("W/A/S/D ride  Shift spur on  Ctrl ease off  Space jump  R rear  E interact  M map  Esc menu", "help")
 
 
 func _on_active_changed(h: Dictionary) -> void:
@@ -664,6 +667,51 @@ func _run_demo(demo: String) -> void:
 				await get_tree().process_frame
 			await get_tree().create_timer(4.0).timeout
 			print("TOUCHTEST touch_mode=", Game.touch, " controls=", ui.touch != null, " stick=", player_brain.touch_stick, " speed=", Game.player.speed, " gait=", Game.player.gait_name())
+			get_tree().quit()
+		"padtest":
+			# a Bluetooth pad connected as device 2: stick + right trigger, then menus
+			await get_tree().create_timer(1.0).timeout
+			var dev := 2
+			var mv := InputEventJoypadMotion.new()
+			mv.device = dev
+			mv.axis = JOY_AXIS_LEFT_Y
+			mv.axis_value = -1.0
+			Input.parse_input_event(mv)
+			await get_tree().create_timer(2.5).timeout
+			var walk_speed := Game.player.speed
+			var walk_gait := Game.player.gait_name()
+			var rt := InputEventJoypadMotion.new()
+			rt.device = dev
+			rt.axis = JOY_AXIS_TRIGGER_RIGHT
+			rt.axis_value = 1.0
+			Input.parse_input_event(rt)
+			await get_tree().create_timer(3.0).timeout
+			print("PADTEST pad=", Game.pad, " stick_speed=", snappedf(walk_speed, 0.1), " ", walk_gait, " trigger_speed=", snappedf(Game.player.speed, 0.1), " ", Game.player.gait_name())
+			for ax in [JOY_AXIS_LEFT_Y, JOY_AXIS_TRIGGER_RIGHT]:
+				var z := InputEventJoypadMotion.new()
+				z.device = dev
+				z.axis = ax
+				z.axis_value = 0.0
+				Input.parse_input_event(z)
+			var press := func(btn: JoyButton) -> void:
+				for p in [true, false]:
+					var b := InputEventJoypadButton.new()
+					b.device = dev
+					b.button_index = btn
+					b.pressed = p
+					Input.parse_input_event(b)
+					await get_tree().process_frame
+			await press.call(JOY_BUTTON_START)
+			await get_tree().create_timer(0.5).timeout
+			var f := get_viewport().gui_get_focus_owner()
+			print("PADTEST pause_open=", ui._open != null, " focus=", f.get("text") if f else "none")
+			await press.call(JOY_BUTTON_DPAD_DOWN)
+			await get_tree().create_timer(0.3).timeout
+			f = get_viewport().gui_get_focus_owner()
+			print("PADTEST after_down focus=", f.get("text") if f else "none")
+			await press.call(JOY_BUTTON_B)
+			await get_tree().create_timer(0.5).timeout
+			print("PADTEST after_B open=", ui._open != null, " paused=", get_tree().paused)
 			get_tree().quit()
 		"lore":
 			ui.show_lore(Lore.STONES.verdant_steppe[0][0], Lore.STONES.verdant_steppe[0][1])

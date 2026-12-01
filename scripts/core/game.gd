@@ -70,7 +70,37 @@ func begin_race(race: Dictionary, extra: Array = []) -> void:
 	Races.start(race, extra)
 
 
+## True while the player is using a gamepad (prompts and hints follow it).
+var pad := false
+
+
+func _setup_ui_pad_input() -> void:
+	var nav := {"ui_up": [JOY_BUTTON_DPAD_UP, JOY_AXIS_LEFT_Y, -1.0], "ui_down": [JOY_BUTTON_DPAD_DOWN, JOY_AXIS_LEFT_Y, 1.0],
+		"ui_left": [JOY_BUTTON_DPAD_LEFT, JOY_AXIS_LEFT_X, -1.0], "ui_right": [JOY_BUTTON_DPAD_RIGHT, JOY_AXIS_LEFT_X, 1.0]}
+	for a in nav:
+		InputMap.action_erase_events(a)
+		for k in {"ui_up": [KEY_UP], "ui_down": [KEY_DOWN], "ui_left": [KEY_LEFT], "ui_right": [KEY_RIGHT]}[a]:
+			var ke := InputEventKey.new()
+			ke.physical_keycode = k
+			InputMap.action_add_event(a, ke)
+		var b := InputEventJoypadButton.new()
+		b.device = -1
+		b.button_index = nav[a][0]
+		InputMap.action_add_event(a, b)
+		var m := InputEventJoypadMotion.new()
+		m.device = -1
+		m.axis = nav[a][1]
+		m.axis_value = nav[a][2]
+		InputMap.action_add_event(a, m)
+	for pair in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var e := InputEventJoypadButton.new()
+		e.device = -1
+		e.button_index = pair[1]
+		InputMap.action_add_event(pair[0], e)
+
+
 func _setup_input() -> void:
+	_setup_ui_pad_input()
 	var keys := {
 		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
@@ -83,13 +113,15 @@ func _setup_input() -> void:
 		"spur": [JOY_BUTTON_A], "slow": [JOY_BUTTON_B], "jump": [JOY_BUTTON_X], "rear": [JOY_BUTTON_Y],
 		"interact": [JOY_BUTTON_RIGHT_SHOULDER], "map": [JOY_BUTTON_BACK], "pause": [JOY_BUTTON_START],
 		"ascend": [JOY_BUTTON_X], "descend": [JOY_BUTTON_LEFT_SHOULDER], "feed": [JOY_BUTTON_DPAD_UP],
-		"camera_mode": [JOY_BUTTON_RIGHT_STICK],
+		"camera_mode": [JOY_BUTTON_RIGHT_STICK], "call": [JOY_BUTTON_DPAD_DOWN],
 	}
 	var axes := {
 		"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0],
 		"move_forward": [JOY_AXIS_LEFT_Y, -1.0], "move_back": [JOY_AXIS_LEFT_Y, 1.0],
 		"look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0],
 		"look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0],
+		# triggers: right = urge on / gallop, left = ease off
+		"spur": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "slow": [JOY_AXIS_TRIGGER_LEFT, 1.0],
 	}
 	for a in keys.keys():
 		if not InputMap.has_action(a):
@@ -101,10 +133,12 @@ func _setup_input() -> void:
 	for a in pads.keys():
 		for b in pads[a]:
 			var e := InputEventJoypadButton.new()
+			e.device = -1   # any controller: Bluetooth pads often connect as #1, #2...
 			e.button_index = b
 			InputMap.action_add_event(a, e)
 	for a in axes.keys():
 		var e := InputEventJoypadMotion.new()
+		e.device = -1
 		e.axis = axes[a][0]
 		e.axis_value = axes[a][1]
 		InputMap.action_add_event(a, e)
