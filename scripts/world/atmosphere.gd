@@ -1,0 +1,183 @@
+class_name Atmosphere
+extends Node3D
+## Sun, sky, fog, day/night and weather for the current realm.
+##
+## A full day lasts DAY_MINUTES real minutes. Weather picks from the realm's
+## list every few minutes and blends over ~20 s: clouds, wind in the grass,
+## fog, light and rain all move together.
+
+const DAY_MINUTES := 24.0
+const WEATHER := {
+	"clear":  {"clouds": 0.38, "dark": 0.0, "wind": 0.8, "fog": 1.0, "rain": 0.0, "light": 1.0},
+	"breezy": {"clouds": 0.45, "dark": 0.0, "wind": 1.6, "fog": 1.0, "rain": 0.0, "light": 1.0},
+	"cloudy": {"clouds": 0.68, "dark": 0.25, "wind": 1.2, "fog": 1.4, "rain": 0.0, "light": 0.7},
+	"rain":   {"clouds": 0.9, "dark": 0.7, "wind": 1.8, "fog": 2.6, "rain": 1.0, "light": 0.42},
+	"mist":   {"clouds": 0.6, "dark": 0.2, "wind": 0.4, "fog": 5.0, "rain": 0.0, "light": 0.65},
+	"hot":    {"clouds": 0.1, "dark": 0.0, "wind": 0.5, "fog": 1.3, "rain": 0.0, "light": 1.12},
+	"dust":   {"clouds": 0.25, "dark": 0.1, "wind": 2.2, "fog": 3.5, "rain": 0.0, "light": 0.8},
+}
+
+var time_of_day := 16.3          # hours; golden afternoon like the reference footage
+var day_speed := 24.0 / (DAY_MINUTES * 60.0)
+var weather := "clear"
+var env: Environment
+var sun: DirectionalLight3D
+var sky_mat: ShaderMaterial
+var grass_mat: ShaderMaterial
+var rain: GPUParticles3D
+var _w := {}                     # current blended weather values
+var _weather_t := 180.0
+var _def: Dictionary
+
+
+func setup(grass_m: ShaderMaterial, noise_tex: Texture2D, noise_tex2: Texture2D, quality: int) -> void:
+	grass_mat = grass_m
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = preload("res://shaders/sky.gdshader")
+	sky_mat.set_shader_parameter("cloud_noise", noise_tex)
+	sky_mat.set_shader_parameter("cloud_detail", noise_tex2)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 1.0
+	env.ambient_light_energy = 1.0
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.05
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color(0.7, 0.78, 0.88)
+	env.fog_sun_scatter = 0.25
+	env.fog_aerial_perspective = 0.85
+	env.fog_sky_affect = 0.25
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.05
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.04
+	if quality >= 2:
+		env.ssao_enabled = true
+		env.ssao_radius = 1.2
+		env.ssao_intensity = 1.6
+		env.ssil_enabled = false
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality >= 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 160.0 if quality >= 1 else 60.0
+	sun.shadow_blur = 1.5
+	sun.light_angular_distance = 0.6
+	add_child(sun)
+	rain = _make_rain()
+	add_child(rain)
+
+
+func configure(def: Dictionary) -> void:
+	_def = def
+	sky_mat.set_shader_parameter("zenith", def.zenith)
+	sky_mat.set_shader_parameter("horizon", def.horizon)
+	weather = def.weather[0]
+	_w = WEATHER[weather].duplicate()
+	_weather_t = randf_range(150.0, 300.0)
+
+
+func _make_rain() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 3000
+	p.lifetime = 1.2
+	p.visibility_aabb = AABB(Vector3(-30, -30, -30), Vector3(60, 60, 60))
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(28, 1, 28)
+	m.direction = Vector3(0.15, -1, 0.05)
+	m.spread = 3.0
+	m.initial_velocity_min = 16.0
+	m.initial_velocity_max = 20.0
+	m.gravity = Vector3(0, -10, 0)
+	p.process_material = m
+	var q := QuadMesh.new()
+	q.size = Vector2(0.025, 0.55)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.albedo_color = Color(0.75, 0.8, 0.9, 0.35)
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	q.material = qm
+	p.draw_pass_1 = q
+	p.emitting = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+func set_weather(w: String) -> void:
+	if WEATHER.has(w):
+		weather = w
+
+
+func _process(delta: float) -> void:
+	if sun == null or _def.is_empty():
+		return
+	time_of_day = fposmod(time_of_day + delta * day_speed, 24.0)
+	_weather_t -= delta
+	if _weather_t <= 0.0:
+		_weather_t = randf_range(180.0, 360.0)
+		var opts: Array = _def.weather
+		weather = opts[randi() % opts.size()]
+	var target: Dictionary = WEATHER[weather]
+	var k := 1.0 - exp(-delta / 6.0)
+	for key in target.keys():
+		_w[key] = lerpf(float(_w.get(key, target[key])), float(target[key]), k)
+
+	# sun path: rises at 6, sets at 18, tilted to the south
+	var day_f := (time_of_day - 6.0) / 12.0
+	var elev := sin(day_f * PI) * deg_to_rad(58.0)
+	var az := lerpf(deg_to_rad(100.0), deg_to_rad(260.0), clampf(day_f, 0.0, 1.0))
+	var is_day := elev > -0.05
+	var moon := not is_day
+	if moon:
+		var nf := fposmod(time_of_day - 18.0, 24.0) / 12.0
+		elev = sin(nf * PI) * deg_to_rad(45.0)
+		az = lerpf(deg_to_rad(100.0), deg_to_rad(260.0), nf)
+	sun.rotation = Vector3(-maxf(elev, 0.04), az, 0.0)
+	var night := 1.0 - smoothstep(-0.12, 0.12, sin(day_f * PI) * 0.6)
+	var low := 1.0 - smoothstep(0.05, 0.45, maxf(elev, 0.0))
+	var sunset := low * (1.0 - night)
+	var light: float = _w.light
+	if moon:
+		sun.light_color = Color(0.55, 0.65, 0.9)
+		sun.light_energy = 0.12
+	else:
+		sun.light_color = Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.62, 0.35), sunset)
+		sun.light_energy = lerpf(2.1, 1.1, sunset) * light
+	sky_mat.set_shader_parameter("night", night)
+	sky_mat.set_shader_parameter("sunset_amount", sunset * 0.9)
+	sky_mat.set_shader_parameter("coverage", _w.clouds)
+	sky_mat.set_shader_parameter("cloud_dark", _w.dark)
+	env.ambient_light_energy = lerpf(1.0, 0.25, night) * lerpf(1.0, 0.8, _w.dark)
+	env.fog_density = float(_def.fog_density) * float(_w.fog)
+	var fogc := Color(_def.horizon).lerp(Color(0.95, 0.65, 0.45), sunset * 0.5).lerp(Color(0.04, 0.05, 0.09), night)
+	fogc = fogc.lerp(Color(0.45, 0.47, 0.5), _w.dark * 0.6)
+	if weather == "dust":
+		fogc = fogc.lerp(Color(0.75, 0.55, 0.38), 0.6)
+	env.fog_light_color = fogc
+	if grass_mat:
+		grass_mat.set_shader_parameter("wind_strength", _w.wind)
+	rain.emitting = _w.rain > 0.3
+	rain.amount_ratio = clampf(_w.rain, 0.0, 1.0)
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		rain.global_position = cam.global_position + Vector3(0, 14, 0)
+	Audio.rain_amount = _w.rain
+	Audio.wind_amount = clampf(_w.wind / 2.0, 0.0, 1.0)
+
+
+func hour_text() -> String:
+	return "%02d:%02d" % [int(time_of_day), int(fposmod(time_of_day, 1.0) * 60.0)]

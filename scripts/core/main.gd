@@ -1,0 +1,469 @@
+extends Node3D
+## Main scene: builds the realm around the player and runs the moment-to-moment
+## game (interactions, discoveries, realm travel, the awakening).
+##
+## Debug / capture flags (after `--` on the command line):
+##   --shot=path.png --frames=N   save a screenshot after N frames and quit
+##   --demo=explore|gallop|race|stable|map|title|results|lobby|crystal|lore
+##   --cam=chase|side|front|low|aerial   --pos=x,z   --time=16.5
+##   --weather=rain   --realm=pine_highlands   --horse=windsong   --speed=14
+
+var terrain: Node3D
+var grass: Node3D
+var scatter: Node3D
+var landmarks: Landmarks
+var atmosphere: Atmosphere
+var ui: GameUI
+var player_brain: Brains.PlayerBrain
+var mats := {}
+var _interact: Dictionary = {}
+var _ride_acc := 0.0
+var _args := {}
+var _frames := 0
+var _discover_t := 0.0
+var _travelling := false
+
+
+func _ready() -> void:
+	Game.main = self
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=")
+		_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if _args.has("realm"):
+		Worlds.unlock(_args.realm)
+		Worlds.current = _args.realm
+		SaveData.state.realm = _args.realm
+		WorldGen.configure(WorldDefs.get_def(_args.realm))
+	Engine.max_fps = 0
+	_make_materials()
+	atmosphere = Atmosphere.new()
+	add_child(atmosphere)
+	atmosphere.setup(mats.grass, mats.cloud_noise, mats.cloud_detail, Game.quality)
+	terrain = preload("res://scripts/world/terrain.gd").new()
+	add_child(terrain)
+	terrain.setup(mats.terrain, Game.quality, mats.water)
+	grass = preload("res://scripts/world/grass.gd").new()
+	add_child(grass)
+	grass.setup(mats.grass, Game.quality)
+	scatter = preload("res://scripts/world/scatter.gd").new()
+	add_child(scatter)
+	scatter.setup(mats.rock, mats.foliage, Game.quality)
+	var w := Node3D.new()
+	w.name = "World"
+	add_child(w)
+	Game.world = w
+	landmarks = Landmarks.new()
+	add_child(landmarks)
+
+	var rig := CameraRig.new()
+	add_child(rig)
+	Game.camera_rig = rig
+	ui = GameUI.new()
+	add_child(ui)
+
+	_apply_realm(true)
+	_spawn_player()
+	_connect_signals()
+
+	if _args.has("time"):
+		atmosphere.time_of_day = float(_args.time)
+	if _args.has("weather"):
+		atmosphere.set_weather(_args.weather)
+		atmosphere._w = Atmosphere.WEATHER[_args.weather].duplicate()
+	var demo: String = _args.get("demo", "")
+	if demo == "" or demo == "title":
+		Game.set_state("title")
+		rig.cinematic = true
+		ui.show_title()
+		Audio.set_mood("explore")
+	else:
+		_start_explore()
+		_run_demo(demo)
+
+
+func _make_materials() -> void:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.008
+	noise.fractal_octaves = 4
+	var patch := NoiseTexture2D.new()
+	patch.width = 512
+	patch.height = 512
+	patch.seamless = true
+	patch.noise = noise
+	patch.generate_mipmaps = true
+	var dn := FastNoiseLite.new()
+	dn.frequency = 0.04
+	dn.fractal_octaves = 3
+	var detail := NoiseTexture2D.new()
+	detail.width = 256
+	detail.height = 256
+	detail.seamless = true
+	detail.noise = dn
+	var cn := FastNoiseLite.new()
+	cn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	cn.frequency = 0.006
+	cn.fractal_octaves = 5
+	var clouds := NoiseTexture2D.new()
+	clouds.width = 512
+	clouds.height = 512
+	clouds.seamless = true
+	clouds.noise = cn
+	var cn2 := FastNoiseLite.new()
+	cn2.noise_type = FastNoiseLite.TYPE_CELLULAR
+	cn2.frequency = 0.02
+	cn2.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	var cdetail := NoiseTexture2D.new()
+	cdetail.width = 256
+	cdetail.height = 256
+	cdetail.seamless = true
+	cdetail.invert = true
+	cdetail.noise = cn2
+	mats.cloud_noise = clouds
+	mats.cloud_detail = cdetail
+	var make := func(path: String) -> ShaderMaterial:
+		var m := ShaderMaterial.new()
+		m.shader = load(path)
+		m.set_shader_parameter("patch_noise", patch)
+		m.set_shader_parameter("detail_noise", detail)
+		return m
+	mats.terrain = make.call("res://shaders/terrain.gdshader")
+	mats.grass = make.call("res://shaders/grass.gdshader")
+	mats.grass.set_shader_parameter("wind_noise", patch)
+	mats.rock = make.call("res://shaders/rock.gdshader")
+	mats.foliage = make.call("res://shaders/foliage.gdshader")
+	mats.water = make.call("res://shaders/water.gdshader")
+
+
+## Pushes the realm's palette into the shaders and rebuilds everything.
+func _apply_realm(first := false) -> void:
+	var d := Worlds.def()
+	for key in ["terrain", "grass"]:
+		var m: ShaderMaterial = mats[key]
+		for c in ["c_lush", "c_meadow", "c_straw", "c_soil", "c_rock", "c_alpine"]:
+			var col: Color = d[c]
+			m.set_shader_parameter(c.to_upper(), Vector3(col.r, col.g, col.b))
+		m.set_shader_parameter("dry_bias", float(d.dry_bias) * 0.5)
+	atmosphere.configure(d)
+	if not first:
+		terrain.reset()
+		scatter.reset()
+		for c in grass.get_children():
+			c.queue_free()
+		grass._cells.clear()
+		grass._center = Vector2i(999999, 999999)
+		for c in Game.world.get_children():
+			if c != Game.player:
+				c.queue_free()
+	grass.density = grass.base_density * float(d.grass_density)
+	landmarks.build(Worlds.current)
+
+
+func _spawn_player() -> void:
+	var p: Array = SaveData.state.pos
+	var pos := Vector3(p[0], 0, p[2])
+	pos.y = WorldGen.height(pos.x, pos.z) + 0.5
+	player_brain = Brains.PlayerBrain.new()
+	player_brain.camera = Game.camera_rig
+	var h := Horses.active()
+	if _args.has("horse"):
+		var t := HorseCatalog.template(_args.horse)
+		h = HorseCatalog.instance_of(t, "debug")
+	Game.player = Game.spawn_horse(h, pos, float(SaveData.state.heading), player_brain, true)
+	for c in Game.player.get_children():
+		if c is HorseFX:
+			(c as HorseFX).local_player = true
+	Game.camera_rig.target = Game.player
+	Game.camera_rig.snap_behind()
+	terrain.update_focus(pos, true)
+	grass.update_focus(pos, true)
+	scatter.update_focus(pos, true)
+	Game.player_horse_changed.emit(Game.player)
+
+
+func _connect_signals() -> void:
+	Horses.active_changed.connect(_on_active_changed)
+	Worlds.realm_changed.connect(_on_realm_changed)
+	Races.race_finished.connect(func(res): ui.show_results(res))
+	Lore.circle_awakened.connect(func():
+		landmarks.refresh()
+		ui.toast("The wind has stopped. Far away, something old is listening.", "mystery")
+		Audio.set_mood("mystery"))
+	Horses.evolved.connect(func(h, lvl): ui.toast("%s's markings have deepened. (Bond %d)" % [h.name, lvl], "bond"))
+	Game.player.stamina_empty.connect(func(): ui.toast("%s is blown. Ease off to let them recover." % Game.player.data.name, "warn"))
+
+
+func _start_explore() -> void:
+	Game.set_state("explore")
+	Game.camera_rig.cinematic = false
+	ui.show_hud()
+	if not OS.has_feature("mobile") and not _args.has("shot"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Audio.set_mood("explore")
+	ui.realm_splash(Worlds.def())
+
+
+func new_game() -> void:
+	SaveData.wipe()
+	get_tree().reload_current_scene()
+
+
+func continue_game() -> void:
+	_start_explore()
+	if not SaveData.state.intro_seen:
+		ui.toast("W/A/S/D ride  Shift spur on  Ctrl ease off  Space jump  R rear  E interact  M map  Esc menu", "help")
+
+
+func _on_active_changed(h: Dictionary) -> void:
+	var pos := Game.player.global_position
+	var heading := Game.player.heading
+	Game.player.queue_free()
+	player_brain = Brains.PlayerBrain.new()
+	player_brain.camera = Game.camera_rig
+	Game.player = Game.spawn_horse(h, pos, heading, player_brain, true)
+	for c in Game.player.get_children():
+		if c is HorseFX:
+			(c as HorseFX).local_player = true
+	Game.camera_rig.target = Game.player
+	Game.player.stamina_empty.connect(func(): ui.toast("%s is blown. Ease off to let them recover." % Game.player.data.name, "warn"))
+	Game.player_horse_changed.emit(Game.player)
+
+
+func travel_to(realm: String, arrive_at := Vector3.INF) -> void:
+	if _travelling:
+		return
+	_travelling = true
+	await ui.fade(1.0, 0.8)
+	Worlds.travel(realm, arrive_at)
+
+
+func _on_realm_changed(_id: String) -> void:
+	_apply_realm(false)
+	var p: Array = SaveData.state.pos
+	var pos := Vector3(p[0], 0, p[2])
+	pos.y = WorldGen.height(pos.x, pos.z) + 0.5
+	Game.player.global_position = pos
+	Game.player.speed = 0.0
+	terrain.update_focus(pos, true)
+	grass.update_focus(pos, true)
+	scatter.update_focus(pos, true)
+	Game.camera_rig.snap_behind()
+	SaveData.save_game()
+	await get_tree().process_frame
+	await ui.fade(0.0, 1.0)
+	ui.realm_splash(Worlds.def())
+	_travelling = false
+
+
+func _process(delta: float) -> void:
+	if Game.player == null:
+		return
+	var p := Game.player.global_position
+	terrain.update_focus(p)
+	grass.update_focus(p)
+	scatter.update_focus(p)
+	Audio.speed_factor = clampf(absf(Game.player.speed) / 16.0, 0.0, 1.0)
+	if Game.state == "explore" or Game.state == "race":
+		_update_interaction(p)
+		_ride_acc += absf(Game.player.speed) * delta
+		if _ride_acc > 100.0:
+			Horses.on_ridden(Horses.active(), _ride_acc)
+			SaveData.state.stats.distance_km += _ride_acc / 1000.0
+			_ride_acc = 0.0
+		_discover_t -= delta
+		if _discover_t <= 0.0:
+			_discover_t = 0.5
+			_check_discoveries(p)
+		SaveData.state.pos = [p.x, p.y, p.z]
+		SaveData.state.heading = Game.player.heading
+	ui.update_hud(delta)
+	_debug_capture()
+
+
+func _check_discoveries(p: Vector3) -> void:
+	var reach := 60.0 if Game.player.trait_name != "Pathfinder" else 110.0
+	for poi in Worlds.pois(Worlds.current):
+		if poi.type in ["ruin", "gate", "circle", "stable", "herd"] and not Worlds.is_discovered(poi.id):
+			var d := Vector2(poi.p.x - p.x, poi.p.y - p.z).length()
+			if d < reach:
+				Worlds.mark_discovered(poi)
+				if poi.type != "herd" and poi.type != "stable":
+					ui.toast("Discovered: " + poi.name, "discover")
+	# the Quiet Circle reacts when the awakened rider arrives
+	if SaveData.state.crystal.awakened and not SaveData.state.crystal.owned and Worlds.current == "verdant_steppe":
+		var c := Worlds.poi("sanctum")
+		if not c.is_empty() and Vector2(c.p.x - p.x, c.p.y - p.z).length() < 9.0:
+			_claim_crystal()
+
+
+func _update_interaction(p: Vector3) -> void:
+	_interact = landmarks.nearest_interactable(p)
+	if Races.state == "idle" and not Races.challenge.is_empty():
+		var cs: Vector3 = Races.challenge.points[0]
+		if Vector2(cs.x - p.x, cs.z - p.z).length() < 10.0:
+			_interact = {"poi": {"type": "race", "race": Races.challenge, "name": Races.challenge.name}, "prompt": Races.challenge.name}
+	if Races.state != "idle":
+		_interact = {}
+	ui.set_prompt(_interact.get("prompt", ""))
+	if not _interact.is_empty() and Input.is_action_just_pressed("interact") and Game.state == "explore":
+		_do_interact(_interact)
+
+
+func _do_interact(it: Dictionary) -> void:
+	var poi: Dictionary = it.poi
+	match poi.type:
+		"stable":
+			ui.show_stable()
+		"npc":
+			ui.show_dialogue(poi.name, Lore.wrangler_lines(Worlds.current))
+			SaveData.state.intro_seen = true
+		"lore":
+			var res := Lore.read_stone(Worlds.current, int(poi.lore))
+			ui.show_lore(res.title, res.text)
+			if res.first:
+				Audio.play("lore_discover")
+			if res.key_formed:
+				ui.toast("The marks on the stones join into a single sign. You carry the Key of " + Worlds.def().name + ".", "mystery")
+			landmarks.refresh()
+		"shard":
+			var idx := int(String(poi.id).right(1))
+			if Lore.take_shard(Worlds.current, idx):
+				Audio.play("crystal_chime")
+				ui.toast("A glimmer of living crystal. It is warm. (%d found)" % Worlds.total_shards(), "mystery")
+				landmarks.refresh()
+		"gate":
+			var open := landmarks._gate_open(poi)
+			if open:
+				var dest_gate := "%s:gate_back" % poi.to
+				var arrive := Vector3(-30, 0, 55)
+				if String(poi.id).ends_with("gate_back"):
+					for g in Worlds.pois(poi.to):
+						if String(g.id).ends_with("gate_next"):
+							arrive = Vector3(g.p.x + 12.0, 0, g.p.y + 12.0)
+				Worlds.unlock(poi.to)
+				travel_to(poi.to, arrive)
+			else:
+				var req := Worlds.gate_requirements(Worlds.current)
+				var lines := ["The gate is cold and silent."]
+				if not req.key:
+					lines.append("Worn marks on the pillars match the weathered stones of this land. Perhaps they hold the key.")
+				if req.wins < req.wins_needed:
+					lines.append("Carved riders gallop around the lintel: %d of them are painted gold. (%d of %d)" % [req.wins, req.wins, req.wins_needed])
+				ui.show_dialogue("Ancient Gate", lines)
+		"circle":
+			if SaveData.state.crystal.awakened and not SaveData.state.crystal.owned:
+				_claim_crystal()
+			else:
+				var lit := int(round(Lore.circle_glow() * 9.0))
+				var lines := ["Nine stones stand in a ring. The air inside is perfectly still."]
+				if lit > 0:
+					lines.append("%d of the stones hold a faint inner light, like frost catching the sun." % lit)
+				else:
+					lines.append("Each stone has a hollow carved at its heart, about the size of a closed hand.")
+				ui.show_dialogue("The Quiet Circle", lines)
+		"race":
+			ui.show_race_info(poi.race)
+
+
+func _claim_crystal() -> void:
+	var h := Lore.claim_crystal_horse()
+	if h.is_empty():
+		return
+	Game.set_state("cutscene")
+	landmarks.refresh()
+	Audio.play("crystal_chime")
+	await ui.cinematic_reveal(h)
+	Horses.set_active(h.uid)
+	Game.set_state("explore")
+	ui.toast("Aurelith is yours. Hold Space at speed to rise. Every gate is open to her.", "mystery")
+
+
+func begin_race(race: Dictionary) -> void:
+	if Net.is_host():
+		Net.host_start_race(race.id)
+	else:
+		Races.multiplayer_race = false
+		Game.begin_race(race)
+	if race.get("type", "") == "challenge":
+		Races.challenge = {}
+
+
+func end_race() -> void:
+	Races.cleanup()
+	Game.set_state("explore")
+	landmarks.refresh()
+
+
+# --- capture helpers ---------------------------------------------------------------
+
+func _run_demo(demo: String) -> void:
+	var rig := Game.camera_rig
+	if _args.has("pos"):
+		var xz: PackedStringArray = String(_args.pos).split(",")
+		var pp := Vector3(float(xz[0]), 0, float(xz[1]))
+		pp.y = WorldGen.height(pp.x, pp.z) + 0.3
+		Game.player.global_position = pp
+		terrain.update_focus(pp, true)
+		grass.update_focus(pp, true)
+		scatter.update_focus(pp, true)
+	if _args.has("heading"):
+		Game.player.heading = float(_args.heading)
+	match demo:
+		"gallop":
+			player_brain.queue_free()
+			Game.player.brain = null
+			Game.player.speed = float(_args.get("speed", "14"))
+			Game.player.cmd.gait = Horse.Gait.GALLOP
+			Game.player.cmd.dir = Game.player.forward()
+		"stable":
+			ui.show_stable()
+		"map":
+			ui.show_map()
+		"results":
+			var race: Dictionary = Races.races_for(Worlds.current)[0]
+			ui.show_results({"race": race, "place": 1, "field": 6, "time": 83.4,
+				"horse": HorseCatalog.instance_of(HorseCatalog.template("windsong"), "demo"), "chest": false,
+				"carrots": 0, "hay": 0, "crowns": 60, "first_win": true,
+				"standings": [{"name": "You", "time": 83.4, "player": true}, {"name": "Esme on Dusty", "time": 85.1, "player": false}]})
+		"race":
+			Game.begin_race(Races.races_for(Worlds.current)[int(_args.get("race", "0"))])
+		"lobby":
+			ui.show_lobby()
+		"lore":
+			ui.show_lore(Lore.STONES.verdant_steppe[0][0], Lore.STONES.verdant_steppe[0][1])
+		"crystal":
+			var h := HorseCatalog.instance_of(HorseCatalog.crystal_horse(), "demo")
+			_on_active_changed(h)
+	rig.snap_behind()
+	match String(_args.get("cam", "chase")):
+		"side":
+			rig.yaw = Game.player.heading + PI * 0.5
+			rig.pitch = -0.03
+			rig.recenter_delay = 9999.0
+		"front":
+			rig.yaw = Game.player.heading + PI * 0.85
+			rig.pitch = -0.05
+			rig.recenter_delay = 9999.0
+		"low":
+			rig.yaw = Game.player.heading + PI * 0.3
+			rig.pitch = 0.08
+			rig.distance = 5.0
+			rig.recenter_delay = 9999.0
+		"aerial":
+			rig.pitch = -0.55
+			rig.distance = 40.0
+			rig.recenter_delay = 9999.0
+
+
+func _debug_capture() -> void:
+	if not _args.has("shot"):
+		return
+	_frames += 1
+	if _args.get("demo", "") == "gallop" and Game.player.brain == null:
+		Game.player.cmd.gait = Horse.Gait.GALLOP
+		Game.player.cmd.dir = Game.player.forward()
+	if _frames == int(_args.get("frames", "90")):
+		var img := get_viewport().get_texture().get_image()
+		img.save_png(_args.shot)
+		print("SHOT saved ", _args.shot, " fps=", Engine.get_frames_per_second())
+		get_tree().quit()

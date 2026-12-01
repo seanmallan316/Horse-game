@@ -1,0 +1,97 @@
+extends Node
+## Game (autoload, the GameManager): who the player is, what mode we're in, and
+## helpers every system shares (spawning horses, notifications, input map).
+
+signal state_changed(s: String)
+signal notified(text: String, kind: String)
+signal player_horse_changed(h: Horse)
+
+var state := "title"            # title, explore, race, menu, cutscene
+var player: Horse
+var camera_rig: CameraRig
+var world: Node3D               # container for spawned gameplay objects
+var main: Node
+var quality := 2                # 0 phone, 1 laptop, 2 desktop
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_input()
+	var q: int = SaveData.state.settings.get("quality", -1)
+	if q < 0:
+		q = 0 if OS.has_feature("mobile") else 2
+	quality = q
+
+
+func set_state(s: String) -> void:
+	state = s
+	state_changed.emit(s)
+
+
+func notify(text: String, kind := "info") -> void:
+	notified.emit(text, kind)
+
+
+## Creates a horse with rider and effects. brain may be null (idle horse).
+func spawn_horse(h: Dictionary, pos: Vector3, heading: float, brain: Node = null, with_rider := true) -> Horse:
+	var horse := Horse.new()
+	world.add_child(horse)
+	horse.set_horse(h)
+	horse.global_position = pos
+	horse.heading = heading
+	horse.rotation.y = heading
+	if brain:
+		horse.brain = brain
+		horse.add_child(brain)
+	var fx := HorseFX.new()
+	fx.horse = horse
+	horse.add_child(fx)
+	if with_rider:
+		var r := Rider.new()
+		r.horse = horse
+		horse.add_child(r)
+	return horse
+
+
+func begin_race(race: Dictionary, extra: Array = []) -> void:
+	set_state("race")
+	Races.start(race, extra)
+
+
+func _setup_input() -> void:
+	var keys := {
+		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
+		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
+		"spur": [KEY_SHIFT], "slow": [KEY_CTRL, KEY_C], "jump": [KEY_SPACE], "rear": [KEY_R],
+		"interact": [KEY_E], "ascend": [KEY_SPACE], "descend": [KEY_CTRL, KEY_Q],
+		"map": [KEY_M], "pause": [KEY_ESCAPE, KEY_TAB], "feed": [KEY_F], "call": [KEY_H],
+		"look_left": [], "look_right": [], "look_up": [], "look_down": [],
+	}
+	var pads := {
+		"spur": [JOY_BUTTON_A], "slow": [JOY_BUTTON_B], "jump": [JOY_BUTTON_X], "rear": [JOY_BUTTON_Y],
+		"interact": [JOY_BUTTON_RIGHT_SHOULDER], "map": [JOY_BUTTON_BACK], "pause": [JOY_BUTTON_START],
+		"ascend": [JOY_BUTTON_X], "descend": [JOY_BUTTON_LEFT_SHOULDER], "feed": [JOY_BUTTON_DPAD_UP],
+	}
+	var axes := {
+		"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0],
+		"move_forward": [JOY_AXIS_LEFT_Y, -1.0], "move_back": [JOY_AXIS_LEFT_Y, 1.0],
+		"look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0],
+		"look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0],
+	}
+	for a in keys.keys():
+		if not InputMap.has_action(a):
+			InputMap.add_action(a, 0.2)
+		for k in keys[a]:
+			var e := InputEventKey.new()
+			e.physical_keycode = k
+			InputMap.action_add_event(a, e)
+	for a in pads.keys():
+		for b in pads[a]:
+			var e := InputEventJoypadButton.new()
+			e.button_index = b
+			InputMap.action_add_event(a, e)
+	for a in axes.keys():
+		var e := InputEventJoypadMotion.new()
+		e.axis = axes[a][0]
+		e.axis_value = axes[a][1]
+		InputMap.action_add_event(a, e)

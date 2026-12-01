@@ -1,1 +1,41 @@
-# Horse-game
+# Equinox Realms
+
+An open-world horse riding, racing and discovery game for **Godot 4.7** (Forward+ on desktop, Mobile renderer on phones, Jolt Physics).
+
+Ride across three streamed realms (4 km x 4 km each), race for new horses, bond with your stable, and follow the hints toward something nobody will tell you about.
+
+## Run it
+Open the folder in Godot 4.7.x and press Play, or:
+```
+godot --path .
+```
+
+## Controls
+| Action | Keyboard / mouse | Gamepad | Touch |
+|---|---|---|---|
+| Ride | W A S D (camera relative) | Left stick (push further = faster gait) | Left half: virtual stick |
+| Spur on / ease off | Shift (tap up a gait, hold to gallop) / Ctrl | A (hold = gallop) / B | Gallop button |
+| Jump / Rear | Space / R | X / Y | Jump / Rear |
+| Interact | E | RB | Act |
+| Camera | Mouse, wheel to zoom | Right stick | Right half drag |
+| Map / Menu | M / Esc or Tab | Back / Start | Menu |
+
+## Project layout
+| Path | What lives there |
+|---|---|
+| `scripts/core/` | Autoload managers: `Game`, `Worlds` (WorldManager), `Horses` (HorseManager), `Races` (RaceManager), `Inventory`, `SaveData`, `Lore`, `Net` (multiplayer), `Audio` |
+| `scripts/world/` | `WorldGen` terrain math, `WorldDefs` realm data, streamed terrain + Jolt heightfields, wind grass, scatter, rivers, landmarks, atmosphere (day/night, weather) |
+| `scripts/horse/` | `Horse` (CharacterBody3D), `HorseRig` (model, coat, AnimationTree), `HorseGait` (procedural gaits baked into clips), brains (player, race AI, network), effects |
+| `scripts/rider/` | Procedurally posed rider and the stable NPCs |
+| `scripts/ui/` | All menus, HUD, map, compass, touch controls |
+| `shaders/` | Terrain, grass, sky, water, coat patterns, crystal, hair, portal |
+| `assets/` | Horse and rider models (CC-BY, see CREDITS.md) and synthesized audio |
+| `tools/` | `check_scripts.sh` (compile all scripts), `shot.sh` (headless screenshot), `lab.sh` (horse animation strips), `gen_audio.py` (sound synthesis) |
+
+## How the big systems work
+- **Worlds**: each realm is described in `WorldDefs` (terrain shape, palette, weather, flora). `WorldGen` turns that into a deterministic height function shared by rendering, physics, AI and the map. Terrain streams in 64 m chunks with three LODs plus one coarse far mesh including the mountain ring.
+- **Horse animation**: `HorseGait` describes real footfall patterns (walk 4-beat, trot diagonal pairs, canter 3-beat, gallop 4-beat) and bakes them into 1 s clips. `HorseRig` drives them with an AnimationTree BlendSpace1D on speed, with TimeScale = stride frequency so blends stay in phase, plus OneShots for jump/rear and a procedural SkeletonModifier3D layer (head turns, tail spring, ears).
+- **Coat patterns**: the rest-pose position of every vertex is baked into a custom vertex channel, so `coat.gdshader` paints 12 pattern families (appaloosa, pinto, dapple, roan, dun, tribal paint, crystal veins, ember, frost, starfield, storm...) that stay glued to the body while it moves. Bond evolution deepens markings.
+- **Races**: courses are generated from real terrain and landmarks. Rewards: 1st = a new unique horse, 2nd = a chest with a common horse, last = carrots and hay.
+- **Progression**: lore stones form each realm's Ancient Key; key + 2 race wins open the gate onward. What happens when every realm is complete is deliberately not documented in game.
+- **Multiplayer**: host/join over ENet (LAN discovery included), up to 12 riders, 20 Hz snapshots with smoothing and dead reckoning, host starts races for everyone.

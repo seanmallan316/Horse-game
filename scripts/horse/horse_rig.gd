@@ -1,0 +1,509 @@
+class_name HorseRig
+extends Node3D
+## Visual horse: loads the rigged model, gives it a unique coat, bakes the gait
+## clips (see HorseGait), drives them through an AnimationTree and adds a small
+## procedural layer on top (head turns into corners, tail spring, ear flicks).
+##
+## Coordinate frame of this node: horse faces -Z, +Y up, hooves at y = 0,
+## midway between front and hind hooves at z = 0. Units are metres.
+
+signal footstep(leg: int, world_pos: Vector3, strength: float)
+
+const MODEL_PATH := "res://assets/models/horse/horse.glb"
+const WITHERS_HEIGHT := 1.62   # metres at the withers (a 16 hand horse)
+const COAT_SHADER := preload("res://shaders/coat.gdshader")
+const HAIR_SHADER := preload("res://shaders/hair.gdshader")
+const CRYSTAL_SHADER := preload("res://shaders/crystal.gdshader")
+
+## Bones driven by baked clips. Every clip writes all of them so blends are clean.
+const ANIMATED := [
+	"Body_Control", "Bone", "Bone.001", "Spine_04", "Neck_01", "Neck_02", "Head",
+	"Tail_01", "Tail_02", "Tail_03", "Tail_04",
+	"F_Thigh_01.L", "F_Thigh_02.L", "F_Shin.L", "F_Ankle.L", "F_Foot.L",
+	"F_Thigh_01.R", "F_Thigh_02.R", "F_Shin.R", "F_Ankle.R", "F_Foot.R",
+	"B_Thigh_01.L", "B_Tigh_02.L", "B_Shin.L", "B_Ankle.L", "B_Foot.L",
+	"B_Thigh_01.R", "B_Tigh_02.R", "B_Shin.R", "B_Ankle.R", "B_Foot.R",
+]
+const FEET := ["F_Foot.L", "F_Foot.R", "B_Foot.L", "B_Foot.R"]  # LF RF LH RH
+
+var model: Node3D
+var skeleton: Skeleton3D
+var anim_player: AnimationPlayer
+var tree: AnimationTree
+var look: HorseLookModifier
+var coat_mat: ShaderMaterial
+var hair_mat: ShaderMaterial
+
+var bone := {}                  # clean name -> index
+var _order: Array[int] = []      # parents before children
+var _base_local: Array[Quaternion] = []
+var _base_pos: Array[Vector3] = []
+var axis_lat := Vector3.RIGHT    # skeleton space, positive = hoof forward
+var axis_up := Vector3.UP        # skeleton space
+var units_per_m := 1.0
+
+# animation state written by the Horse body every frame
+var speed := 0.0                 # signed m/s along heading
+var turn_rate := 0.0             # rad/s
+var grounded := true
+var flying := false
+var lean := 0.0
+var slope_pitch := 0.0
+var slope_roll := 0.0
+var graze := 0.0
+var _phase := 0.0
+var _prev_leg_phase := [0.0, 0.0, 0.0, 0.0]
+var _model_basis := Basis()
+var _model_offset := Vector3.ZERO
+var _crystal := false
+
+static var _anim_cache := {}     # shared baked clips (same rig for every horse)
+
+
+func _ready() -> void:
+	if model == null:
+		build()
+
+
+func build() -> void:
+	var scene: PackedScene = load(MODEL_PATH)
+	model = scene.instantiate()
+	add_child(model)
+	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
+	anim_player = model.find_children("*", "AnimationPlayer", true, false)[0]
+	for i in skeleton.get_bone_count():
+		var n := skeleton.get_bone_name(i)
+		var clean := n
+		var us := n.rfind("_")
+		if us > 0 and n.substr(us + 1).is_valid_int():
+			clean = n.substr(0, us)
+		bone[clean] = i
+	_capture_base_pose()
+	_compute_axes()
+	_neutralize()
+	_compute_frame()
+	_setup_materials()
+	_setup_animation()
+	look = HorseLookModifier.new()
+	look.rig = self
+	skeleton.add_child(look)
+
+
+## Base pose = rest pose, then straightened into a natural square stance.
+func _capture_base_pose() -> void:
+	anim_player.stop()
+	skeleton.reset_bone_poses()
+	var n := skeleton.get_bone_count()
+	_base_local.resize(n)
+	_base_pos.resize(n)
+	for i in n:
+		_base_local[i] = skeleton.get_bone_pose_rotation(i)
+		_base_pos[i] = skeleton.get_bone_pose_position(i)
+	# topological order
+	var depth := {}
+	for i in n:
+		var d := 0
+		var p := skeleton.get_bone_parent(i)
+		while p >= 0:
+			d += 1
+			p = skeleton.get_bone_parent(p)
+		depth[i] = d
+	_order.clear()
+	for i in n:
+		_order.append(i)
+	_order.sort_custom(func(a, b): return depth[a] < depth[b])
+
+
+func _base_global(i: int) -> Transform3D:
+	var t := Transform3D(Basis(_base_local[i]), _base_pos[i])
+	var p := skeleton.get_bone_parent(i)
+	while p >= 0:
+		t = Transform3D(Basis(_base_local[p]), _base_pos[p]) * t
+		p = skeleton.get_bone_parent(p)
+	return t
+
+
+var axis_fwd := Vector3.FORWARD  # skeleton space
+
+## Works out which way the horse faces in skeleton space.
+func _compute_axes() -> void:
+	var neck := _base_global(bone["Neck_01"]).origin
+	var croup := _base_global(bone["Root"]).origin
+	var left := (_base_global(bone["F_Thigh_02.L"]).origin - _base_global(bone["F_Thigh_02.R"]).origin).normalized()
+	var fwd := (neck - croup)
+	fwd = (fwd - left * fwd.dot(left)).normalized()
+	axis_fwd = fwd
+	axis_up = fwd.cross(left).normalized()
+	axis_lat = (-axis_up).cross(fwd).normalized()   # down x forward: +angle swings hoof forward
+
+
+## Standing segment angles (degrees from straight down, + = toward the head).
+## Rig anatomy: F_Thigh_02 = shoulder->knee, F_Shin = cannon, F_Ankle = pastern,
+## F_Foot = hoof; B_Tigh_02 = hip->hock, B_Shin = cannon, B_Ankle = pastern.
+const STANCE := [
+	["F_Thigh_02", "F_Shin", -4.0], ["F_Shin", "F_Ankle", 0.0], ["F_Ankle", "F_Foot", 38.0], ["F_Foot", "F_Foot_end", 50.0],
+	["B_Tigh_02", "B_Shin", -14.0], ["B_Shin", "B_Ankle", -3.0], ["B_Ankle", "B_Foot", 38.0], ["B_Foot", "B_Foot_end", 50.0],
+]
+## Extra neutral angles about the lateral axis (neck carriage etc.).
+const NEUTRAL := {"Neck_01": 0.32, "Head": -0.1}
+
+
+func _neutralize() -> void:
+	for side in [".L", ".R"]:
+		for st in STANCE:
+			var bn: String = st[0] + side
+			var cn: String = st[1] + side
+			if not bone.has(bn) or not bone.has(cn):
+				continue
+			var i: int = bone[bn]
+			var gb := _base_global(i)
+			var d := _base_global(bone[cn]).origin - gb.origin
+			d -= axis_lat * d.dot(axis_lat)
+			var cur := atan2(d.dot(axis_fwd), d.dot(-axis_up))
+			var delta := deg_to_rad(st[2]) - cur
+			_turn_base(i, delta)
+	for n in NEUTRAL.keys():
+		if bone.has(n):
+			_turn_base(bone[n], NEUTRAL[n])
+
+
+func _turn_base(i: int, angle: float) -> void:
+	var p := skeleton.get_bone_parent(i)
+	var pg := _base_global(p).basis.get_rotation_quaternion() if p >= 0 else Quaternion()
+	var g := pg * _base_local[i]
+	g = Quaternion(axis_lat, angle) * g
+	_base_local[i] = (pg.inverse() * g).normalized()
+
+
+## Fits the model into this node's metric frame.
+func _compute_frame() -> void:
+	var fwd := axis_fwd
+	var up := axis_up
+
+	# skeleton space -> model scene space
+	model.transform = Transform3D.IDENTITY
+	var sk := _skel_to_model()
+	var f_m := (sk.basis * fwd)
+	var u_m := (sk.basis * up).normalized()
+	# withers height in model units
+	var withers := sk * _base_global(bone["Spine_03"]).origin
+	var lowest := INF
+	var zsum := 0.0
+	for fb in FEET:
+		var fp := sk * _base_global(bone[fb]).origin
+		lowest = minf(lowest, fp.dot(u_m))
+		zsum += fp.dot(f_m.normalized())
+	var height_units := withers.dot(u_m) - lowest
+	var s := WITHERS_HEIGHT / height_units
+	units_per_m = 1.0 / (s * sk.basis.get_scale().x)
+	# rotate so forward -> -Z and up -> +Y
+	var src := Basis.looking_at(f_m.normalized(), u_m)   # local -Z -> horse forward
+	var rot := src.inverse()
+	_model_basis = rot.scaled(Vector3.ONE * s)
+	var mid_along := zsum / 4.0
+	_model_offset = -(_model_basis * (f_m.normalized() * mid_along + u_m * lowest))
+	model.transform = Transform3D(_model_basis, _model_offset)
+
+
+func _skel_to_model() -> Transform3D:
+	var t := skeleton.transform
+	var n: Node = skeleton.get_parent()
+	while n != model and n is Node3D:
+		t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t
+
+
+## Bone rest position (base pose) in this node's metric frame.
+func bone_rest_position(name: String) -> Vector3:
+	return model.transform * _skel_to_model() * _base_global(bone[name]).origin
+
+
+## Current bone transform in world space.
+func bone_world(name: String) -> Transform3D:
+	return skeleton.global_transform * skeleton.get_bone_global_pose(bone[name])
+
+
+# --- pose solving used by the baker -------------------------------------------
+
+## angles: clean bone name -> rotation (rad) about the lateral axis (accumulates
+## down the chain). yaw: clean bone name -> rotation about the up axis.
+## Returns {bone_index: local Quaternion} for every ANIMATED bone.
+func solve(angles: Dictionary, yaw: Dictionary = {}) -> Dictionary:
+	var g := {}
+	var out := {}
+	for i in _order:
+		var p := skeleton.get_bone_parent(i)
+		var pg: Quaternion = g[p] if p >= 0 else Quaternion()
+		var gi: Quaternion = pg * _base_local[i]
+		var name := _clean(i)
+		var a: float = angles.get(name, 0.0)
+		var y: float = yaw.get(name, 0.0)
+		if a != 0.0 or y != 0.0:
+			var d := Quaternion(axis_lat, a) * Quaternion(axis_up, y)
+			gi = d * gi
+		g[i] = gi
+		out[i] = pg.inverse() * gi
+	var res := {}
+	for n in ANIMATED:
+		if bone.has(n):
+			res[bone[n]] = out[bone[n]]
+	return res
+
+
+var _clean_cache := {}
+func _clean(i: int) -> String:
+	if _clean_cache.is_empty():
+		for k in bone.keys():
+			_clean_cache[bone[k]] = k
+	return _clean_cache.get(i, "")
+
+
+## poses: Array of [ {bone: Quaternion}, bob_metres ] sampled evenly over anim.length.
+func write_tracks(anim: Animation, poses: Array, samples: int) -> void:
+	var skel_path := String(model.get_path_to(skeleton))
+	var root_path := anim_player.get_node(anim_player.root_node).get_path_to(skeleton)
+	var tracks := {}
+	for n in ANIMATED:
+		if not bone.has(n):
+			continue
+		var ti := anim.add_track(Animation.TYPE_ROTATION_3D)
+		anim.track_set_path(ti, NodePath(String(root_path) + ":" + skeleton.get_bone_name(bone[n])))
+		tracks[bone[n]] = ti
+	var bc: int = bone["Body_Control"]
+	var pt := anim.add_track(Animation.TYPE_POSITION_3D)
+	anim.track_set_path(pt, NodePath(String(root_path) + ":" + skeleton.get_bone_name(bc)))
+	for s in poses.size():
+		var t := anim.length * s / samples
+		if s == poses.size() - 1:
+			t = anim.length
+		var pose: Array = poses[s]
+		for bi in tracks.keys():
+			anim.rotation_track_insert_key(tracks[bi], t, pose[0][bi])
+		var p_bc := skeleton.get_bone_parent(bc)
+		var up_local := axis_up
+		if p_bc >= 0:
+			up_local = _base_global(p_bc).basis.inverse() * axis_up
+		anim.position_track_insert_key(pt, t, _base_pos[bc] + up_local.normalized() * pose[1] * units_per_m)
+
+
+# --- animation tree -------------------------------------------------------------
+
+func _setup_animation() -> void:
+	var lib: AnimationLibrary
+	if _anim_cache.has("lib"):
+		lib = _anim_cache.lib
+	else:
+		lib = AnimationLibrary.new()
+		lib.add_animation("idle", HorseGait.bake_idle(self))
+		for gname in ["walk", "trot", "canter", "gallop"]:
+			lib.add_animation(gname, HorseGait.bake_gait(self, gname))
+		lib.add_animation("back", HorseGait.bake_gait(self, "walk", true))
+		lib.add_animation("graze", HorseGait.bake_graze(self))
+		lib.add_animation("jump", HorseGait.bake_jump(self))
+		lib.add_animation("rear", HorseGait.bake_rear(self))
+		lib.add_animation("fly", HorseGait.bake_fly(self))
+		_anim_cache.lib = lib
+	anim_player.add_animation_library("gen", lib)
+
+	var bt := AnimationNodeBlendTree.new()
+	var loco := AnimationNodeBlendSpace1D.new()
+	loco.min_space = -2.0
+	loco.max_space = 16.0
+	loco.sync = true
+	var pts := {"back": -1.3, "idle": 0.0, "walk": HorseGait.GAITS.walk.speed, "trot": HorseGait.GAITS.trot.speed,
+		"canter": HorseGait.GAITS.canter.speed, "gallop": HorseGait.GAITS.gallop.speed}
+	for k in pts.keys():
+		var an := AnimationNodeAnimation.new()
+		an.animation = "gen/" + k
+		loco.add_blend_point(an, pts[k], -1, k)
+	bt.add_node("loco", loco, Vector2(0, 0))
+	bt.add_node("ts", AnimationNodeTimeScale.new(), Vector2(200, 0))
+	bt.connect_node("ts", 0, "loco")
+	for k in ["graze", "fly", "jump", "rear"]:
+		var an := AnimationNodeAnimation.new()
+		an.animation = "gen/" + k
+		bt.add_node(k + "_anim", an, Vector2(200, 200))
+	bt.add_node("graze", AnimationNodeBlend2.new(), Vector2(400, 0))
+	bt.connect_node("graze", 0, "ts")
+	bt.connect_node("graze", 1, "graze_anim")
+	bt.add_node("fly", AnimationNodeBlend2.new(), Vector2(600, 0))
+	bt.connect_node("fly", 0, "graze")
+	bt.connect_node("fly", 1, "fly_anim")
+	var js := AnimationNodeOneShot.new()
+	js.fadein_time = 0.08
+	js.fadeout_time = 0.2
+	bt.add_node("jump", js, Vector2(800, 0))
+	bt.connect_node("jump", 0, "fly")
+	bt.connect_node("jump", 1, "jump_anim")
+	var rs := AnimationNodeOneShot.new()
+	rs.fadein_time = 0.25
+	rs.fadeout_time = 0.35
+	bt.add_node("rear", rs, Vector2(1000, 0))
+	bt.connect_node("rear", 0, "jump")
+	bt.connect_node("rear", 1, "rear_anim")
+	bt.connect_node("output", 0, "rear")
+
+	tree = AnimationTree.new()
+	tree.tree_root = bt
+	model.add_child(tree)
+	tree.anim_player = tree.get_path_to(anim_player)
+	tree.active = true
+
+
+func play_jump() -> void:
+	tree.set("parameters/jump/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+func play_rear() -> void:
+	tree.set("parameters/rear/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+func is_rearing() -> bool:
+	return tree.get("parameters/rear/active")
+
+
+func _process(delta: float) -> void:
+	if tree == null:
+		return
+	var sp := clampf(speed, -1.3, 16.0)
+	tree.set("parameters/loco/blend_position", sp)
+	var freq := HorseGait.freq_for_speed(speed)
+	if absf(speed) < 0.05:
+		freq = 1.0
+	tree.set("parameters/ts/scale", freq)
+	tree.set("parameters/graze/blend_amount", graze)
+	var fly_t: float = tree.get("parameters/fly/blend_amount")
+	tree.set("parameters/fly/blend_amount", move_toward(fly_t, 1.0 if flying else 0.0, delta * 2.0))
+
+	# body attitude: terrain slope, lean into turns
+	var b := Basis(Vector3.RIGHT, slope_pitch) * Basis(Vector3.FORWARD, lean + slope_roll)
+	model.transform = Transform3D(b * _model_basis, b * _model_offset)
+
+	_track_footfalls(delta)
+
+
+func _track_footfalls(delta: float) -> void:
+	if absf(speed) < 0.25 or not grounded or flying:
+		_phase = 0.0
+		return
+	var freq := HorseGait.freq_for_speed(speed)
+	_phase += freq * delta * signf(speed)
+	var p := HorseGait.params_for_speed(speed)
+	for l in 4:
+		var lp := fposmod(_phase + float(p.off[l]), 1.0)
+		if lp < _prev_leg_phase[l] and _prev_leg_phase[l] - lp > 0.5:
+			var wp := bone_world(FEET[l]).origin
+			footstep.emit(l, wp, clampf(absf(speed) / 10.0, 0.25, 1.0))
+		_prev_leg_phase[l] = lp
+
+
+# --- coat -------------------------------------------------------------------------
+
+## The coat shader needs each vertex's rest-pose position (so patterns stay glued
+## to the body while it animates). We bake it into the CUSTOM0 vertex channel.
+func _setup_materials() -> void:
+	var to_model := model.transform * _skel_to_model()
+	var head := to_model * skeleton.get_bone_global_rest(bone["Head"]).origin
+	var nose := to_model * skeleton.get_bone_global_rest(bone["Head_end"]).origin
+	for mi in skeleton.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var src := m.mesh as ArrayMesh
+		var mat := m.get_active_material(0)
+		var is_body := mat != null and mat.resource_name == "Skin"
+		var is_eye := mat != null and mat.resource_name == "Eyes"
+		if is_eye:
+			continue
+		var new_mesh := _with_rest_positions(m, src, to_model)
+		m.mesh = new_mesh
+		if is_body:
+			coat_mat = ShaderMaterial.new()
+			coat_mat.shader = COAT_SHADER
+			var tex = (mat as BaseMaterial3D).albedo_texture if mat is BaseMaterial3D else null
+			if tex:
+				coat_mat.set_shader_parameter("detail_tex", tex)
+			coat_mat.set_shader_parameter("head_pos", head)
+			coat_mat.set_shader_parameter("nose_pos", nose)
+			m.material_override = coat_mat
+		else:
+			if hair_mat == null:
+				hair_mat = ShaderMaterial.new()
+				hair_mat.shader = HAIR_SHADER
+			m.material_override = hair_mat
+
+
+func _with_rest_positions(mi: MeshInstance3D, src: ArrayMesh, to_model: Transform3D) -> ArrayMesh:
+	var skin := mi.skin
+	var out := ArrayMesh.new()
+	for s in src.get_surface_count():
+		var arr := src.surface_get_arrays(s)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones_a = arr[Mesh.ARRAY_BONES]
+		var weights_a = arr[Mesh.ARRAY_WEIGHTS]
+		var fmt := src.surface_get_format(s)
+		var per := 8 if (fmt & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) else 4
+		var bind_xf := {}
+		var custom := PackedFloat32Array()
+		custom.resize(verts.size() * 4)
+		for v in verts.size():
+			var p := Vector3.ZERO
+			var wsum := 0.0
+			if skin and bones_a and weights_a:
+				for k in per:
+					var w: float = weights_a[v * per + k]
+					if w <= 0.0:
+						continue
+					var bi: int = bones_a[v * per + k]
+					if not bind_xf.has(bi):
+						var sb := skin.get_bind_bone(bi)
+						if sb < 0:
+							sb = skeleton.find_bone(skin.get_bind_name(bi))
+						bind_xf[bi] = skeleton.get_bone_global_rest(sb) * skin.get_bind_pose(bi) if sb >= 0 else Transform3D()
+					p += (bind_xf[bi] * verts[v]) * w
+					wsum += w
+			p = p / wsum if wsum > 0.0 else verts[v]
+			var pm := to_model * p
+			custom[v * 4] = pm.x
+			custom[v * 4 + 1] = pm.y
+			custom[v * 4 + 2] = pm.z
+			custom[v * 4 + 3] = 1.0
+		arr[Mesh.ARRAY_CUSTOM0] = custom
+		var flags := (fmt & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		out.add_surface_from_arrays(src.surface_get_primitive_type(s), arr, [], {}, flags)
+		out.surface_set_material(s, src.surface_get_material(s))
+	return out
+
+
+## Applies a HorseManager appearance dictionary (see horse_catalog.gd).
+func apply_look(look_d: Dictionary) -> void:
+	if coat_mat == null:
+		return
+	_crystal = look_d.get("crystal", false)
+	if _crystal:
+		var cm := ShaderMaterial.new()
+		cm.shader = CRYSTAL_SHADER
+		cm.set_shader_parameter("tint", look_d.get("base", Color(0.6, 0.85, 1.0)))
+		for mi in skeleton.find_children("*", "MeshInstance3D", true, false):
+			if (mi as MeshInstance3D).material_override:
+				(mi as MeshInstance3D).material_override = cm
+		return
+	for k in ["base", "points", "pattern_color", "glow_color"]:
+		if look_d.has(k):
+			coat_mat.set_shader_parameter(k, look_d[k])
+	coat_mat.set_shader_parameter("pattern", int(look_d.get("pattern", 0)))
+	coat_mat.set_shader_parameter("pattern_scale", look_d.get("pattern_scale", 1.0))
+	coat_mat.set_shader_parameter("pattern_amount", look_d.get("pattern_amount", 1.0))
+	coat_mat.set_shader_parameter("socks", look_d.get("socks", Vector4.ZERO))
+	coat_mat.set_shader_parameter("blaze", look_d.get("blaze", 0.0))
+	coat_mat.set_shader_parameter("glow", look_d.get("glow", 0.0))
+	coat_mat.set_shader_parameter("seed", look_d.get("seed", 0.0))
+	coat_mat.set_shader_parameter("gloss", look_d.get("gloss", 0.5))
+	if hair_mat:
+		hair_mat.set_shader_parameter("hair_color", look_d.get("mane", Color(0.02, 0.015, 0.012)))
+		hair_mat.set_shader_parameter("glow_color", look_d.get("glow_color", Color.BLACK))
+		hair_mat.set_shader_parameter("glow", look_d.get("glow", 0.0) * look_d.get("mane_glow", 0.0))
+
+
+## How rested/excited the horse is changes ear posture etc. Reserved for traits.
+func set_mood(_m: float) -> void:
+	pass
