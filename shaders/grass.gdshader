@@ -13,6 +13,7 @@ uniform float wet = 0.0;
 
 varying float v_h;
 varying vec3 v_col;
+varying vec3 wpos_g;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
@@ -37,6 +38,7 @@ void vertex() {
 	offs.y -= push * h * 0.3;
 
 	VERTEX = root + (VERTEX - root) * shrink + offs * shrink;
+	wpos_g = root;
 
 	float dry = clamp(meadow_dryness(root.xz) + (INSTANCE_CUSTOM.y - 0.5) * 0.35, 0.0, 1.0);
 	vec3 canopy = meadow_color(root.xz, dry);
@@ -49,7 +51,7 @@ void fragment() {
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 	vec3 up_view = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	NORMAL = normalize(mix(n, up_view, 0.55));
-	ALBEDO = v_col * mix(1.0, 0.75, wet);
+	ALBEDO = v_col * mix(1.0, 0.75, wet) * mix(1.0, 0.62, cloud_shadow(wpos_g.xz));
 	BACKLIGHT = v_col * 0.3;
 	ROUGHNESS = mix(0.82, 0.35, wet);
 	SPECULAR = mix(0.18, 0.5, wet);

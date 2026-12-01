@@ -125,7 +125,7 @@ func _cloud_particles(amount: int, life: float, box: Vector3, size: float, col: 
 func _make_splash(amount: int) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.amount = amount
-	p.lifetime = 0.35
+	p.lifetime = 0.2
 	p.local_coords = false
 	p.emitting = false
 	p.visibility_aabb = AABB(Vector3(-30, -10, -30), Vector3(60, 20, 60))
@@ -134,20 +134,20 @@ func _make_splash(amount: int) -> GPUParticles3D:
 	m.emission_box_extents = Vector3(16, 0.05, 16)
 	m.direction = Vector3(0, 1, 0)
 	m.spread = 40.0
-	m.initial_velocity_min = 0.6
-	m.initial_velocity_max = 1.4
+	m.initial_velocity_min = 0.3
+	m.initial_velocity_max = 0.7
 	m.gravity = Vector3(0, -9, 0)
 	m.scale_min = 0.5
 	m.scale_max = 1.0
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.85, 0.9, 1.0, 0.55))
+	grad.set_color(0, Color(0.85, 0.9, 1.0, 0.3))
 	grad.set_color(1, Color(0.85, 0.9, 1.0, 0.0))
 	var gt := GradientTexture1D.new()
 	gt.gradient = grad
 	m.color_ramp = gt
 	p.process_material = m
 	var q := QuadMesh.new()
-	q.size = Vector2(0.05, 0.09)
+	q.size = Vector2(0.03, 0.03)
 	var qm := StandardMaterial3D.new()
 	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

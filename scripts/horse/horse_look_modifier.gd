@@ -20,6 +20,8 @@ var _neck_yaw := 0.0
 var _prev_body_y := 0.0
 var _body_vy := 0.0
 var look_yaw := 0.0   # extra head turn requested by gameplay (look at something)
+var _shake_t := randf_range(15.0, 35.0)
+var _shake := 0.0
 
 const LEGS := [
 	["F_Thigh_02.L", "F_Shin.L", "F_Ankle.L", "F_Foot.L_end"],
@@ -39,6 +41,18 @@ func _process_modification_with_delta(delta: float) -> void:
 	_rot(sk, "Neck_01", rig.axis_up, _neck_yaw * 0.45)
 	_rot(sk, "Neck_02", rig.axis_up, _neck_yaw * 0.35)
 	_rot(sk, "Head", rig.axis_up, _neck_yaw * 0.3)
+	# now and then, a full shake of the head and neck (flies, mane, habit)
+	if absf(rig.speed) < 0.5:
+		_shake_t -= delta
+		if _shake_t <= 0.0:
+			_shake_t = randf_range(18.0, 40.0)
+			_shake = 1.0
+	if _shake > 0.0:
+		_shake = maxf(_shake - delta * 1.1, 0.0)
+		var wob := sin((1.0 - _shake) * 38.0) * _shake * _shake * 0.35
+		_rot(sk, "Neck_02", rig.axis_fwd, wob * 0.6)
+		_rot(sk, "Head", rig.axis_fwd, wob)
+		_rot(sk, "Head", rig.axis_up, wob * 0.4)
 
 	# tail: damped spring driven by turning, vertical bounce and speed
 	var by := rig.model.global_position.y

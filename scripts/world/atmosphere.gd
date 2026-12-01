@@ -14,6 +14,7 @@ const WEATHER := {
 	"rain":   {"clouds": 0.9, "dark": 0.7, "wind": 1.8, "fog": 2.6, "rain": 1.0, "light": 0.42},
 	"mist":   {"clouds": 0.6, "dark": 0.2, "wind": 0.4, "fog": 5.0, "rain": 0.0, "light": 0.65},
 	"hot":    {"clouds": 0.1, "dark": 0.0, "wind": 0.5, "fog": 1.3, "rain": 0.0, "light": 1.12},
+	"snow":   {"clouds": 0.85, "dark": 0.35, "wind": 1.0, "fog": 3.0, "rain": 0.0, "light": 0.6, "snow": 1.0},
 	"dust":   {"clouds": 0.25, "dark": 0.1, "wind": 2.2, "fog": 3.5, "rain": 0.0, "light": 0.8},
 }
 
@@ -25,6 +26,7 @@ var sun: DirectionalLight3D
 var sky_mat: ShaderMaterial
 var grass_mat: ShaderMaterial
 var rain: GPUParticles3D
+var snow_fx: GPUParticles3D
 var _w := {}                     # current blended weather values
 var _weather_t := 180.0
 var _def: Dictionary
@@ -91,6 +93,8 @@ func setup(grass_m: ShaderMaterial, noise_tex: Texture2D, noise_tex2: Texture2D,
 	add_child(sun)
 	rain = _make_rain()
 	add_child(rain)
+	snow_fx = _make_snow()
+	add_child(snow_fx)
 
 
 func configure(def: Dictionary) -> void:
@@ -117,15 +121,54 @@ func _make_rain() -> GPUParticles3D:
 	m.gravity = Vector3(0, -10, 0)
 	p.process_material = m
 	var q := QuadMesh.new()
-	q.size = Vector2(0.025, 0.55)
+	q.size = Vector2(0.012, 0.42)
 	var qm := StandardMaterial3D.new()
 	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	qm.albedo_color = Color(0.75, 0.8, 0.9, 0.35)
+	qm.albedo_color = Color(0.8, 0.85, 0.95, 0.16)
 	qm.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	q.material = qm
 	p.draw_pass_1 = q
 	p.emitting = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+func _make_snow() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 2500
+	p.lifetime = 6.0
+	p.emitting = false
+	p.visibility_aabb = AABB(Vector3(-30, -30, -30), Vector3(60, 60, 60))
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(26, 1, 26)
+	m.direction = Vector3(0.2, -1, 0.1)
+	m.spread = 15.0
+	m.initial_velocity_min = 1.0
+	m.initial_velocity_max = 2.0
+	m.gravity = Vector3(0, -0.6, 0)
+	m.turbulence_enabled = true
+	m.turbulence_noise_strength = 1.2
+	p.process_material = m
+	var q := QuadMesh.new()
+	q.size = Vector2(0.05, 0.05)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.albedo_color = Color(1, 1, 1, 0.85)
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	var g2 := GradientTexture2D.new()
+	var rg := Gradient.new()
+	rg.set_color(0, Color(1, 1, 1, 1))
+	rg.set_color(1, Color(1, 1, 1, 0))
+	g2.gradient = rg
+	g2.fill = GradientTexture2D.FILL_RADIAL
+	g2.fill_from = Vector2(0.5, 0.5)
+	g2.fill_to = Vector2(1.0, 0.5)
+	qm.albedo_texture = g2
+	q.material = qm
+	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
 
@@ -146,8 +189,9 @@ func _process(delta: float) -> void:
 		weather = opts[randi() % opts.size()]
 	var target: Dictionary = WEATHER[weather]
 	var k := 1.0 - exp(-delta / 6.0)
-	for key in target.keys():
-		_w[key] = lerpf(float(_w.get(key, target[key])), float(target[key]), k)
+	for key in ["clouds", "dark", "wind", "fog", "rain", "light", "snow"]:
+		var tv := float(target.get(key, 0.0))
+		_w[key] = lerpf(float(_w.get(key, tv)), tv, k)
 
 	# sun path: rises at 6, sets at 18, tilted to the south
 	var day_f := (time_of_day - 6.0) / 12.0
@@ -186,6 +230,13 @@ func _process(delta: float) -> void:
 	env.fog_light_color = fogc
 	if grass_mat:
 		grass_mat.set_shader_parameter("wind_strength", _w.wind)
+	var snowing := float(_w.get("snow", 0.0))
+	if snow_fx:
+		snow_fx.emitting = snowing > 0.3
+		snow_fx.amount_ratio = clampf(snowing, 0.0, 1.0)
+		var cam2 := get_viewport().get_camera_3d()
+		if cam2:
+			snow_fx.global_position = cam2.global_position + Vector3(0, 10, 0)
 	rain.emitting = _w.rain > 0.3
 	rain.amount_ratio = clampf(_w.rain, 0.0, 1.0)
 	var cam := get_viewport().get_camera_3d()

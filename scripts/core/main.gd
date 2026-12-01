@@ -32,6 +32,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=")
 		_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if _args.has("quality"):
+		Game.quality = int(_args.quality)
 	if _args.has("realm"):
 		Worlds.unlock(_args.realm)
 		Worlds.current = _args.realm
@@ -147,6 +149,8 @@ func _make_materials() -> void:
 	mats.rock = make.call("res://shaders/rock.gdshader")
 	mats.foliage = make.call("res://shaders/foliage.gdshader")
 	mats.water = make.call("res://shaders/water.gdshader")
+	for k in ["terrain", "grass"]:
+		mats[k].set_shader_parameter("cloud_tex", clouds)
 
 
 ## Pushes the realm's palette into the shaders and rebuilds everything.
@@ -158,6 +162,7 @@ func _apply_realm(first := false) -> void:
 			var col: Color = d[c]
 			m.set_shader_parameter(c.to_upper(), Vector3(col.r, col.g, col.b))
 		m.set_shader_parameter("dry_bias", float(d.dry_bias) * 0.5)
+		m.set_shader_parameter("snowline", float(d.get("snowline", 9999.0)))
 	atmosphere.configure(d)
 	Audio.set_space(d.id)
 	if not first:
@@ -313,8 +318,10 @@ func _process(delta: float) -> void:
 	Audio.speed_factor = clampf(absf(Game.player.speed) / 16.0, 0.0, 1.0) * (0.0 if Game.player.flying else 1.0)
 	Audio.fly_amount = clampf(absf(Game.player.speed) / 20.0, 0.0, 1.0) if Game.player.flying else 0.0
 	Audio.grass_amount = clampf(absf(Game.player.speed) / 8.0, 0.0, 1.0) * (1.0 if Game.player.surface in ["grass", "sand"] and not Game.player.flying else 0.0)
+	var cover: float = atmosphere._w.get("clouds", 0.4)
 	for m in [mats.terrain, mats.grass, terrain.far_material]:
 		m.set_shader_parameter("wet", Game.ground_wet)
+		m.set_shader_parameter("cloud_cover", cover)
 	if Game.state == "explore" or Game.state == "race":
 		_update_interaction(p)
 		_ride_acc += absf(Game.player.speed) * delta

@@ -26,7 +26,7 @@ static func all() -> Array[Dictionary]:
 			"weather": ["clear", "clear", "breezy", "cloudy", "rain"],
 			# life
 			"grass_density": 1.0, "grass_height": 1.0, "shrubs": 7, "rocks": 1.4, "trees": 0.35, "pines": 0.0,
-			"surface": "grass",
+			"surface": "grass", "snowline": 260.0,
 		},
 		{
 			"id": "pine_highlands",
@@ -41,9 +41,9 @@ static func all() -> Array[Dictionary]:
 			"dry_bias": -0.25,
 			"zenith": Color(0.16, 0.36, 0.72), "horizon": Color(0.66, 0.76, 0.86),
 			"fog_density": 0.0009, "cloud_cover": 0.52,
-			"weather": ["clear", "cloudy", "mist", "rain", "rain"],
+			"weather": ["clear", "cloudy", "mist", "rain", "snow"],
 			"grass_density": 0.8, "grass_height": 0.8, "shrubs": 4, "rocks": 2.2, "trees": 0.2, "pines": 9.0,
-			"surface": "dirt",
+			"surface": "dirt", "snowline": 150.0,
 		},
 		{
 			"id": "ember_canyons",

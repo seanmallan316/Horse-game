@@ -116,3 +116,7 @@ func _process(delta: float) -> void:
 	_grass.volume_db = lerpf(_grass.volume_db, linear_to_db(maxf(grass_amount * 0.35, 0.001)), k)
 	_fly.volume_db = lerpf(_fly.volume_db, linear_to_db(maxf(fly_amount * 0.7, 0.001)), k)
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear_to_db(maxf(sfx_volume, 0.001)))
+	# the score swells as you ride harder
+	var mus := AudioServer.get_bus_index("Music")
+	var swell := 1.0 + speed_factor * 0.5 if _mood == "explore" else 1.0
+	AudioServer.set_bus_volume_db(mus, lerpf(AudioServer.get_bus_volume_db(mus), linear_to_db(swell), k))

@@ -30,6 +30,10 @@ void fragment() {
 	float slope = 1.0 - clamp(wnorm.y, 0.0, 1.0);
 	vec3 col = land_color(wpos.xz, wpos.y, slope, cam_dist);
 	float rough = 0.95;
+	float snow = snow_cover(wpos.y, slope, wpos.xz);
+	col = mix(col, vec3(0.85, 0.88, 0.93), snow);
+	rough = mix(rough, 0.6, snow);
+	col *= mix(1.0, 0.62, cloud_shadow(wpos.xz));
 	if (wet > 0.0) {
 		// soaked soil darkens; puddles gather on flat ground
 		float pn = texture(detail_noise, wpos.xz * 0.045).r * 0.7 + texture(patch_noise, wpos.xz * 0.02).r * 0.3;

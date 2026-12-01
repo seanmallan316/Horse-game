@@ -25,6 +25,7 @@ var _vapor: GPUParticles3D
 var _snort_t := 8.0
 var _stride_count := 0
 var _was_air := false
+var _gallop_time := 0.0
 static var _cache := {}
 
 
@@ -231,6 +232,12 @@ func _on_landed(impact: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if absf(horse.speed) > 10.0:
+		_gallop_time += delta
+	elif absf(horse.speed) < 1.0 and _gallop_time > 15.0:
+		_gallop_time = 0.0
+		play_voice("snort")
+		_snort_t = randf_range(4.0, 7.0)
 	if absf(horse.speed) < 0.3:
 		_snort_t -= delta
 		if _snort_t <= 0.0:

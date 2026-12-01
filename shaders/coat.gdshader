@@ -228,10 +228,14 @@ void fragment() {
 	vec3 grad = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2);
 	NORMAL = normalize(abs(det) * NORMAL - grad);
 
+	// hoof walls: dark horn with fine vertical growth lines and a waxy sheen
+	float hoof = 1.0 - smoothstep(0.08 + leg_offset * 0.6, 0.13 + leg_offset * 0.6, p.y);
+	float growth = 0.85 + 0.15 * vnoise(vec3(atan(p.x, p.z) * 40.0, p.y * 4.0, 0.0));
+	col = mix(col, vec3(0.035, 0.03, 0.028) * growth * (1.0 + sock * 2.5), hoof);
 	ALBEDO = col;
 	EMISSION = emit;
 	// a horse coat is a soft sheen, not a gloss: rough base with a fuzzy rim
-	float sheen = mix(0.62, 0.46, gloss);
+	float sheen = mix(mix(0.62, 0.46, gloss), 0.38, hoof);
 	ROUGHNESS = mix(sheen + (1.0 - grain) * 0.08, 0.22, soak) + mud_mask * 0.3;
 	SPECULAR = mix(0.3, 0.6, soak);
 	RIM = 0.18;

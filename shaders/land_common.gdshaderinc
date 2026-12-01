@@ -10,6 +10,22 @@ uniform vec3 C_SOIL = vec3(0.090, 0.070, 0.040);
 uniform vec3 C_ROCK = vec3(0.150, 0.145, 0.135);
 uniform vec3 C_ALPINE = vec3(0.105, 0.125, 0.065);
 uniform float dry_bias = 0.0;
+uniform sampler2D cloud_tex : filter_linear_mipmap, repeat_enable;
+uniform float cloud_cover = 0.4;
+uniform float snowline = 9999.0;
+
+// Shadows of the clouds drifting over the land (matches the sky's wind).
+float cloud_shadow(vec2 xz) {
+	vec2 uv = xz * 0.0011 + vec2(TIME * 0.0035, TIME * 0.0012) * 3.0;
+	float n = texture(cloud_tex, uv).r;
+	return smoothstep(1.0 - cloud_cover, 1.0 - cloud_cover + 0.2, n);
+}
+
+// Snow on high ground, sliding off steep faces.
+float snow_cover(float h, float slope, vec2 xz) {
+	float n = texture(detail_noise, xz * 0.01).r * 40.0;
+	return smoothstep(snowline - 25.0, snowline + 25.0, h + n) * (1.0 - smoothstep(0.35, 0.6, slope));
+}
 
 // 0 lush .. 1 straw, large soft patches plus medium variation.
 float meadow_dryness(vec2 xz) {
