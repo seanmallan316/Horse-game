@@ -620,6 +620,10 @@ func _run_demo(demo: String) -> void:
 				Game.player.cmd.gait = Horse.Gait.GALLOP
 	rig.snap_behind()
 	match String(_args.get("cam", "chase")):
+		"track":
+			rig.mode = 1
+			rig.yaw = Game.player.heading + PI * 0.5
+			rig.pitch = 0.02
 		"side":
 			rig.yaw = Game.player.heading + PI * 0.5
 			rig.pitch = -0.03
