@@ -358,6 +358,8 @@ func _open_panel(c: Control, pause := true) -> void:
 	_close_panel()
 	_open = c
 	panel_layer.add_child(c)
+	if splash and is_instance_valid(splash):
+		splash.visible = false
 	if pause and Game.state != "race":
 		get_tree().paused = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -535,10 +537,9 @@ func show_stable() -> void:
 	d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(d)
 	var top := HBoxContainer.new()
-	var sw := ColorRect.new()
-	sw.custom_minimum_size = Vector2(56, 56)
-	sw.color = h.look.get("base", Color.GRAY) if not h.look.get("crystal", false) else Color(0.6, 0.85, 1.0)
-	top.add_child(sw)
+	var pv := HorsePreview.new()
+	pv.horse_data = h
+	top.add_child(pv)
 	var nv := VBoxContainer.new()
 	nv.add_child(_label(h.name, 28, HorseCatalog.RARITY_COLORS.get(h.rarity, INK)))
 	nv.add_child(_label("%s · %s · from %s" % [h.rarity.capitalize(), h.get("coat", PATTERN_NAMES[int(h.look.get("pattern", 0))]) if not h.look.get("crystal", false) else "living crystal",
