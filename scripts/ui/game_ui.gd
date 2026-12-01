@@ -1207,92 +1207,593 @@ class Compass:
 		draw_line(Vector2(w * 0.5, 4), Vector2(w * 0.5, 12), Color(1, 0.85, 0.4), 2.0)
 
 
-## Relief map of the realm drawn from the terrain itself, with markers.
+## 3D relief map: the realm as a table-top diorama on a wooden base, with
+## parchment and inked contours on top, cut-away strata on the sides and 3D
+## markers. Drag to turn, scroll/pinch to zoom, right-drag to pan.
 class MapView:
 	extends Control
-	static var _tex := {}
 	const EXTENT := 2300.0
+	const SIZE := 10.0          # map units across the block
+	const EXAG := 1.8           # vertical exaggeration
+	const RELIEF := preload("res://shaders/map_relief.gdshader")
+	const STRATA := preload("res://shaders/map_strata.gdshader")
+	static var _cache := {}     # realm -> {top, walls, miny, maxy}
+
+	var cam: Camera3D
+	var vp: SubViewport
+	var world_root: Node3D
+	var player_pin: Node3D
+	var pulse_ring: MeshInstance3D
+	var crystals: Array[Node3D] = []
+	var overlay: Control
+	var _yaw := 0.6
+	var _pitch := deg_to_rad(52.0)
+	var _dist := 25.0
+	var _target := Vector3.ZERO
+	var _yaw_t := 0.6
+	var _pitch_t := deg_to_rad(52.0)
+	var _dist_t := 25.0
+	var _target_t := Vector3.ZERO
+	var _touched := false
+	var _intro := 0.0
+	var _drag := 0          # 0 none, 1 rotate, 2 pan
+	var _touches := {}
+	var _pinch := 0.0
+	var _base_y := 0.0
+
+	static func scale() -> float:
+		return SIZE / (2.0 * EXTENT)
+
+	static func to_map(x: float, z: float, h: float) -> Vector3:
+		var s := scale()
+		return Vector3(x * s, h * s * EXAG, z * s)
 
 	func _ready() -> void:
-		if not _tex.has(Worlds.current):
-			var n := 256
-			var img := Image.create(n, n, false, Image.FORMAT_RGB8)
-			var d := Worlds.def()
-			for j in n:
-				for i in n:
-					var x := (float(i) / n * 2.0 - 1.0) * EXTENT
-					var z := (float(j) / n * 2.0 - 1.0) * EXTENT
-					var h := WorldGen.height(x, z)
-					var hx := WorldGen.height(x + 15.0, z)
-					var shade := clampf(0.8 + (h - hx) * 0.035, 0.5, 1.15)
-					var c: Color = Color(d.c_meadow).lerp(Color(d.c_straw), WorldGen.dryness(x, z) * 0.6)
-					c = c.lerp(Color(d.c_rock), clampf((h - 60.0) / 200.0, 0.0, 1.0))
-					c = Color(sqrt(c.r), sqrt(c.g), sqrt(c.b))
-					# hand-tinted on parchment: wash of colour over paper, inked contours
-					var paper := Color(0.88, 0.8, 0.62)
-					c = paper.lerp(c, 0.3) * lerpf(1.0, shade, 0.6)
-					var hy := WorldGen.height(x, z + 15.0)
-					var band := floori(h / 32.0)
-					if floori(hx / 32.0) != band or floori(hy / 32.0) != band:
-						c = c.lerp(Color(0.35, 0.22, 0.1), 0.35 if band % 4 != 0 else 0.6)
-					if WorldGen.water_height(x, z) != -INF:
-						c = Color(0.36, 0.5, 0.55).lerp(paper, 0.3)
-					var vx := absf(float(i) / n - 0.5) * 2.0
-					var vy := absf(float(j) / n - 0.5) * 2.0
-					c *= 1.0 - smoothstep(0.7, 1.0, maxf(vx, vy)) * 0.35
-					img.set_pixel(i, j, c)
-			_tex[Worlds.current] = ImageTexture.create_from_image(img)
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var svc := SubViewportContainer.new()
+		svc.stretch = true
+		svc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		svc.mouse_filter = Control.MOUSE_FILTER_PASS
+		add_child(svc)
+		vp = SubViewport.new()
+		vp.own_world_3d = true
+		vp.transparent_bg = true
+		vp.msaa_3d = Viewport.MSAA_4X
+		vp.process_mode = Node.PROCESS_MODE_ALWAYS
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		svc.add_child(vp)
+		world_root = Node3D.new()
+		vp.add_child(world_root)
+		_build_scene()
+		overlay = MapOverlay.new()
+		overlay.map = self
+		overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(overlay)
+		gui_input.connect(_on_input)
+		_recentre(false)
+		_target = _target_t
 
-	func _process(_d: float) -> void:
-		queue_redraw()
+	# --- building --------------------------------------------------------------------
 
-	func _to_map(p: Vector2) -> Vector2:
-		return (p / EXTENT * 0.5 + Vector2(0.5, 0.5)) * size
+	func _build_scene() -> void:
+		var data := _relief(Worlds.current)
+		var miny: float = data.miny
+		var maxy: float = data.maxy
+		_base_y = miny - 0.55
+		var top := MeshInstance3D.new()
+		top.mesh = data.top
+		var tm := ShaderMaterial.new()
+		tm.shader = RELIEF
+		top.material_override = tm
+		world_root.add_child(top)
+		var walls := MeshInstance3D.new()
+		walls.mesh = data.walls
+		var wm := ShaderMaterial.new()
+		wm.shader = STRATA
+		walls.material_override = wm
+		world_root.add_child(walls)
+		# wooden plinth with a gilt edge
+		var slab := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(SIZE + 0.9, 0.38, SIZE + 0.9)
+		slab.mesh = bm
+		var wood := StandardMaterial3D.new()
+		wood.albedo_color = Color(0.13, 0.07, 0.035)
+		wood.roughness = 0.4
+		wood.clearcoat_enabled = true
+		slab.material_override = wood
+		slab.position = Vector3(0, _base_y - 0.19, 0)
+		world_root.add_child(slab)
+		var trim := MeshInstance3D.new()
+		var tbm := BoxMesh.new()
+		tbm.size = Vector3(SIZE + 0.96, 0.035, SIZE + 0.96)
+		trim.mesh = tbm
+		var gold := StandardMaterial3D.new()
+		gold.albedo_color = Color(0.85, 0.62, 0.28)
+		gold.metallic = 0.3
+		gold.roughness = 0.45
+		gold.albedo_color = Color(0.62, 0.45, 0.2)
+		trim.material_override = gold
+		trim.position = Vector3(0, _base_y - 0.035, 0)   # a thin gilt lip below the rim
+		world_root.add_child(trim)
+		# light, ambience, camera
+		var sun := DirectionalLight3D.new()
+		sun.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(-35.0), 0.0)
+		sun.light_energy = 0.95
+		sun.light_color = Color(1.0, 0.97, 0.92)
+		sun.shadow_enabled = true
+		sun.shadow_bias = 0.02
+		sun.directional_shadow_max_distance = 70.0
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		world_root.add_child(sun)
+		var env := Environment.new()
+		env.background_mode = Environment.BG_CLEAR_COLOR
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.72, 0.7, 0.66)
+		env.ambient_light_energy = 0.38
+		env.tonemap_exposure = 0.92
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		var we := WorldEnvironment.new()
+		we.environment = env
+		world_root.add_child(we)
+		cam = Camera3D.new()
+		cam.fov = 36.0
+		cam.near = 0.05
+		cam.far = 200.0
+		cam.current = true
+		world_root.add_child(cam)
+		_target_t = Vector3(0, (miny + maxy) * 0.35, 0)
+		_add_markers()
 
-	func _draw() -> void:
-		draw_texture_rect(_tex[Worlds.current], Rect2(Vector2.ZERO, size), false)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.3, 0.2, 0.1, 0.8), false, 3.0)
-		var font: Font = UIKit.display
-		# compass rose
-		var rc := Vector2(size.x - 70, size.y - 70)
-		for i in 8:
-			var a := i * PI / 4.0 - PI * 0.5
-			var ln := 44.0 if i % 2 == 0 else 26.0
-			var tip := rc + Vector2(cos(a), sin(a)) * ln
-			var s1 := rc + Vector2(cos(a + 0.5), sin(a + 0.5)) * 7.0
-			var s2 := rc + Vector2(cos(a - 0.5), sin(a - 0.5)) * 7.0
-			draw_colored_polygon(PackedVector2Array([rc, s1, tip]), Color(0.28, 0.17, 0.08, 0.85))
-			draw_colored_polygon(PackedVector2Array([rc, tip, s2]), Color(0.6, 0.42, 0.2, 0.85))
-		draw_arc(rc, 30.0, 0, TAU, 40, Color(0.28, 0.17, 0.08, 0.7), 1.5, true)
-		draw_string(font, rc + Vector2(-10, -50), "N", HORIZONTAL_ALIGNMENT_CENTER, 20, 18, Color(0.45, 0.1, 0.08))
+	## Builds (once per realm) the parchment top surface and the strata walls.
+	static func _relief(realm: String) -> Dictionary:
+		if _cache.has(realm):
+			return _cache[realm]
+		var small := OS.has_feature("web") or Game.quality == 0
+		var n := 160 if small else 256
+		var d := Worlds.def()
+		var meadow: Color = d.c_meadow
+		var straw: Color = d.c_straw
+		var rock: Color = d.c_rock
+		var s := scale()
+		var hs := PackedFloat32Array()
+		hs.resize((n + 1) * (n + 1))
+		var verts := PackedVector3Array()
+		var cols := PackedColorArray()
+		var uvs := PackedVector2Array()
+		verts.resize((n + 1) * (n + 1))
+		cols.resize(verts.size())
+		uvs.resize(verts.size())
+		var miny := INF
+		var maxy := -INF
+		for j in n + 1:
+			for i in n + 1:
+				var x := (float(i) / n * 2.0 - 1.0) * EXTENT
+				var z := (float(j) / n * 2.0 - 1.0) * EXTENT
+				var h := WorldGen.height(x, z)
+				var wh := WorldGen.water_height(x, z)
+				var wet := 0.0
+				if wh != -INF:
+					wet = 1.0
+					h = maxf(h, wh)
+				var k := j * (n + 1) + i
+				hs[k] = h
+				var y := h * s * EXAG
+				miny = minf(miny, y)
+				maxy = maxf(maxy, y)
+				verts[k] = Vector3(x * s, y, z * s)
+				var c: Color = meadow.lerp(straw, WorldGen.dryness(x, z) * 0.7)
+				c = c.lerp(rock, clampf((h - 60.0) / 180.0, 0.0, 1.0))
+				c = Color(sqrt(c.r), sqrt(c.g), sqrt(c.b))
+				cols[k] = Color(c.r, c.g, c.b, wet)
+		# contour heights come from a softened copy of the ground so the inked
+		# lines flow like a surveyor's, instead of tracing every little bump
+		var soft := _blur(hs, n + 1, 3)
+		for k in soft.size():
+			uvs[k] = Vector2(soft[k], 0.0)
+		var nrm := PackedVector3Array()
+		nrm.resize(verts.size())
+		var cell := 2.0 * EXTENT / n * s
+		for j in n + 1:
+			for i in n + 1:
+				var l := hs[j * (n + 1) + maxi(i - 1, 0)]
+				var r := hs[j * (n + 1) + mini(i + 1, n)]
+				var u := hs[maxi(j - 1, 0) * (n + 1) + i]
+				var dn := hs[mini(j + 1, n) * (n + 1) + i]
+				nrm[j * (n + 1) + i] = Vector3((l - r) * s * EXAG, 2.0 * cell, (u - dn) * s * EXAG).normalized()
+		var idx := PackedInt32Array()
+		idx.resize(n * n * 6)
+		var t := 0
+		for j in n:
+			for i in n:
+				var a := j * (n + 1) + i
+				var b := a + 1
+				var c2 := a + n + 1
+				var e := c2 + 1
+				idx[t] = a; idx[t + 1] = b; idx[t + 2] = c2
+				idx[t + 3] = b; idx[t + 4] = e; idx[t + 5] = c2
+				t += 6
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = verts
+		arr[Mesh.ARRAY_NORMAL] = nrm
+		arr[Mesh.ARRAY_COLOR] = cols
+		arr[Mesh.ARRAY_TEX_UV] = uvs
+		arr[Mesh.ARRAY_INDEX] = idx
+		var top := ArrayMesh.new()
+		top.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		# cut-away walls down to the plinth
+		var bottom := miny - 0.55
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var edges := [[0, 1, 0, 0, Vector3(0, 0, -1)], [0, 1, n, 0, Vector3(0, 0, 1)], [0, 0, 0, 1, Vector3(-1, 0, 0)], [n, 0, 0, 1, Vector3(1, 0, 0)]]
+		for ed in edges:
+			var outward: Vector3 = ed[4]
+			for k2 in n:
+				var p0 := _edge_vert(verts, n, ed, k2)
+				var p1 := _edge_vert(verts, n, ed, k2 + 1)
+				var q0 := Vector3(p0.x, bottom, p0.z)
+				var q1 := Vector3(p1.x, bottom, p1.z)
+				st.set_normal(outward)
+				for v in [[p0, 0.0], [p1, 0.0], [q1, p1.y - bottom], [p0, 0.0], [q1, p1.y - bottom], [q0, p0.y - bottom]]:
+					var vv: Vector3 = v[0]
+					var depth: float = v[1]
+					if depth == 0.0:
+						depth = 0.0
+					st.set_uv(Vector2(0.0, (p0.y if vv.x == p0.x and vv.z == p0.z else p1.y) - vv.y))
+					st.add_vertex(vv)
+		var walls := st.commit()
+		var out := {"top": top, "walls": walls, "miny": miny, "maxy": maxy}
+		_cache[realm] = out
+		return out
 
+	static func _blur(src: PackedFloat32Array, w: int, r: int) -> PackedFloat32Array:
+		var a := src.duplicate()
+		var b := src.duplicate()
+		for pass_i in 2:
+			for j in w:
+				for i in w:
+					var acc := 0.0
+					var cnt := 0
+					for o in range(-r, r + 1):
+						var ii := i + o if pass_i == 0 else i
+						var jj := j if pass_i == 0 else j + o
+						if ii >= 0 and ii < w and jj >= 0 and jj < w:
+							acc += a[jj * w + ii]
+							cnt += 1
+					b[j * w + i] = acc / cnt
+			a = b.duplicate()
+		return a
+
+	static func _edge_vert(verts: PackedVector3Array, n: int, ed: Array, k: int) -> Vector3:
+		var i: int = ed[0] + ed[1] * k
+		var j: int = ed[2] + ed[3] * k
+		return verts[j * (n + 1) + i]
+
+	# --- markers ---------------------------------------------------------------------
+
+	func _ground(x: float, z: float) -> Vector3:
+		var h := WorldGen.height(x, z)
+		var wh := WorldGen.water_height(x, z)
+		if wh != -INF:
+			h = maxf(h, wh)
+		return to_map(x, z, h)
+
+	func _mat(col: Color, emit := 0.0, unshaded := false) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.roughness = 0.6
+		if emit > 0.0:
+			m.emission_enabled = true
+			m.emission = col
+			m.emission_energy_multiplier = emit
+		if unshaded:
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		return m
+
+	func _label(text: String, pos: Vector3, size := 34, col := Color(0.2, 0.11, 0.05)) -> void:
+		var l := Label3D.new()
+		l.text = text
+		l.font = UIKit.display
+		l.font_size = size
+		l.pixel_size = 0.00048
+		l.fixed_size = true
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.modulate = col
+		l.outline_modulate = Color(0.96, 0.9, 0.74, 0.95)
+		l.outline_size = 10
+		l.render_priority = 10
+		l.outline_render_priority = 9
+		l.position = pos
+		world_root.add_child(l)
+
+	func _add_markers() -> void:
+		var ink := Color(0.38, 0.1, 0.06)
 		for poi in Worlds.pois(Worlds.current):
 			var known: bool = poi.type == "stable" or Worlds.is_discovered(poi.id)
 			if not known or poi.type in ["lore", "shard", "herd", "npc"]:
 				continue
-			var mp := _to_map(poi.p)
-			var col := Color(0.96, 0.8, 0.45)
-			if poi.type == "gate":
-				col = Color(0.6, 0.85, 1.0)
-			col = Color(0.4, 0.12, 0.08) if poi.type != "gate" else Color(0.15, 0.3, 0.55)
-			if poi.type == "stable":
-				UIKit.draw_house(self, mp, 7.0, col)
-			else:
-				draw_colored_polygon(PackedVector2Array([mp + Vector2(0, -6), mp + Vector2(5, 0), mp + Vector2(0, 6), mp + Vector2(-5, 0)]), col)
-			draw_string(UIKit.body_bold, mp + Vector2(10, 6), poi.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.2, 0.12, 0.06))
+			var pp: Vector2 = poi.p
+			var g := _ground(pp.x, pp.y)
+			var n3 := Node3D.new()
+			n3.position = g
+			world_root.add_child(n3)
+			match str(poi.type):
+				"stable":
+					var body := MeshInstance3D.new()
+					var bx := BoxMesh.new()
+					bx.size = Vector3(0.16, 0.1, 0.12)
+					body.mesh = bx
+					body.material_override = _mat(Color(0.55, 0.3, 0.16))
+					body.position.y = 0.05
+					n3.add_child(body)
+					var roof := MeshInstance3D.new()
+					var pr := PrismMesh.new()
+					pr.size = Vector3(0.2, 0.08, 0.14)
+					roof.mesh = pr
+					roof.material_override = _mat(Color(0.45, 0.12, 0.07))
+					roof.position.y = 0.14
+					n3.add_child(roof)
+				"gate":
+					var cr := Node3D.new()
+					cr.position.y = 0.3
+					n3.add_child(cr)
+					for sgn in [1.0, -1.0]:
+						var cone := MeshInstance3D.new()
+						var cm := CylinderMesh.new()
+						cm.top_radius = 0.0 if sgn > 0.0 else 0.09
+						cm.bottom_radius = 0.09 if sgn > 0.0 else 0.0
+						cm.height = 0.18
+						cm.radial_segments = 6
+						cone.mesh = cm
+						cone.position.y = 0.09 * sgn
+						cone.material_override = _mat(Color(0.45, 0.8, 1.0), 2.5)
+						cr.add_child(cone)
+					var ol := OmniLight3D.new()
+					ol.light_color = Color(0.5, 0.8, 1.0)
+					ol.omni_range = 1.2
+					ol.light_energy = 1.5
+					cr.add_child(ol)
+					crystals.append(cr)
+				_:
+					# ruins / stone circles: a little standing stone
+					var stone := MeshInstance3D.new()
+					var sb := BoxMesh.new()
+					sb.size = Vector3(0.05, 0.16, 0.05)
+					stone.mesh = sb
+					stone.material_override = _mat(Color(0.42, 0.38, 0.33))
+					stone.position.y = 0.08
+					n3.add_child(stone)
+					var cap := MeshInstance3D.new()
+					var cb := BoxMesh.new()
+					cb.size = Vector3(0.14, 0.035, 0.05)
+					cap.mesh = cb
+					cap.material_override = _mat(Color(0.42, 0.38, 0.33))
+					cap.position.y = 0.17
+					n3.add_child(cap)
+			_label(str(poi.name), g + Vector3(0, 0.42, 0), 40, ink if poi.type != "gate" else Color(0.1, 0.22, 0.42))
 		for race in Races.races_for(Worlds.current):
-			var s: Vector3 = race.points[0]
-			var mp2 := _to_map(Vector2(s.x, s.z))
-			UIKit.draw_flag(self, mp2 + Vector2(0, 6), 14.0, Color(0.65, 0.12, 0.08))
-		if Game.player:
-			var pp := Game.player.global_position
-			var mp3 := _to_map(Vector2(pp.x, pp.z))
+			var s0: Vector3 = race.points[0]
+			var g2 := _ground(s0.x, s0.z)
+			var pole := MeshInstance3D.new()
+			var cy := CylinderMesh.new()
+			cy.top_radius = 0.008
+			cy.bottom_radius = 0.008
+			cy.height = 0.32
+			pole.mesh = cy
+			pole.material_override = _mat(Color(0.3, 0.2, 0.12))
+			pole.position = g2 + Vector3(0, 0.16, 0)
+			world_root.add_child(pole)
+			var flag := MeshInstance3D.new()
+			var fm := PrismMesh.new()
+			fm.size = Vector3(0.1, 0.13, 0.01)
+			flag.mesh = fm
+			flag.material_override = _mat(Color(0.75, 0.1, 0.06), 0.4)
+			flag.rotation.z = -PI * 0.5
+			flag.position = g2 + Vector3(0.055, 0.27, 0)
+			world_root.add_child(flag)
+		# the player: a red pin with a pulsing ring
+		player_pin = Node3D.new()
+		world_root.add_child(player_pin)
+		var arrow := MeshInstance3D.new()
+		var am := PrismMesh.new()
+		am.size = Vector3(0.18, 0.28, 0.06)
+		arrow.mesh = am
+		arrow.material_override = _mat(Color(0.8, 0.1, 0.06), 0.8)
+		arrow.rotation.x = -PI * 0.5     # tip points along -Z (forward)
+		arrow.position.y = 0.0
+		player_pin.add_child(arrow)
+		var stem := MeshInstance3D.new()
+		var sm := CylinderMesh.new()
+		sm.top_radius = 0.012
+		sm.bottom_radius = 0.004
+		sm.height = 0.3
+		stem.mesh = sm
+		stem.material_override = _mat(Color(0.5, 0.08, 0.05))
+		stem.position.y = -0.17
+		player_pin.add_child(stem)
+		pulse_ring = MeshInstance3D.new()
+		var tor := TorusMesh.new()
+		tor.inner_radius = 0.14
+		tor.outer_radius = 0.17
+		pulse_ring.mesh = tor
+		var rm := _mat(Color(0.85, 0.12, 0.06, 0.8), 1.0, true)
+		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pulse_ring.material_override = rm
+		world_root.add_child(pulse_ring)
+
+	# --- camera & input --------------------------------------------------------------
+
+	func _player_map() -> Vector3:
+		if Game.player == null:
+			return Vector3.ZERO
+		var p := Game.player.global_position
+		return _ground(p.x, p.z)
+
+	func _recentre(on_player := true) -> void:
+		if on_player and Game.player:
+			var pm := _player_map()
+			_target_t = Vector3(pm.x, pm.y, pm.z)
+			_dist_t = 12.0
+		else:
+			_dist_t = 25.0
+		_touched = true if on_player else _touched
+
+	func _on_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton:
+			var mb := e as InputEventMouseButton
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_dist_t = clampf(_dist_t * 0.88, 5.0, 34.0)
+				_touched = true
+			elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_dist_t = clampf(_dist_t * 1.13, 5.0, 34.0)
+				_touched = true
+			elif mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.double_click:
+					_recentre(true)
+				_drag = 1 if mb.pressed else 0
+			elif mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+				_drag = 2 if mb.pressed else 0
+			accept_event()
+		elif e is InputEventMouseMotion and _drag > 0 and _touches.is_empty():
+			var mm := e as InputEventMouseMotion
+			_touched = true
+			if _drag == 1:
+				_yaw_t -= mm.relative.x * 0.008
+				_pitch_t = clampf(_pitch_t + mm.relative.y * 0.006, deg_to_rad(25.0), deg_to_rad(80.0))
+			else:
+				_pan(Vector2(-mm.relative.x, -mm.relative.y) * _dist * 0.0016)
+			accept_event()
+		elif e is InputEventScreenTouch:
+			var tt := e as InputEventScreenTouch
+			if tt.pressed:
+				_touches[tt.index] = tt.position
+				if tt.double_tap:
+					_recentre(true)
+			else:
+				_touches.erase(tt.index)
+			_pinch = 0.0
+			accept_event()
+		elif e is InputEventScreenDrag:
+			var sd := e as InputEventScreenDrag
+			_touched = true
+			_touches[sd.index] = sd.position
+			if _touches.size() >= 2:
+				var ks := _touches.keys()
+				var dd: float = (_touches[ks[0]] as Vector2).distance_to(_touches[ks[1]] as Vector2)
+				if _pinch > 0.0:
+					_dist_t = clampf(_dist_t * _pinch / maxf(dd, 1.0), 5.0, 34.0)
+				_pinch = dd
+			else:
+				_yaw_t -= sd.relative.x * 0.008
+				_pitch_t = clampf(_pitch_t + sd.relative.y * 0.006, deg_to_rad(25.0), deg_to_rad(80.0))
+			accept_event()
+
+	func _pan(d: Vector2) -> void:
+		var right := Vector3(cos(_yaw), 0, -sin(_yaw))
+		var fwd := Vector3(-sin(_yaw), 0, -cos(_yaw))
+		_target_t += right * d.x - fwd * d.y
+		_target_t.x = clampf(_target_t.x, -SIZE * 0.5, SIZE * 0.5)
+		_target_t.z = clampf(_target_t.z, -SIZE * 0.5, SIZE * 0.5)
+
+	func _process(delta: float) -> void:
+		if cam == null:
+			return
+		# gamepad: right stick turns/tilts, left stick pans, triggers zoom, Y recentres
+		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		var mv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		var zin := 0.0
+		for dev in Input.get_connected_joypads():
+			zin += Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_LEFT)
+			if Input.is_joy_button_pressed(dev, JOY_BUTTON_Y):
+				_recentre(true)
+		if look.length() > 0.15 or mv.length() > 0.15 or absf(zin) > 0.1:
+			_touched = true
+			_yaw_t -= look.x * delta * 2.0
+			_pitch_t = clampf(_pitch_t + look.y * delta * 1.5, deg_to_rad(25.0), deg_to_rad(80.0))
+			if mv.length() > 0.15:
+				_pan(mv * delta * _dist * 0.5)
+			_dist_t = clampf(_dist_t * (1.0 - zin * delta * 1.2), 5.0, 34.0)
+		if not _touched:
+			_yaw_t += delta * 0.06
+		var k := 1.0 - exp(-delta * 7.0)
+		_yaw = lerp_angle(_yaw, _yaw_t, k)
+		_pitch = lerpf(_pitch, _pitch_t, k)
+		_dist = lerpf(_dist, _dist_t, k)
+		_target = _target.lerp(_target_t, k)
+		# opening swoop from high above
+		_intro = minf(_intro + delta / 1.2, 1.0)
+		var ei := ease(_intro, 0.35)
+		var pitch := lerpf(deg_to_rad(86.0), _pitch, ei)
+		var dist := lerpf(_dist * 2.1, _dist, ei)
+		var yaw := _yaw + (1.0 - ei) * 0.9
+		var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+		cam.position = _target + dir * dist
+		cam.look_at(_target, Vector3.UP)
+		# markers
+		var t := Time.get_ticks_msec() / 1000.0
+		if Game.player and player_pin:
+			var pm := _player_map()
+			player_pin.position = pm + Vector3(0, 0.36 + sin(t * 3.0) * 0.04, 0)
 			var f := Game.player.forward()
-			var tip := mp3 + Vector2(f.x, f.z) * 12.0
-			var side := Vector2(-f.z, f.x) * 6.0
-			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 250.0)
-			draw_arc(mp3, 10.0 + pulse * 8.0, 0, TAU, 24, Color(0.65, 0.12, 0.08, 1.0 - pulse), 2.0, true)
-			draw_colored_polygon(PackedVector2Array([tip, mp3 - Vector2(f.x, f.z) * 5.0 + side, mp3 - Vector2(f.x, f.z) * 5.0 - side]), Color(0.65, 0.12, 0.08))
+			player_pin.rotation.y = atan2(-f.x, -f.z)
+			var ph := fmod(t * 0.8, 1.0)
+			pulse_ring.position = pm + Vector3(0, 0.02, 0)
+			pulse_ring.scale = Vector3.ONE * (0.6 + ph * 1.8)
+			(pulse_ring.material_override as StandardMaterial3D).albedo_color.a = (1.0 - ph) * 0.85
+			for c in world_root.get_children():
+				if c.has_meta("follow"):
+					(c as Node3D).position = pm + Vector3(0, 0.72, 0)
+		for cr in crystals:
+			cr.rotation.y = t * 0.9
+			cr.position.y = 0.3 + sin(t * 2.0) * 0.04
+		overlay.queue_redraw()
+
+
+## 2D layer over the 3D map: a compass rose that turns with the view, and the hint.
+class MapOverlay:
+	extends Control
+	var map: MapView
+
+	func _draw() -> void:
+		if map == null or map.cam == null:
+			return
+		var rc := Vector2(size.x - 64, size.y - 72)
+		# north on screen = projection of a point north of the view target
+		var a0 := map.cam.unproject_position(map._target)
+		var a1 := map.cam.unproject_position(map._target + Vector3(0, 0, -1))
+		var ang := (a1 - a0).angle() + PI * 0.5
+		draw_circle(rc, 40.0, Color(0.88, 0.8, 0.62, 0.85))
+		draw_arc(rc, 40.0, 0, TAU, 48, Color(0.3, 0.18, 0.08, 0.9), 2.0, true)
+		draw_arc(rc, 33.0, 0, TAU, 48, Color(0.3, 0.18, 0.08, 0.5), 1.0, true)
+		for i in 8:
+			var a := ang + i * PI / 4.0 - PI * 0.5
+			var ln := 32.0 if i % 2 == 0 else 20.0
+			var tip := rc + Vector2(cos(a), sin(a)) * ln
+			var s1 := rc + Vector2(cos(a + 0.5), sin(a + 0.5)) * 6.0
+			var s2 := rc + Vector2(cos(a - 0.5), sin(a - 0.5)) * 6.0
+			var dark := Color(0.5, 0.1, 0.06) if i == 0 else Color(0.28, 0.17, 0.08)
+			draw_colored_polygon(PackedVector2Array([rc, s1, tip]), dark)
+			draw_colored_polygon(PackedVector2Array([rc, tip, s2]), Color(0.62, 0.44, 0.22))
+		var np := rc + Vector2(cos(ang - PI * 0.5), sin(ang - PI * 0.5)) * 52.0
+		draw_string(UIKit.display, np + Vector2(-10, 7), "N", HORIZONTAL_ALIGNMENT_CENTER, 20, 18, Color(0.5, 0.1, 0.06))
+		# control hint
+		var hint := "Drag to turn  ·  Scroll to zoom  ·  Right-drag to pan  ·  Double-click: find me"
+		if Game.pad:
+			hint = "Right stick: turn  ·  Left stick: pan  ·  Triggers: zoom  ·  Y: find me"
+		elif Game.touch:
+			hint = "Drag to turn  ·  Pinch to zoom  ·  Double-tap: find me"
+		var f: Font = UIKit.display
+		var w := f.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 28.0
+		var r := Rect2(Vector2((size.x - w) * 0.5, 8), Vector2(w, 26))
+		draw_rect(r, Color(0.08, 0.05, 0.03, 0.7))
+		draw_rect(r, Color(0.85, 0.65, 0.35, 0.6), false, 1.0)
+		draw_string(f, Vector2(r.position.x, r.position.y + 18), hint, HORIZONTAL_ALIGNMENT_CENTER, w, 13, Color(0.96, 0.9, 0.76))
 
 
 ## On-screen controls for phones and tablets.

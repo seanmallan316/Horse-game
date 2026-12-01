@@ -86,7 +86,10 @@ func _ready() -> void:
 	saddle.mesh = MeshFactory.saddle()
 	var sm := StandardMaterial3D.new()
 	sm.vertex_color_use_as_albedo = true
-	sm.roughness = 0.55
+	sm.albedo_color = Color(0.42, 0.3, 0.22)   # oiled saddle leather
+	sm.roughness = 0.62
+	sm.rim_enabled = true
+	sm.rim = 0.15
 	saddle.material_override = sm
 	add_child(saddle)
 
@@ -180,9 +183,11 @@ func _pose(delta: float, sp: float, gallop: float) -> void:
 	var stir := gallop * 0.25
 	for side in ["Left", "Right"]:
 		var sgn := 1.0 if side == "Left" else -1.0
-		a[side + "UpLeg"] = [[ax_fwd, sgn * 0.72], [ax_left, -0.95 - stir * 0.3]]
-		a[side + "Leg"] = [[ax_left, 1.25 + stir], [ax_fwd, -sgn * 0.35]]
-		a[side + "Foot"] = [[ax_left, -0.35]]
+		# classic seat: thigh angled down along the barrel, lower leg hanging
+		# so the heel sits under the hip, heel down in the stirrup
+		a[side + "UpLeg"] = [[ax_fwd, sgn * 0.5], [ax_left, -0.62 - stir * 0.35]]
+		a[side + "Leg"] = [[ax_left, 0.78 + stir], [ax_fwd, -sgn * 0.22]]
+		a[side + "Foot"] = [[ax_left, -0.12]]
 		var lean_total := _lean * 1.0 + _jump * 0.35
 		var ik := _arm_ik(side, sgn, lean_total, t)
 		if not ik.is_empty():

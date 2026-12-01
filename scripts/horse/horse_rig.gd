@@ -11,7 +11,11 @@ signal footstep(leg: int, world_pos: Vector3, strength: float)
 signal wing_beat
 
 const MODEL_PATH := "res://assets/models/horse/horse.glb"
+## Photogrammetry horse rigged onto the same skeleton (tools/bake_hd_horse.gd).
+const MODEL_HD := "res://assets/models/horse/horse_hd.scn"
+var hd := false
 const WITHERS_HEIGHT := 1.62   # metres at the withers (a 16 hand horse)
+const HD_SCALE := 0.82
 const COAT_SHADER := preload("res://shaders/coat.gdshader")
 const HAIR_SHADER := preload("res://shaders/hair.gdshader")
 const CRYSTAL_SHADER := preload("res://shaders/crystal.gdshader")
@@ -78,7 +82,8 @@ func _ready() -> void:
 
 
 func build() -> void:
-	var scene: PackedScene = load(MODEL_PATH)
+	hd = ResourceLoader.exists(MODEL_HD) and not OS.has_environment("HORSE_LOWPOLY")
+	var scene: PackedScene = load(MODEL_HD if hd else MODEL_PATH)
 	model = scene.instantiate()
 	add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
@@ -208,7 +213,9 @@ func _compute_frame() -> void:
 		zsum += fp.dot(f_m.normalized())
 		_rest_tip.append(fp)
 	var height_units := withers.dot(u_m) - lowest
-	var s := WITHERS_HEIGHT / height_units
+	# the withers bone sits inside the body; on the HD scan the coat over it is
+	# ~25% higher than on the old mesh, so scale it to a true 16-hand horse
+	var s := WITHERS_HEIGHT * (HD_SCALE if hd else 1.0) / height_units
 	units_per_m = 1.0 / (s * sk.basis.get_scale().x)
 	# rotate so forward -> -Z and up -> +Y
 	var src := Basis.looking_at(f_m.normalized(), u_m)   # local -Z -> horse forward
@@ -462,7 +469,7 @@ func _setup_materials() -> void:
 			new_mesh = _mesh_cache[cache_key]
 		else:
 			new_mesh = _with_rest_positions(m, src, to_model)
-			if is_body and Game.quality >= 1:
+			if is_body and Game.quality >= 1 and src.surface_get_array_len(0) < 12000:
 				new_mesh = _subdivided(new_mesh)
 			_mesh_cache[cache_key] = new_mesh
 		if is_body:
@@ -479,6 +486,12 @@ func _setup_materials() -> void:
 			coat_mat.set_shader_parameter("head_pos", head)
 			_set_muscles(coat_mat, to_model)
 			coat_mat.set_shader_parameter("nose_pos", nose)
+			if hd:
+				coat_mat.set_shader_parameter("hd", 1.0)
+				coat_mat.set_shader_parameter("leg_offset", 0.04)
+				coat_mat.set_shader_parameter("muscle_strength", 0.25)
+				if mat is BaseMaterial3D and (mat as BaseMaterial3D).normal_texture:
+					coat_mat.set_shader_parameter("hd_normal", (mat as BaseMaterial3D).normal_texture)
 			m.material_override = coat_mat
 		else:
 			if hair_mat == null:
@@ -594,6 +607,7 @@ func _add_shells(m: MeshInstance3D) -> void:
 func _build_topline(mesh: ArrayMesh) -> void:
 	var bins := {}
 	var custom: PackedFloat32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+	var cols = mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]   # HD: r = mane/tail hair
 	if OS.get_environment("HORSE_DEBUG") != "":
 		var mn := Vector3(INF, INF, INF)
 		var mx := -mn
@@ -607,6 +621,8 @@ func _build_topline(mesh: ArrayMesh) -> void:
 		var y := custom[v * 4 + 1]
 		var z := custom[v * 4 + 2]
 		if absf(x) > 0.12:
+			continue
+		if hd and cols and (cols as PackedColorArray)[v].r > 0.3:
 			continue
 		var k := int(round(z * 20.0))
 		bins[k] = maxf(float(bins.get(k, -INF)), y)
@@ -664,6 +680,7 @@ func apply_look(look_d: Dictionary) -> void:
 	coat_mat.set_shader_parameter("glow", look_d.get("glow", 0.0))
 	coat_mat.set_shader_parameter("seed", look_d.get("seed", 0.0))
 	coat_mat.set_shader_parameter("gloss", look_d.get("gloss", 0.5))
+	coat_mat.set_shader_parameter("hair_color", look_d.get("mane", Color(0.02, 0.015, 0.012)))
 	for sm in _shell_mats:
 		sm.set_shader_parameter("hair_color", look_d.get("mane", Color(0.02, 0.015, 0.012)))
 		sm.set_shader_parameter("glow_color", look_d.get("glow_color", Color.BLACK))

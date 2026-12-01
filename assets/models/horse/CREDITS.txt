@@ -1,0 +1,8 @@
+horse_scan.glb / horse_scan_normal.png / horse_hd.scn
+  Based on "1801005 - Ping Pong" by artylobster
+  https://sketchfab.com/3d-models/f753ec2a20c24063ac0b9bccd04329b2
+  Licensed under Creative Commons Attribution 4.0 (CC BY 4.0)
+  Changes: decimated to 46k triangles, normal map baked from the full scan,
+  re-oriented and rigged onto the game's horse skeleton.
+
+horse.glb (skeleton and original low-poly mesh): see repository history.

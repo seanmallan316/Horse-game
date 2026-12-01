@@ -37,7 +37,14 @@ uniform float sweat = 0.0;  // exertion, 0..1
 uniform float mud = 0.0;    // splashed legs, 0..1
 uniform vec3 mud_color : source_color = vec3(0.16, 0.11, 0.07);
 
+// HD scan body: photographed shading + baked normal map; COLOR.r = mane/tail
+// hair, COLOR.g = eye
+uniform float hd = 0.0;
+uniform sampler2D hd_normal : hint_normal, filter_linear_mipmap;
+uniform vec3 hair_color : source_color = vec3(0.02, 0.015, 0.012);
+
 varying vec3 rp;
+varying vec4 vcol;
 
 float hash31(vec3 p) {
 	p = fract(p * 0.1031 + seed * 0.013);
@@ -85,6 +92,7 @@ vec2 worley(vec3 p) {
 
 void vertex() {
 	rp = CUSTOM0.xyz;
+	vcol = COLOR;
 }
 
 float muscle_height(vec3 p) {
@@ -118,7 +126,14 @@ void fragment() {
 
 	vec3 col = base;
 	// painted muscle shading from the original texture, with more contrast
-	col *= mix(clamp(pow(lum / 0.18, 1.3), 0.55, 1.35), 1.0, leg);
+	if (hd > 0.5) {
+		// local light and shade of the scan (muscles, veins, hair flow), without
+		// its own markings: divide by a blurred copy of itself
+		float lb = dot(textureLod(detail_tex, UV, 5.5).rgb, vec3(0.299, 0.587, 0.114));
+		col *= clamp(pow(lum / max(lb, 0.015), 1.35), 0.5, 1.5);
+	} else {
+		col *= mix(clamp(pow(lum / 0.18, 1.3), 0.55, 1.35), 1.0, leg);
+	}
 	// natural coat variation: darker topline, lighter mealy belly, soft dapples
 	float topline = smoothstep(1.25, 1.65, p.y) * (1.0 - smoothstep(0.08, 0.3, abs(p.x)));
 	col *= mix(1.0, 0.8, topline);
@@ -248,7 +263,7 @@ void fragment() {
 	float det = dot(dpdx, r1);
 	// muscle relief: anatomical muscle groups plus the painted texture shading
 	float mh = muscle_count > 0 ? muscle_height(p) : 0.0;
-	float relief = (lum * 0.018 + mh * 0.11 * muscle_strength) * (1.0 - leg * 0.7) + grain * 0.0018 * fade;
+	float relief = (lum * 0.018 * (1.0 - hd * 0.8) + mh * 0.11 * muscle_strength) * (1.0 - leg * 0.7) + grain * 0.0018 * fade;
 	// grooves between muscles sit a touch darker, bellies catch light
 	col *= mix(0.8, 1.08, smoothstep(0.05, 0.6, mh));
 	vec3 grad = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2);
@@ -267,12 +282,25 @@ void fragment() {
 	// photographed bays sit deeper and less saturated than a raw albedo pick
 	float cl = dot(col, vec3(0.3, 0.59, 0.11));
 	col = mix(vec3(cl), col, 0.8) * 0.88;
+	float hair = vcol.r * hd;
+	float eye = vcol.g * hd;
+	if (hd > 0.5) {
+		// mane and tail: the horse's own hair colour, with the scan's strands
+		col = mix(col, hair_color * clamp(pow(lum / 0.08, 0.9), 0.5, 1.8), hair);
+		col = mix(col, vec3(0.012, 0.009, 0.008), eye);
+		NORMAL_MAP = texture(hd_normal, UV).rgb;
+		NORMAL_MAP_DEPTH = 1.0;
+	}
 	ALBEDO = col;
 	EMISSION = emit;
 	// a horse coat is a soft sheen, not a gloss: rough base with a fuzzy rim
 	float sheen = mix(mix(0.74, 0.6, gloss), 0.42, hoof);
 	ROUGHNESS = clamp(mix(sheen + (1.0 - grain) * 0.1, 0.3, soak) + mud_mask * 0.3, 0.0, 1.0);
 	SPECULAR = mix(0.2, 0.5, soak);
+	if (hd > 0.5) {
+		ROUGHNESS = mix(mix(ROUGHNESS, 0.5, hair), 0.04, eye);
+		SPECULAR = mix(SPECULAR, 0.9, eye);
+	}
 	RIM = 0.18;
 	RIM_TINT = 0.9;
 	SSS_STRENGTH = 0.12;
