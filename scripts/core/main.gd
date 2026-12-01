@@ -216,6 +216,57 @@ func _connect_signals() -> void:
 	Horses.evolved.connect(func(h, lvl): ui.toast("%s's markings have deepened. (Bond %d)" % [h.name, lvl], "bond"))
 
 
+## Opening flyover for a new journey: over the Quiet Circle, across the
+## steppe, down to the rider. Any key skips it.
+func _play_intro() -> void:
+	var cam := Camera3D.new()
+	cam.fov = 55.0
+	cam.far = 7000.0
+	add_child(cam)
+	var circle := Worlds.poi("sanctum")
+	var cpos: Vector3 = circle.get("pos", Vector3(-70, 0, -150))
+	var hp := Game.player.global_position
+	var shots := [
+		[cpos + Vector3(-60, 70, 90), cpos + Vector3(0, 2, 0)],
+		[cpos + Vector3(40, 25, 30), cpos + Vector3(0, 3, 0)],
+		[hp + Vector3(-80, 30, -60), hp + Vector3(0, 1.5, 0)],
+		[hp + Vector3(-6, 2.2, 7), hp + Vector3(0, 1.6, 0)],
+	]
+	var lines := ["Long ago, the realms were one land.", "Something ran between them, faster than the wind.", "The stones still remember.", ""]
+	var player_was := Game.state
+	Game.set_state("cutscene")
+	ui.hud.visible = false
+	cam.global_position = shots[0][0]
+	cam.look_at(shots[0][1])
+	cam.current = true
+	await ui.fade(0.0, 1.5)
+	for i in range(1, shots.size()):
+		if lines[i - 1] != "":
+			ui.toast(lines[i - 1], "mystery")
+		var from_pos: Vector3 = cam.global_position
+		var to_pos: Vector3 = shots[i][0]
+		var to_look: Vector3 = shots[i][1]
+		var t := 0.0
+		var dur := 4.5
+		var start_basis := cam.global_basis
+		var end_basis := Basis.looking_at(to_look - to_pos, Vector3.UP)
+		while t < dur:
+			if Input.is_anything_pressed() and t > 0.3:
+				t = dur
+				break
+			var k := smoothstep(0.0, 1.0, t / dur)
+			cam.global_position = from_pos.lerp(to_pos, k)
+			cam.global_basis = start_basis.slerp(end_basis, k)
+			await get_tree().process_frame
+			t += get_process_delta_time()
+	Game.camera_rig.snap_behind()
+	Game.camera_rig.camera.current = true
+	cam.queue_free()
+	ui.hud.visible = true
+	Game.set_state(player_was)
+	ui.realm_splash(Worlds.def())
+
+
 ## Connects the ridden horse to camera feel, toasts and sound.
 func _wire_player() -> void:
 	var h := Game.player
@@ -255,6 +306,9 @@ func new_game() -> void:
 
 func continue_game() -> void:
 	_start_explore()
+	if not SaveData.state.get("intro_played", false):
+		SaveData.state.intro_played = true
+		await _play_intro()
 	if not SaveData.state.intro_seen:
 		ui.toast("W/A/S/D ride  Shift spur on  Ctrl ease off  Space jump  R rear  E interact  M map  Esc menu", "help")
 

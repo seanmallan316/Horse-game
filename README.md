@@ -19,6 +19,8 @@ godot --path .
 | Interact | E | RB | Act |
 | Camera | Mouse, wheel to zoom | Right stick | Right half drag |
 | Map / Menu | M / Esc or Tab | Back / Start | Menu |
+| Spur burst (while galloping) | Shift again | A again | Gallop again |
+| Photo mode | P | | |
 
 ## Project layout
 | Path | What lives there |
@@ -39,3 +41,13 @@ godot --path .
 - **Races**: courses are generated from real terrain and landmarks. Rewards: 1st = a new unique horse, 2nd = a chest with a common horse, last = carrots and hay.
 - **Progression**: lore stones form each realm's Ancient Key; key + 2 race wins open the gate onward. What happens when every realm is complete is deliberately not documented in game.
 - **Multiplayer**: host/join over ENet (LAN discovery included), up to 12 riders, 20 Hz snapshots with smoothing and dead reckoning, host starts races for everyone.
+
+## Realism and effects (overnight pass)
+- **Horses**: subdivided body mesh, matte hair sheen with hair-grain and muscle relief from ten anatomical muscle groups, coat variation, wet/sweat/mud states, glossy eyes, horn hooves, layered shell manes and tails that stream in the wind, visible breathing that follows fatigue, head shakes, ear posture.
+- **Motion**: two-bone IK plants every grounded hoof on the terrain; acceleration/braking pitch, landing compression, turn lean; longer gallop reach.
+- **Camera**: trauma shake from hoofbeats and landings, handheld drift, surge lag, FOV punch on spur and race start, look-ahead into turns, slow motion over big jumps, head-on countdown shot, opening flyover.
+- **Post**: speed blur with chromatic fringe, sun flare occluded by terrain, raindrops on the lens, lightning flash, vignette, grain, menu blur.
+- **World**: volumetric fog and god rays (desktop), SSIL/SSR, moving cloud shadows, cirrus, snow caps and snowfall, wet ground with puddles, river foam, wildflowers, surface relief on soil/rocks/foliage, hoofprints, clods and dust, breath vapour, pollen, fireflies, lightning storms with distance-delayed thunder, birds.
+- **Sound**: stride-locked gallop breathing, saddle creak and tack, per-surface hooves, birdsong/crickets/river by proximity, realm reverb (canyon echo), crowd cheer, overtaking whooshes, thunder, music that swells with speed.
+- **Racing feel**: spur burst, slipstream drafting, confetti finish.
+- **Performance**: automatic quality fallback when the frame rate stays low; `--quality=0|1|2` override.
