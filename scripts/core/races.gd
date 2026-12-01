@@ -51,17 +51,17 @@ func races_for(realm: String) -> Array:
 	var list := []
 	match realm:
 		"verdant_steppe":
-			list.append(_make(realm, 0, "Sunrise Sprint", "sprint", 1, _path(base, ruins[0].p, 110.0, 2)))
+			list.append(_make(realm, 0, "Sunrise Sprint", "sprint", 1, _path(base, ruins[1].p, 110.0, 2)))
 			list.append(_make(realm, 1, "Hilltop Circuit", "circuit", 2, _loop(Vector2(260, 180), 210.0, 150.0, 10, 3)))
-			list.append(_make(realm, 2, "Ruins Run", "checkpoint", 1, _via([base, ruins[0].p, ruins[1].p, ruins[2].p], 4)))
+			list.append(_make(realm, 2, "Ruins Run", "checkpoint", 1, _via([base + Vector2(45, -35), ruins[0].p, ruins[1].p, ruins[2].p], 4)))
 			list.append(_make(realm, 3, "Wind Chaser", "trial", 1, _loop(Vector2(-260, 220), 260.0, 180.0, 12, 5)))
 		"pine_highlands":
 			list.append(_make(realm, 0, "River Crossing", "crosscountry", 1, _path(base, ruins[2].p, 120.0, 6)))
 			list.append(_make(realm, 1, "Pine Loop", "circuit", 2, _loop(Vector2(-250, 150), 200.0, 170.0, 10, 7)))
-			list.append(_make(realm, 2, "Keep Charge", "checkpoint", 1, _via([base, ruins[1].p, ruins[3].p], 8)))
+			list.append(_make(realm, 2, "Keep Charge", "checkpoint", 1, _via([base + Vector2(45, -35), ruins[1].p, ruins[3].p], 8)))
 		"ember_canyons":
-			list.append(_make(realm, 0, "Mesa Dash", "sprint", 1, _path(base, ruins[0].p, 110.0, 9)))
-			list.append(_make(realm, 1, "Canyon Gauntlet", "crosscountry", 1, _via([base, ruins[1].p, ruins[2].p, ruins[3].p], 10)))
+			list.append(_make(realm, 0, "Mesa Dash", "sprint", 1, _path(base, ruins[1].p, 110.0, 9)))
+			list.append(_make(realm, 1, "Canyon Gauntlet", "crosscountry", 1, _via([base + Vector2(45, -35), ruins[0].p, ruins[2].p, ruins[3].p], 10)))
 			list.append(_make(realm, 2, "Noon Trial", "trial", 1, _loop(Vector2(200, -260), 240.0, 200.0, 12, 11)))
 	WorldGen.configure(prev)
 	_cache[realm] = list

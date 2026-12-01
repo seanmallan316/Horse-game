@@ -56,6 +56,7 @@ var _prev_leg_phase := [0.0, 0.0, 0.0, 0.0]
 var _model_basis := Basis()
 var _model_offset := Vector3.ZERO
 var _crystal := false
+var _topline: PackedVector2Array = PackedVector2Array()   # (z, y) samples of the back surface, rest pose
 
 static var _anim_cache := {}     # shared baked clips (same rig for every horse)
 
@@ -381,6 +382,8 @@ func _process(delta: float) -> void:
 	model.transform = Transform3D(b * _model_basis, b * _model_offset)
 
 	_track_footfalls(delta)
+	if _crystal:
+		_animate_crystal(delta)
 
 
 func _track_footfalls(delta: float) -> void:
@@ -415,6 +418,8 @@ func _setup_materials() -> void:
 		if is_eye:
 			continue
 		var new_mesh := _with_rest_positions(m, src, to_model)
+		if is_body:
+			_build_topline(new_mesh)
 		m.mesh = new_mesh
 		if is_body:
 			coat_mat = ShaderMaterial.new()
@@ -474,6 +479,35 @@ func _with_rest_positions(mi: MeshInstance3D, src: ArrayMesh, to_model: Transfor
 	return out
 
 
+func _build_topline(mesh: ArrayMesh) -> void:
+	var bins := {}
+	var custom: PackedFloat32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+	for v in custom.size() / 4:
+		var x := custom[v * 4]
+		var y := custom[v * 4 + 1]
+		var z := custom[v * 4 + 2]
+		if absf(x) > 0.12:
+			continue
+		var k := int(round(z * 20.0))
+		bins[k] = maxf(float(bins.get(k, -INF)), y)
+	_topline.clear()
+	var keys := bins.keys()
+	keys.sort()
+	for k in keys:
+		_topline.append(Vector2(k / 20.0, bins[k]))
+
+
+## Height of the top of the back at body position z (rig frame, rest pose).
+func back_top(z: float) -> float:
+	var best := 0.0
+	var bd := INF
+	for p in _topline:
+		if absf(p.x - z) < bd:
+			bd = absf(p.x - z)
+			best = p.y
+	return best
+
+
 ## Applies a HorseManager appearance dictionary (see horse_catalog.gd).
 func apply_look(look_d: Dictionary) -> void:
 	if coat_mat == null:
@@ -486,6 +520,7 @@ func apply_look(look_d: Dictionary) -> void:
 		for mi in skeleton.find_children("*", "MeshInstance3D", true, false):
 			if (mi as MeshInstance3D).material_override:
 				(mi as MeshInstance3D).material_override = cm
+		_add_crystal_fx()
 		return
 	for k in ["base", "points", "pattern_color", "glow_color"]:
 		if look_d.has(k):
@@ -502,6 +537,109 @@ func apply_look(look_d: Dictionary) -> void:
 		hair_mat.set_shader_parameter("hair_color", look_d.get("mane", Color(0.02, 0.015, 0.012)))
 		hair_mat.set_shader_parameter("glow_color", look_d.get("glow_color", Color.BLACK))
 		hair_mat.set_shader_parameter("glow", look_d.get("glow", 0.0) * look_d.get("mane_glow", 0.0))
+
+
+var _wings: Array[Node3D] = []
+var _sparkles: GPUParticles3D
+var _wing_t := 0.0
+
+
+## Aurelith only: drifting sparkles, a glittering trail in flight, and crystal
+## wings that fold along the body at rest and open to beat when she flies.
+func _add_crystal_fx() -> void:
+	_sparkles = GPUParticles3D.new()
+	_sparkles.amount = 220
+	_sparkles.lifetime = 2.2
+	_sparkles.local_coords = false
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(0.35, 0.5, 1.1)
+	m.direction = Vector3(0, 1, 0)
+	m.spread = 180.0
+	m.initial_velocity_min = 0.05
+	m.initial_velocity_max = 0.4
+	m.gravity = Vector3(0, 0.15, 0)
+	m.scale_min = 0.4
+	m.scale_max = 1.0
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.8, 0.95, 1.0, 1.0))
+	grad.add_point(0.5, Color(0.75, 0.6, 1.0, 0.8))
+	grad.set_color(grad.get_point_count() - 1, Color(0.6, 0.8, 1.0, 0.0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = grad
+	m.color_ramp = gt
+	_sparkles.process_material = m
+	var q := QuadMesh.new()
+	q.size = Vector2(0.06, 0.06)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.vertex_color_use_as_albedo = true
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var dot := GradientTexture2D.new()
+	var dg := Gradient.new()
+	dg.set_color(0, Color(1, 1, 1, 1))
+	dg.set_color(1, Color(1, 1, 1, 0))
+	dot.gradient = dg
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(0.5, 0.5)
+	dot.fill_to = Vector2(1.0, 0.5)
+	qm.albedo_texture = dot
+	q.material = qm
+	_sparkles.draw_pass_1 = q
+	_sparkles.position = Vector3(0, 1.3, 0)
+	add_child(_sparkles)
+	# wings: a fan of crystal shards on each shoulder
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.65, 0.88, 1.0, 0.45)
+	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wm.emission_enabled = true
+	wm.emission = Color(0.55, 0.75, 1.0)
+	wm.emission_energy_multiplier = 1.4
+	wm.metallic = 0.3
+	wm.roughness = 0.05
+	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var root_pos := bone_rest_position("Spine_03") + Vector3(0, 0.12, 0.1)
+	for side in [-1.0, 1.0]:
+		var wing := Node3D.new()
+		wing.position = root_pos + Vector3(side * 0.22, 0, 0)
+		add_child(wing)
+		for i in 7:
+			var shard := MeshInstance3D.new()
+			var pm := PrismMesh.new()
+			var length := lerpf(1.9, 0.9, float(i) / 6.0)
+			pm.size = Vector3(0.22, length, 0.03)
+			shard.mesh = pm
+			shard.material_override = wm
+			var fan := deg_to_rad(-20.0 + i * 17.0)
+			shard.rotation = Vector3(0, 0, -side * PI * 0.5)
+			shard.position = Vector3(side * length * 0.5, 0, i * 0.12)
+			var pivot := Node3D.new()
+			pivot.rotation.y = side * fan * 0.4
+			pivot.add_child(shard)
+			wing.add_child(pivot)
+		wing.set_meta("side", side)
+		_wings.append(wing)
+
+
+func _animate_crystal(delta: float) -> void:
+	if _wings.is_empty():
+		return
+	_wing_t += delta * (5.5 if flying else 1.0)
+	for w in _wings:
+		var side: float = w.get_meta("side")
+		var open := 1.0 if flying else 0.0
+		var cur: float = w.get_meta("open", 0.0)
+		cur = move_toward(cur, open, delta * 1.5)
+		w.set_meta("open", cur)
+		var flap := sin(_wing_t) * 0.55 * cur
+		# folded: lying back along the flank; open: spread wide and beating
+		w.rotation = Vector3(0.0, lerpf(side * 1.3, 0.0, cur), side * (lerpf(0.35, 0.15, cur) + flap))
+		w.scale = Vector3.ONE * lerpf(0.28, 1.0, cur)
+	var pm := _sparkles.process_material as ParticleProcessMaterial
+	pm.initial_velocity_max = 0.4 if not flying else 1.2
+	_sparkles.amount_ratio = 0.5 if absf(speed) < 1.0 and not flying else 1.0
 
 
 ## How rested/excited the horse is changes ear posture etc. Reserved for traits.

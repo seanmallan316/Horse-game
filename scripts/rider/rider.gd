@@ -29,6 +29,7 @@ var _rise := 0.0
 var _last_saddle := Vector3.ZERO
 var _phase := 0.0
 var standing := false   # NPC on foot instead of a rider
+var _seat_off := -1.0   # spine line -> top of the back, measured from the mesh
 
 
 func _ready() -> void:
@@ -131,7 +132,10 @@ func _process(delta: float) -> void:
 	var seat_point := spine.lerp(withers, 0.35)
 	var hb := rig.global_transform.basis * Basis(Vector3.RIGHT, rig.slope_pitch) * Basis(Vector3.FORWARD, rig.lean)
 	hb = hb.orthonormalized()
-	var seat := seat_point + hb.y * 0.13
+	if _seat_off < 0.0:
+		var rest_seat := rig.bone_rest_position("Spine_02").lerp(rig.bone_rest_position("Spine_03"), 0.35)
+		_seat_off = rig.back_top(rest_seat.z) - rest_seat.y
+	var seat := seat_point + hb.y * (_seat_off + 0.06)
 	# spring: the rider soaks up the horse's vertical motion
 	var dy := 0.0
 	if _last_saddle != Vector3.ZERO and delta > 0.0:
@@ -146,14 +150,14 @@ func _process(delta: float) -> void:
 	var post := 0.0
 	if sp > 3.0 and sp < 6.5:
 		post = maxf(0.0, sin(_phase * TAU)) * 0.06   # rising trot
-	saddle.global_transform = Transform3D(hb, seat - hb.y * 0.1)
+	saddle.global_transform = Transform3D(hb, seat - hb.y * 0.05)
 	global_transform = Transform3D(hb, seat + hb.y * (0.06 + _rise + post))
 	_pose(delta, sp, gallop)
 	_draw_reins(rig)
 
 
 func _pose(delta: float, sp: float, gallop: float) -> void:
-	var lean_target := 0.08 + clampf(sp / 14.0, 0.0, 1.0) * 0.32 + gallop * 0.15
+	var lean_target := 0.05 + clampf(sp / 14.0, 0.0, 1.0) * 0.16 + gallop * 0.12
 	if horse.flying:
 		lean_target = 0.35
 	if horse.rig.is_rearing():
@@ -171,11 +175,11 @@ func _pose(delta: float, sp: float, gallop: float) -> void:
 	var stir := gallop * 0.25
 	for side in ["Left", "Right"]:
 		var sgn := 1.0 if side == "Left" else -1.0
-		a[side + "UpLeg"] = [[ax_fwd, sgn * 0.42], [ax_left, -1.05 - stir * 0.3]]
-		a[side + "Leg"] = [[ax_left, 1.35 + stir]]
+		a[side + "UpLeg"] = [[ax_fwd, sgn * 0.72], [ax_left, -0.95 - stir * 0.3]]
+		a[side + "Leg"] = [[ax_left, 1.25 + stir], [ax_fwd, -sgn * 0.35]]
 		a[side + "Foot"] = [[ax_left, -0.35]]
-		a[side + "Arm"] = [[ax_fwd, -sgn * 1.15], [ax_left, -0.55 - _lean * 0.4]]
-		a[side + "ForeArm"] = [[ax_left, -0.95], [ax_up, -sgn * 0.45]]
+		a[side + "Arm"] = [[ax_fwd, -sgn * 1.2], [ax_left, -0.3 - _lean * 0.4]]
+		a[side + "ForeArm"] = [[ax_left, -1.25], [ax_up, -sgn * 0.5]]
 		a[side + "Hand"] = [[ax_left, 0.25]]
 		for f in ["Index", "Middle", "Ring"]:
 			for j in [1, 2, 3]:

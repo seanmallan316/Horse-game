@@ -43,13 +43,20 @@ func _ready() -> void:
 		lm.albedo_color = Color(0.1, 0.1, 0.1)
 		l.material_override = lm
 		add_child(l)
-	var rig := HorseRig.new()
-	add_child(rig)
 	var looks := HorseCatalog.templates()
 	var li := int(args.get("look", "0"))
-	rig.apply_look(HorseCatalog.look_of(looks[li % looks.size()]))
+	var horse := Horse.new()
+	add_child(horse)
+	horse.set_physics_process(false)
+	horse.set_horse(HorseCatalog.instance_of(looks[li % looks.size()], "lab"))
+	var rig := horse.rig
 	var speed := float(args.get("speed", "0"))
+	horse.speed = speed
 	rig.speed = speed
+	if args.has("rider"):
+		var rd := Rider.new()
+		rd.horse = horse
+		horse.add_child(rd)
 	var cam := Camera3D.new()
 	add_child(cam)
 	var view: String = args.get("view", "side")

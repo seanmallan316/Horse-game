@@ -182,7 +182,7 @@ void fragment() {
 	if (blaze > 0.0) {
 		float side = abs(p.x);
 		blz = (1.0 - smoothstep(0.025 * blaze, 0.045 * blaze, side)) * smoothstep(0.05, 0.25, th) * (1.0 - smoothstep(0.92, 1.0, th));
-		blz *= step(head_pos.y - 0.9, p.y);
+		blz *= 1.0 - smoothstep(0.13, 0.2, length(p - mix(head_pos, nose_pos, th)));
 	}
 	col = mix(col, vec3(0.92, 0.9, 0.86), max(sock, blz));
 

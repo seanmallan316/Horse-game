@@ -35,6 +35,8 @@ func _ready() -> void:
 		SaveData.state.realm = _args.realm
 		WorldGen.configure(WorldDefs.get_def(_args.realm))
 	Engine.max_fps = 0
+	if _args.has("shot"):
+		process_mode = Node.PROCESS_MODE_ALWAYS   # screenshots must fire even while a menu pauses the game
 	_make_materials()
 	atmosphere = Atmosphere.new()
 	add_child(atmosphere)
@@ -54,6 +56,7 @@ func _ready() -> void:
 	Game.world = w
 	landmarks = Landmarks.new()
 	add_child(landmarks)
+	add_child(Birds.new())
 
 	var rig := CameraRig.new()
 	add_child(rig)
@@ -185,6 +188,9 @@ func _connect_signals() -> void:
 	Horses.active_changed.connect(_on_active_changed)
 	Worlds.realm_changed.connect(_on_realm_changed)
 	Races.race_finished.connect(func(res): ui.show_results(res))
+	Races.race_prepared.connect(func(r):
+		if r.get("type", "") == "challenge" and Races.state == "idle":
+			landmarks._race_banner(r))
 	Lore.circle_awakened.connect(func():
 		landmarks.refresh()
 		ui.toast("The wind has stopped. Far away, something old is listening.", "mystery")
@@ -434,6 +440,13 @@ func _run_demo(demo: String) -> void:
 		"crystal":
 			var h := HorseCatalog.instance_of(HorseCatalog.crystal_horse(), "demo")
 			_on_active_changed(h)
+			if _args.has("fly"):
+				Game.player.brain = null
+				Game.player.flying = true
+				Game.player.speed = 18.0
+				Game.player.global_position.y += 22.0
+				Game.player.cmd.dir = Game.player.forward()
+				Game.player.cmd.gait = Horse.Gait.GALLOP
 	rig.snap_behind()
 	match String(_args.get("cam", "chase")):
 		"side":
