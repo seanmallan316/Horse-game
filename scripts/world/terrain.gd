@@ -61,6 +61,14 @@ func update_focus(p: Vector3, immediate := false) -> void:
 		var job = _queue.pop_front()
 		_build_chunk(job[0], job[1])
 		n -= 1
+	# only cut the far mesh where detailed chunks already exist
+	var covered := view_chunks * CHUNK - 8.0
+	for job in _queue:
+		if not _chunks.has(job[0]):
+			var d: Vector2i = job[0] - _center
+			covered = minf(covered, (maxi(absi(d.x), absi(d.y)) - 1) * CHUNK)
+			break
+	far_material.set_shader_parameter("hole_radius", maxf(covered, 1.0))
 
 
 func _replan() -> void:
