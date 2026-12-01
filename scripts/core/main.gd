@@ -87,6 +87,10 @@ func _ready() -> void:
 		atmosphere.set_weather(_args.weather)
 		atmosphere._w = Atmosphere.WEATHER[_args.weather].duplicate()
 	var demo: String = _args.get("demo", "")
+	if demo == "intro":
+		SaveData.state.intro_played = false
+		continue_game()
+		return
 	if demo == "" or demo == "title":
 		Game.set_state("title")
 		rig.cinematic = true
@@ -236,6 +240,8 @@ func _play_intro() -> void:
 	var player_was := Game.state
 	Game.set_state("cutscene")
 	ui.hud.visible = false
+	if ui.splash and is_instance_valid(ui.splash):
+		ui.splash.visible = false
 	cam.global_position = shots[0][0]
 	cam.look_at(shots[0][1])
 	cam.current = true
