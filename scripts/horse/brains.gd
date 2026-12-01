@@ -22,6 +22,10 @@ class PlayerBrain:
 		var dir := Vector3.ZERO
 		if mag > 0.15 and camera:
 			var cb := camera.global_transform.basis
+			if camera is CameraRig and (camera as CameraRig).mode > 0:
+				# cinematic views steer as if from the chase camera
+				var cr := camera as CameraRig
+				cb = Basis(Vector3.UP, cr.yaw - CameraRig.MODE_YAW[cr.mode])
 			var f := -cb.z
 			f.y = 0.0
 			f = f.normalized()
