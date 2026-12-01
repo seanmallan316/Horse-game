@@ -58,6 +58,9 @@ var wet := 0.0
 var sweat := 0.0
 var mud := 0.0
 var _cond_t := 0.0
+var burst_t := 0.0          # seconds of spur burst left
+var slipstream := 0.0       # 0..1 when tucked in behind another horse
+signal burst_started
 
 
 func _ready() -> void:
@@ -159,6 +162,10 @@ func _ride(delta: float) -> void:
 	if _rear_time > 0.0:
 		want = Gait.STOP
 	var target := top_speed_for(want)
+	if burst_t > 0.0 and want == Gait.GALLOP:
+		target += 3.2
+	burst_t = maxf(burst_t - delta, 0.0)
+	target *= 1.0 + slipstream * 0.04
 	if cmd.reverse and want <= Gait.WALK:
 		target = -1.3
 	# terrain: uphill and water slow the horse
@@ -188,6 +195,7 @@ func _ride(delta: float) -> void:
 			drain *= 0.75
 		elif trait_name == "Sprinter":
 			drain *= 1.15
+		drain *= 1.0 - slipstream * 0.45
 		stamina -= drain * delta
 		if stamina <= 0.0:
 			stamina = 0.0
@@ -375,6 +383,32 @@ func _tick_condition(delta: float) -> void:
 	if _cond_t <= 0.0 and rig:
 		_cond_t = 0.25
 		rig.set_condition(wet, sweat, mud)
+
+
+## Spur hard while already galloping: a short surge that costs stamina.
+func try_burst() -> bool:
+	if current_gait != Gait.GALLOP or burst_t > 0.0 or stamina < 18.0 or flying:
+		return false
+	stamina -= 15.0
+	burst_t = 2.0
+	burst_started.emit()
+	return true
+
+
+## Tucked in 2-8 m behind another horse heading the same way.
+func update_slipstream(others: Array) -> void:
+	var best := 0.0
+	var f := forward()
+	for o in others:
+		if o == self or not is_instance_valid(o):
+			continue
+		var rel: Vector3 = o.global_position - global_position
+		rel.y = 0.0
+		var ahead := rel.dot(f)
+		var side := (rel - f * ahead).length()
+		if ahead > 2.0 and ahead < 9.0 and side < 1.6 and (o as Horse).forward().dot(f) > 0.8:
+			best = maxf(best, 1.0 - (ahead - 2.0) / 7.0)
+	slipstream = lerpf(slipstream, best, 0.2)
 
 
 func _tick_buffs(delta: float) -> void:

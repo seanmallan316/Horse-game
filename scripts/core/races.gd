@@ -290,6 +290,10 @@ func _tick_running(delta: float) -> void:
 				if r.has("brain"):
 					r.brain.finished = true
 	_overtakes(delta)
+	var horses := racers.map(func(r): return r.horse)
+	for r in racers:
+		if is_instance_valid(r.horse):
+			(r.horse as Horse).update_slipstream(horses)
 	_rubber_t -= delta
 	if _rubber_t <= 0.0:
 		_rubber_t = 1.0

@@ -33,6 +33,8 @@ class PlayerBrain:
 		var analog := Input.get_connected_joypads().size() > 0 and absf(Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)) > 0.15 or touch_stick.length() > 0.15
 
 		if Input.is_action_just_pressed("spur"):
+			if gait == Horse.Gait.GALLOP and h.try_burst():
+				pass
 			gait = mini(gait + 1, Horse.Gait.GALLOP)
 			if camera and camera.has_method("punch_fov"):
 				camera.punch_fov(3.5)
@@ -144,6 +146,9 @@ class RaceAIBrain:
 			g = Horse.Gait.CANTER
 		h.cmd.gait = g
 		h.cmd.jump = jump
+		# final stretch: spend what's left
+		if remaining <= 2 and st_frac > 0.3 and randf() < 0.02 * aggression + 0.005:
+			h.try_burst()
 		# skill and rubber banding scale the top speed via a temporary buff
 		var mult := skill * rubber
 		if absf(float(h.buffs.get("ai", [1.0])[0]) - mult) > 0.01:

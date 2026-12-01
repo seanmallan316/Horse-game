@@ -224,6 +224,12 @@ func _wire_player() -> void:
 		if absf(h.speed) > 9.0:
 			Game.camera_rig.add_trauma(0.06 * strength))
 	h.landed.connect(func(impact): Game.camera_rig.add_trauma(clampf(impact * 0.05, 0.05, 0.45)))
+	h.burst_started.connect(func():
+		Game.camera_rig.punch_fov(9.0)
+		Game.camera_rig.add_trauma(0.2)
+		for c in h.get_children():
+			if c is HorseFX:
+				(c as HorseFX).play_voice("snort"))
 	h.jumped.connect(func(at_speed):
 		# a moment of film-style slow motion over big jumps at full gallop
 		if at_speed > 10.0 and Game.state == "explore":

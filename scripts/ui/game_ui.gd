@@ -252,7 +252,12 @@ func update_hud(delta: float) -> void:
 	if h == null or not hud.visible:
 		return
 	horse_label.text = h.data.get("name", "")
-	gait_label.text = "%s  ·  %d km/h" % [h.gait_name(), int(absf(h.speed) * 3.6)]
+	var extra := ""
+	if h.burst_t > 0.0:
+		extra = "  ·  BURST"
+	elif h.slipstream > 0.3:
+		extra = "  ·  slipstream"
+	gait_label.text = "%s  ·  %d km/h%s" % [h.gait_name(), int(absf(h.speed) * 3.6), extra]
 	stamina_bar.max_value = h.stats.get("stamina", 100.0)
 	stamina_bar.value = h.stamina
 	stamina_bar.modulate = Color(1, 0.45, 0.35) if h.stamina_locked else Color.WHITE
