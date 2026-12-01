@@ -12,6 +12,9 @@ var camera_rig: CameraRig
 var world: Node3D               # container for spawned gameplay objects
 var main: Node
 var quality := 2                # 0 phone, 1 laptop, 2 desktop
+var rain_level := 0.0           # current rain 0..1 (set by Atmosphere)
+var ground_wet := 0.0           # how soaked the ground is 0..1
+var cold := 0.0                 # 0 warm .. 1 cold enough to see breath
 
 
 func _ready() -> void:

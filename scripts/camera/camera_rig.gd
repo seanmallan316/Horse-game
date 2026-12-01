@@ -1,8 +1,12 @@
 class_name CameraRig
 extends Node3D
-## Third-person orbit camera. Low and wide like a film camera tracking a horse:
-## swings back behind the rider when moving, widens its field of view at the
-## gallop, never dips under the ground. Supports mouse, right stick and touch.
+## Third-person orbit camera with film-camera feel.
+##  - low and wide, swings back behind the rider while moving
+##  - "trauma" shake from hoofbeats at the gallop and from landings
+##  - slow handheld drift so the frame never looks locked off
+##  - falls back as the horse surges forward, pushes in when it slows
+##  - looks a little ahead into turns, punches the field of view on a spur
+##  - never dips under the ground
 
 var target: Node3D
 var camera: Camera3D
@@ -12,12 +16,19 @@ var distance := 6.2
 var sensitivity := 0.0032
 var recenter_delay := 1.4
 var cinematic := false        # slow orbit used on the title screen
-var shake := 0.0
+var shake := 0.0              # legacy direct shake
+var trauma := 0.0             # 0..1, decays; shake = trauma^2
+var touch_look := Vector2.ZERO  # set by TouchControls
 
 var _since_input := 10.0
 var _focus := Vector3.ZERO
 var _fov := 68.0
-var touch_look := Vector2.ZERO  # set by TouchControls
+var _fov_punch := 0.0
+var _lag := 0.0
+var _prev_speed := 0.0
+var _ahead := 0.0
+var _t := 0.0
+var _noise := FastNoiseLite.new()
 
 
 func _ready() -> void:
@@ -27,6 +38,16 @@ func _ready() -> void:
 	camera.fov = _fov
 	add_child(camera)
 	camera.current = true
+	_noise.frequency = 0.6
+	_noise.fractal_octaves = 2
+
+
+func add_trauma(amount: float) -> void:
+	trauma = clampf(trauma + amount, 0.0, 1.0)
+
+
+func punch_fov(amount: float) -> void:
+	_fov_punch = maxf(_fov_punch, amount)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -44,6 +65,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if target == null:
 		return
+	_t += delta
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down") + touch_look
 	if look.length() > 0.1:
 		yaw -= look.x * 2.4 * delta
@@ -57,30 +79,51 @@ func _process(delta: float) -> void:
 	if cinematic:
 		yaw += delta * 0.08
 	elif _since_input > recenter_delay and sp > 1.0 and h:
-		# swing back behind the horse
 		var behind := h.heading
 		var k := 1.0 - exp(-delta * clampf(sp / 6.0, 0.4, 2.0))
 		yaw = lerp_angle(yaw, behind, k)
 		pitch = lerpf(pitch, -0.1 if not h.flying else -0.25, k * 0.5)
 
+	# surge / brake: camera falls back as the horse accelerates
+	var acc := (sp - _prev_speed) / maxf(delta, 0.001)
+	_prev_speed = sp
+	_lag = lerpf(_lag, clampf(acc * 0.12, -0.8, 1.4), 1.0 - exp(-3.0 * delta))
+	# look into turns
+	if h:
+		_ahead = lerpf(_ahead, clampf(h._turn_rate * 0.35, -0.5, 0.5), 1.0 - exp(-2.5 * delta))
+
 	var tp := target.global_position + Vector3(0, 1.75, 0)
 	_focus = tp if _focus == Vector3.ZERO else _focus.lerp(tp, 1.0 - exp(-delta * 10.0))
-	var dist := distance + clampf(sp / 14.0, 0.0, 1.0) * 1.6
+	var dist := distance + clampf(sp / 14.0, 0.0, 1.0) * 1.6 + _lag
 	if h and h.flying:
 		dist += 3.0
 	var dir := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch))
 	var pos := _focus + dir * dist
-	# keep above terrain (raise and pull in)
 	var gh := WorldGen.height(pos.x, pos.z) + 0.6
 	if pos.y < gh:
 		pos.y = gh
 	global_position = pos
-	if shake > 0.0:
-		global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.05
-		shake = maxf(shake - delta * 3.0, 0.0)
-	look_at(_focus + Vector3(0, -0.15, 0), Vector3.UP)
-	var want_fov := 66.0 + clampf((sp - 6.0) / 8.0, 0.0, 1.0) * 10.0
-	_fov = lerpf(_fov, want_fov, 1.0 - exp(-delta * 2.0))
+	var side := Vector3(cos(yaw), 0.0, -sin(yaw))
+	look_at(_focus + Vector3(0, -0.15, 0) - side * _ahead * 1.5, Vector3.UP)
+
+	# handheld drift + trauma shake (applied to the camera, not the rig)
+	trauma = maxf(trauma - delta * 1.6, 0.0)
+	shake = maxf(shake - delta * 3.0, 0.0)
+	var s := trauma * trauma + shake * 0.2
+	var hand := 0.006 + clampf(sp / 14.0, 0.0, 1.0) * 0.006
+	if cinematic:
+		hand = 0.004
+	var n1 := _noise.get_noise_2d(_t * 40.0, 0.0)
+	var n2 := _noise.get_noise_2d(0.0, _t * 40.0)
+	var n3 := _noise.get_noise_2d(_t * 40.0, 100.0)
+	var h1 := _noise.get_noise_2d(_t * 2.0, 50.0)
+	var h2 := _noise.get_noise_2d(50.0, _t * 2.0)
+	camera.rotation = Vector3(n1 * s * 0.05 + h1 * hand, n2 * s * 0.05 + h2 * hand, n3 * s * 0.04)
+	camera.position = Vector3(n2, n1, 0.0) * s * 0.08
+
+	var want_fov := 66.0 + clampf((sp - 6.0) / 8.0, 0.0, 1.0) * 10.0 + _fov_punch
+	_fov_punch = maxf(_fov_punch - delta * 8.0, 0.0)
+	_fov = lerpf(_fov, want_fov, 1.0 - exp(-delta * 3.0))
 	camera.fov = _fov
 
 

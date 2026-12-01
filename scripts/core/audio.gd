@@ -10,6 +10,11 @@ var _mood := ""
 var _wind: AudioStreamPlayer
 var _rush: AudioStreamPlayer
 var _rain: AudioStreamPlayer
+var _rain_heavy: AudioStreamPlayer
+var _grass: AudioStreamPlayer
+var _fly: AudioStreamPlayer
+var grass_amount := 0.0
+var fly_amount := 0.0
 var _ui: Array[AudioStreamPlayer] = []
 var _ui_i := 0
 var speed_factor := 0.0
@@ -35,6 +40,9 @@ func _ready() -> void:
 	_wind = _loop_player("wind_loop", "Ambience")
 	_rush = _loop_player("rush_loop", "Ambience")
 	_rain = _loop_player("rain_loop", "Ambience")
+	_rain_heavy = _loop_player("rain_heavy_loop", "Ambience")
+	_grass = _loop_player("grass_rustle_loop", "Ambience")
+	_fly = _loop_player("fly_wind_loop", "Ambience")
 	for i in 4:
 		var u := AudioStreamPlayer.new()
 		u.bus = "SFX"
@@ -48,7 +56,8 @@ func _loop_player(name: String, bus: String) -> AudioStreamPlayer:
 	p.bus = bus
 	p.volume_db = -60.0
 	add_child(p)
-	p.play()
+	if p.stream:
+		p.play()
 	return p
 
 
@@ -78,4 +87,7 @@ func _process(delta: float) -> void:
 	_wind.volume_db = lerpf(_wind.volume_db, linear_to_db(0.12 + wind_amount * 0.35), k)
 	_rush.volume_db = lerpf(_rush.volume_db, linear_to_db(maxf(speed_factor * speed_factor * 0.6, 0.001)), k)
 	_rain.volume_db = lerpf(_rain.volume_db, linear_to_db(maxf(rain_amount * 0.7, 0.001)), k)
+	_rain_heavy.volume_db = lerpf(_rain_heavy.volume_db, linear_to_db(maxf((rain_amount - 0.6) * 1.5, 0.001)), k)
+	_grass.volume_db = lerpf(_grass.volume_db, linear_to_db(maxf(grass_amount * 0.35, 0.001)), k)
+	_fly.volume_db = lerpf(_fly.volume_db, linear_to_db(maxf(fly_amount * 0.7, 0.001)), k)
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear_to_db(maxf(sfx_volume, 0.001)))

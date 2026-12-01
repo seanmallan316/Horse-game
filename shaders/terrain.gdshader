@@ -8,6 +8,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec3 focus = vec3(0.0);
 uniform float hole_radius = 0.0;
 uniform float sink = 0.0;
+uniform float wet = 0.0;   // ground soaked by rain 0..1
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -27,7 +28,18 @@ void fragment() {
 	}
 	float cam_dist = length(wpos - CAMERA_POSITION_WORLD);
 	float slope = 1.0 - clamp(wnorm.y, 0.0, 1.0);
-	ALBEDO = land_color(wpos.xz, wpos.y, slope, cam_dist);
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.15;
+	vec3 col = land_color(wpos.xz, wpos.y, slope, cam_dist);
+	float rough = 0.95;
+	if (wet > 0.0) {
+		// soaked soil darkens; puddles gather on flat ground
+		float pn = texture(detail_noise, wpos.xz * 0.045).r * 0.7 + texture(patch_noise, wpos.xz * 0.02).r * 0.3;
+		float puddle = smoothstep(0.62, 0.7, pn + wet * 0.12) * (1.0 - smoothstep(0.02, 0.06, slope)) * smoothstep(0.3, 0.8, wet);
+		col *= mix(1.0, 0.68, wet);
+		col = mix(col, col * 0.35 + vec3(0.02, 0.025, 0.03), puddle);
+		rough = mix(mix(0.95, 0.55, wet), 0.03, puddle);
+		NORMAL = mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, puddle);
+	}
+	ALBEDO = col;
+	ROUGHNESS = rough;
+	SPECULAR = mix(0.15, 0.6, wet);
 }

@@ -65,7 +65,20 @@ func setup(grass_m: ShaderMaterial, noise_tex: Texture2D, noise_tex2: Texture2D,
 		env.ssao_enabled = true
 		env.ssao_radius = 1.2
 		env.ssao_intensity = 1.6
-		env.ssil_enabled = false
+		env.ssil_enabled = true
+		env.ssil_radius = 4.0
+		env.ssil_intensity = 0.8
+		env.ssr_enabled = true
+		env.ssr_max_steps = 48
+		# volumetric fog: light shafts through clouds and trees, haze in valleys
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.006
+		env.volumetric_fog_anisotropy = 0.72
+		env.volumetric_fog_length = 160.0
+		env.volumetric_fog_detail_spread = 2.0
+		env.volumetric_fog_sky_affect = 0.0
+		env.volumetric_fog_ambient_inject = 0.15
+		env.volumetric_fog_albedo = Color(0.92, 0.94, 1.0)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -163,6 +176,9 @@ func _process(delta: float) -> void:
 	sky_mat.set_shader_parameter("cloud_dark", _w.dark)
 	env.ambient_light_energy = lerpf(1.0, 0.25, night) * lerpf(1.0, 0.8, _w.dark)
 	env.fog_density = float(_def.fog_density) * float(_w.fog)
+	if env.volumetric_fog_enabled:
+		env.volumetric_fog_density = 0.004 * float(_w.fog) + sunset * 0.004 + (0.006 if weather == "mist" else 0.0)
+		env.volumetric_fog_albedo = Color(0.92, 0.94, 1.0).lerp(Color(0.9, 0.7, 0.5), 0.5 if weather == "dust" else 0.0)
 	var fogc := Color(_def.horizon).lerp(Color(0.95, 0.65, 0.45), sunset * 0.5).lerp(Color(0.04, 0.05, 0.09), night)
 	fogc = fogc.lerp(Color(0.45, 0.47, 0.5), _w.dark * 0.6)
 	if weather == "dust":
@@ -176,6 +192,10 @@ func _process(delta: float) -> void:
 	if cam:
 		rain.global_position = cam.global_position + Vector3(0, 14, 0)
 	Audio.rain_amount = _w.rain
+	Game.rain_level = _w.rain
+	var wet_target := clampf(_w.rain * 1.2, 0.0, 1.0)
+	Game.ground_wet = move_toward(Game.ground_wet, wet_target, delta / (25.0 if wet_target > Game.ground_wet else 160.0))
+	Game.cold = clampf(night * 0.7 + (0.55 if _def.id == "pine_highlands" else 0.0) + _w.rain * 0.2 - (0.6 if _def.id == "ember_canyons" else 0.0), 0.0, 1.0)
 	Audio.wind_amount = clampf(_w.wind / 2.0, 0.0, 1.0)
 
 

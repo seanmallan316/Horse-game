@@ -31,7 +31,7 @@ static func templates() -> Array[Dictionary]:
 	return [
 		# --- Verdant Steppe -------------------------------------------------------
 		{"template": "bramble", "name": "Bramble", "rarity": "common", "origin": "verdant_steppe", "trait": "Steady",
-			"look": {"base": Color(0.56, 0.23, 0.09), "points": Color(0.03, 0.022, 0.018), "mane": Color(0.02, 0.015, 0.012),
+			"look": {"base": Color(0.42, 0.16, 0.065), "points": Color(0.03, 0.022, 0.018), "mane": Color(0.02, 0.015, 0.012),
 				"pattern": 0, "socks": Vector4(0, 0, 0.32, 0), "blaze": 0.6, "gloss": 0.7},
 			"stats": {"speed": 13.0, "accel": 4.0, "stamina": 100.0, "jump": 1.2, "handling": 1.0}},
 		{"template": "dusty", "name": "Dusty", "rarity": "common", "origin": "verdant_steppe", "trait": "Endurance",
@@ -118,7 +118,7 @@ const COMMON_NAMES := ["Hazel", "Copper", "Sage", "Clover", "Rusty", "Willow", "
 	"Ember", "Drift", "Quill", "Briar", "Nutmeg", "Shale", "Harlow", "Wren", "Dune", "Cedar"]
 
 const COMMON_COATS := [
-	["bay", Color(0.56, 0.23, 0.09), Color(0.03, 0.022, 0.018), Color(0.02, 0.015, 0.012)],
+	["bay", Color(0.42, 0.16, 0.065), Color(0.03, 0.022, 0.018), Color(0.02, 0.015, 0.012)],
 	["dark bay", Color(0.26, 0.11, 0.05), Color(0.02, 0.016, 0.013), Color(0.015, 0.012, 0.01)],
 	["chestnut", Color(0.71, 0.28, 0.09), Color(0.40, 0.16, 0.05), Color(0.38, 0.15, 0.05)],
 	["black", Color(0.04, 0.03, 0.03), Color(0.015, 0.013, 0.013), Color(0.012, 0.01, 0.01)],

@@ -1,10 +1,13 @@
 class_name HorseFX
 extends Node3D
-## Sound and particles for one horse: hoof strikes that match the surface
-## (grass, dirt, rock, sand, water), dust kicked up at speed, water splashes,
-## breathing at the gallop, a whinny when rearing and the odd snort at rest.
+## Sound and particles for one horse.
+##  Sound: hoof strikes per surface, one breath per stride at the gallop (horses
+##  breathe in step with their legs), saddle creak and tack jingle in rhythm,
+##  landing thud, splashes, snorts at rest, a whinny when rearing.
+##  Particles: dust that hangs in dry air, turf and dirt clods flung by the
+##  hooves, water spray, breath vapour on cold days. Hoofprints in soft ground.
 
-const SURF_SETS := {"grass": ["hoof_grass_", 4], "dirt": ["hoof_dirt_", 4], "sand": ["hoof_dirt_", 4],
+const SURF_SETS := {"grass": ["hoof_grass_", 4], "dirt": ["hoof_dirt_", 4], "sand": ["hoof_sand_", 4],
 	"rock": ["hoof_rock_", 4], "water": ["hoof_water_", 3]}
 
 var horse: Horse
@@ -14,9 +17,14 @@ var _pool: Array[AudioStreamPlayer3D] = []
 var _pool_i := 0
 var _breath: AudioStreamPlayer3D
 var _voice: AudioStreamPlayer3D
+var _tack: AudioStreamPlayer3D
 var _dust: GPUParticles3D
 var _splash: GPUParticles3D
+var _clods: GPUParticles3D
+var _vapor: GPUParticles3D
 var _snort_t := 8.0
+var _stride_count := 0
+var _was_air := false
 static var _cache := {}
 
 
@@ -25,7 +33,10 @@ func _ready() -> void:
 		var set: Array = SURF_SETS[k]
 		var arr := []
 		for i in range(1, int(set[1]) + 1):
-			arr.append(_load("res://assets/audio/%s%d.wav" % [set[0], i]))
+			var s := _load("res://assets/audio/%s%d.wav" % [set[0], i])
+			if s == null:
+				s = _load("res://assets/audio/hoof_dirt_%d.wav" % i)
+			arr.append(s)
 		_streams[k] = arr
 	for i in 6:
 		var p := AudioStreamPlayer3D.new()
@@ -35,57 +46,71 @@ func _ready() -> void:
 		add_child(p)
 		_pool.append(p)
 	_breath = AudioStreamPlayer3D.new()
-	_breath.stream = _load("res://assets/audio/breath_loop.wav", true)
-	_breath.unit_size = 4.0
-	_breath.volume_db = -40.0
+	_breath.unit_size = 5.0
 	_breath.bus = "SFX"
 	add_child(_breath)
 	_voice = AudioStreamPlayer3D.new()
 	_voice.unit_size = 10.0
 	_voice.bus = "SFX"
 	add_child(_voice)
-	_dust = _make_particles(Color(0.55, 0.47, 0.33, 0.55), 0.9, 1.6)
-	_splash = _make_particles(Color(0.75, 0.85, 0.9, 0.7), 0.5, 3.2)
+	_tack = AudioStreamPlayer3D.new()
+	_tack.unit_size = 3.0
+	_tack.bus = "SFX"
+	add_child(_tack)
+	var low := Game.quality == 0
+	_dust = _make_particles(Color(0.62, 0.54, 0.40, 0.42), 2.2, 1.4, 0.7, 96 if not low else 32, true)
+	_splash = _make_particles(Color(0.8, 0.88, 0.92, 0.75), 0.7, 3.6, 0.2, 64, false)
+	_clods = _make_particles(Color(0.18, 0.14, 0.09, 1.0), 0.9, 4.0, 0.09, 64 if not low else 16, false)
+	(_clods.process_material as ParticleProcessMaterial).gravity = Vector3(0, -14, 0)
+	_vapor = _make_particles(Color(0.92, 0.94, 0.97, 0.35), 1.4, 0.5, 0.35, 32, true)
+	(_vapor.process_material as ParticleProcessMaterial).gravity = Vector3(0, 0.25, 0)
 	horse.footfall.connect(_on_footfall)
+	horse.landed.connect(_on_landed)
 	horse.rig.tree.animation_started.connect(_on_anim_started)
 
 
+## Loads (and caches) a sound; returns null if the file isn't in the project.
 static func _load(path: String, loop := false) -> AudioStream:
-	if _cache.has(path):
-		return _cache[path]
+	var key := path + ("#loop" if loop else "")
+	if _cache.has(key):
+		return _cache[key]
+	if not ResourceLoader.exists(path):
+		_cache[key] = null
+		return null
 	var s: AudioStream = load(path)
 	if loop and s is AudioStreamWAV:
 		var w := (s as AudioStreamWAV).duplicate() as AudioStreamWAV
 		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		w.loop_end = int(w.get_length() * w.mix_rate)
 		s = w
-	_cache[path] = s
+	_cache[key] = s
 	return s
 
 
-func _make_particles(col: Color, life: float, up: float) -> GPUParticles3D:
+func _make_particles(col: Color, life: float, up: float, size: float, amount: int, soft: bool) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 64
+	p.amount = amount
 	p.lifetime = life
-	p.one_shot = false
 	p.emitting = false
-	p.explosiveness = 0.0
 	p.local_coords = false
+	p.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 20, 40))
 	var m := ParticleProcessMaterial.new()
 	m.direction = Vector3(0, 1, 0)
 	m.spread = 60.0
 	m.initial_velocity_min = 0.4
 	m.initial_velocity_max = up
 	m.gravity = Vector3(0, -2.5, 0)
-	m.damping_min = 1.5
-	m.damping_max = 3.0
+	m.damping_min = 1.5 if soft else 0.2
+	m.damping_max = 3.0 if soft else 0.6
 	m.scale_min = 0.6
 	m.scale_max = 1.6
+	m.angle_min = -180.0
+	m.angle_max = 180.0
 	var curve := CurveTexture.new()
 	var c := Curve.new()
-	c.add_point(Vector2(0, 0.3))
+	c.add_point(Vector2(0, 0.3 if soft else 1.0))
 	c.add_point(Vector2(0.3, 1.0))
-	c.add_point(Vector2(1, 1.4))
+	c.add_point(Vector2(1, 2.2 if soft else 0.8))
 	curve.curve = c
 	m.scale_curve = curve
 	var grad := Gradient.new()
@@ -96,12 +121,19 @@ func _make_particles(col: Color, life: float, up: float) -> GPUParticles3D:
 	m.color_ramp = gt
 	p.process_material = m
 	var q := QuadMesh.new()
-	q.size = Vector2(0.45, 0.45)
+	q.size = Vector2(size, size)
 	var qm := StandardMaterial3D.new()
 	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	qm.vertex_color_use_as_albedo = true
 	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	qm.particles_anim_h_frames = 1
+	if soft:
+		# lit, soft-edged smoke so dust picks up the sun
+		qm.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		qm.proximity_fade_enabled = true
+		qm.proximity_fade_distance = 0.6
+	else:
+		qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var g2 := GradientTexture2D.new()
 	var rg := Gradient.new()
 	rg.set_color(0, Color(1, 1, 1, 1))
@@ -109,7 +141,7 @@ func _make_particles(col: Color, life: float, up: float) -> GPUParticles3D:
 	g2.gradient = rg
 	g2.fill = GradientTexture2D.FILL_RADIAL
 	g2.fill_from = Vector2(0.5, 0.5)
-	g2.fill_to = Vector2(1.0, 0.5)
+	g2.fill_to = Vector2(1.0 if soft else 0.75, 0.5)
 	qm.albedo_texture = g2
 	q.material = qm
 	p.draw_pass_1 = q
@@ -127,36 +159,84 @@ func _on_footfall(surface: String, pos: Vector3, strength: float) -> void:
 	pl.pitch_scale = randf_range(0.9, 1.12)
 	pl.volume_db = linear_to_db(clampf(strength, 0.2, 1.0)) + (0.0 if local_player else -4.0)
 	pl.play()
+	var sp := absf(horse.speed)
+	var back := -horse.forward()
 	if surface == "water":
-		_burst(_splash, pos, 12)
-	elif absf(horse.speed) > 5.0 and surface != "rock":
-		_burst(_dust, pos, int(4 + strength * 6))
+		_burst(_splash, pos, 14, back * 0.6 + Vector3(0, 1.6, 0), 1.2)
+	else:
+		var dry := 1.0 - Game.ground_wet
+		if sp > 4.5 and surface != "rock":
+			var n := int((3 + strength * 7) * (1.6 if surface == "sand" else 1.0) * dry)
+			_burst(_dust, pos + Vector3(0, 0.15, 0), n, back * sp * 0.08 + Vector3(0, 0.5, 0), 0.6)
+		if sp > 7.0 and surface != "rock":
+			var cn := int(2 + strength * 4)
+			_set_clod_color(surface)
+			_burst(_clods, pos + Vector3(0, 0.05, 0), cn, back * (1.5 + sp * 0.18) + Vector3(0, 2.6, 0), 1.4)
+	if Game.main and Game.main.marks and (local_player or global_position.distance_to(Game.player.global_position) < 40.0):
+		Game.main.marks.place(pos, horse.heading, surface)
+	# stride-locked rhythm: one breath per stride at the canter/gallop
+	_stride_count += 1
+	if sp > 6.5 and _stride_count % 4 == 0:
+		_play(_breath, "gallop_breath_%d" % (randi() % 3 + 1), -6.0 + (1.0 - horse.stamina / maxf(horse.stats.get("stamina", 100.0), 1.0)) * 6.0)
+		_breath.global_position = horse.rig.bone_world("Head_end").origin
+		if Game.cold > 0.3:
+			_burst(_vapor, _breath.global_position, 4, horse.forward() * (sp * 0.5) + Vector3(0, -0.3, 0), 0.25)
+	if horse.rig.has_meta("rider") or local_player:
+		if _stride_count % 6 == 0 and sp > 1.0:
+			_play(_tack, "saddle_creak_%d" % (randi() % 3 + 1), -14.0)
+		elif _stride_count % 5 == 0 and sp > 3.0:
+			_play(_tack, "tack_jingle_%d" % (randi() % 3 + 1), -16.0)
 
 
-func _burst(p: GPUParticles3D, pos: Vector3, n: int) -> void:
-	var xf := Transform3D(Basis(), pos + Vector3(0, 0.1, 0))
+func _set_clod_color(surface: String) -> void:
+	var col := Color(0.16, 0.12, 0.08)
+	if surface == "grass" and Game.ground_wet < 0.4:
+		col = Color(0.12, 0.17, 0.06)
+	elif surface == "sand":
+		col = Color(0.5, 0.34, 0.2)
+	var pm := _clods.process_material as ParticleProcessMaterial
+	var gt := pm.color_ramp as GradientTexture1D
+	gt.gradient.set_color(0, col)
+	gt.gradient.set_color(1, Color(col.r, col.g, col.b, 0.0))
+
+
+func _burst(p: GPUParticles3D, pos: Vector3, n: int, vel: Vector3, jitter: float) -> void:
+	var xf := Transform3D(Basis(), pos)
 	for i in n:
-		p.emit_particle(xf, Vector3(randf_range(-0.6, 0.6), randf_range(0.3, 1.2), randf_range(-0.6, 0.6)),
-			Color.WHITE, Color.WHITE, GPUParticles3D.EMIT_FLAG_POSITION | GPUParticles3D.EMIT_FLAG_VELOCITY)
+		var v := vel + Vector3(randf_range(-1, 1), randf_range(-0.3, 1.0), randf_range(-1, 1)) * jitter
+		p.emit_particle(xf, v, Color.WHITE, Color.WHITE, GPUParticles3D.EMIT_FLAG_POSITION | GPUParticles3D.EMIT_FLAG_VELOCITY)
+
+
+func _play(player: AudioStreamPlayer3D, name: String, vol: float) -> void:
+	var s := _load("res://assets/audio/%s.wav" % name)
+	if s == null:
+		return
+	player.stream = s
+	player.volume_db = vol + (0.0 if local_player else -4.0)
+	player.pitch_scale = randf_range(0.94, 1.06)
+	player.play()
+
+
+func _on_landed(impact: float) -> void:
+	if impact < 3.0:
+		return
+	var p := horse.global_position
+	if WorldGen.water_height(p.x, p.z) > p.y:
+		_play(_voice, "splash_big", 0.0)
+		_burst(_splash, p, 40, Vector3(0, 3.0, 0), 2.2)
+	else:
+		_play(_voice, "land_thud", linear_to_db(clampf(impact / 8.0, 0.3, 1.0)))
+		_burst(_dust, p, 18, Vector3(0, 0.6, 0), 1.6)
 
 
 func _process(delta: float) -> void:
-	var sp := absf(horse.speed)
-	var target := -40.0
-	if sp > 8.0 and not horse.flying:
-		target = -12.0 + (1.0 - horse.stamina / maxf(horse.stats.get("stamina", 100.0), 1.0)) * 6.0
-	_breath.volume_db = lerpf(_breath.volume_db, target, 1.0 - exp(-2.0 * delta))
-	if _breath.volume_db > -38.0 and not _breath.playing:
-		_breath.play()
-	elif _breath.volume_db <= -39.0 and _breath.playing:
-		_breath.stop()
-	if sp < 0.3:
+	if absf(horse.speed) < 0.3:
 		_snort_t -= delta
 		if _snort_t <= 0.0:
 			_snort_t = randf_range(9.0, 20.0)
 			play_voice("snort")
-	if not _dust.emitting and false:
-		_dust.emitting = true
+			if Game.cold > 0.3:
+				_burst(_vapor, horse.rig.bone_world("Head_end").origin, 8, horse.forward() * 0.8, 0.2)
 
 
 func _on_anim_started(anim: StringName) -> void:
@@ -165,7 +245,10 @@ func _on_anim_started(anim: StringName) -> void:
 
 
 func play_voice(name: String) -> void:
-	_voice.stream = _load("res://assets/audio/%s.wav" % name)
+	var s := _load("res://assets/audio/%s.wav" % name)
+	if s == null:
+		return
+	_voice.stream = s
 	_voice.pitch_scale = randf_range(0.92, 1.08)
 	_voice.global_position = horse.rig.bone_world("Head").origin
 	_voice.play()

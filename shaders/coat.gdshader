@@ -24,6 +24,12 @@ uniform float seed = 0.0;
 uniform float gloss = 0.5;
 uniform vec3 head_pos = vec3(0.0, 1.9, -1.2);
 uniform vec3 nose_pos = vec3(0.0, 1.4, -1.5);
+uniform int debug_view = 0;
+uniform float leg_offset = 0.18; // leg rest coords sit this much above where they render
+uniform float wet = 0.0;    // rain / river soaking, 0..1
+uniform float sweat = 0.0;  // exertion, 0..1
+uniform float mud = 0.0;    // splashed legs, 0..1
+uniform vec3 mud_color : source_color = vec3(0.16, 0.11, 0.07);
 
 varying vec3 rp;
 
@@ -81,17 +87,26 @@ void fragment() {
 	float lum = dot(tex, vec3(0.299, 0.587, 0.114));
 
 	// body regions
-	float leg = 1.0 - smoothstep(0.42, 0.62, p.y);            // lower legs
+	float leg = 1.0 - smoothstep(0.5 + leg_offset, 0.7 + leg_offset, p.y);   // lower legs
 	float under = 1.0 - smoothstep(0.85, 1.05, p.y);          // belly line
 	vec3 hn = nose_pos - head_pos;
 	float th = clamp(dot(p - head_pos, hn) / dot(hn, hn), 0.0, 1.2);
 	float muzzle = smoothstep(0.75, 1.05, th) * (1.0 - smoothstep(0.25, 0.4, length(p - mix(head_pos, nose_pos, th))));
 
 	vec3 col = base;
-	// subtle painted shading from the original texture (ignore its dark legs)
-	col *= mix(clamp(lum / 0.17, 0.75, 1.2), 1.0, leg);
-	// slight sun-bleached topline and darker belly
-	col *= mix(1.0, 0.82, under) * (1.0 + 0.06 * smoothstep(1.3, 1.6, p.y));
+	// painted muscle shading from the original texture, with more contrast
+	col *= mix(clamp(pow(lum / 0.18, 1.3), 0.55, 1.35), 1.0, leg);
+	// natural coat variation: darker topline, lighter mealy belly, soft dapples
+	float topline = smoothstep(1.25, 1.65, p.y) * (1.0 - smoothstep(0.08, 0.3, abs(p.x)));
+	col *= mix(1.0, 0.8, topline);
+	col = mix(col, col * vec3(1.18, 1.12, 1.02), under * 0.5 * (1.0 - leg));
+	col *= 0.88 + 0.24 * fbm(p * 3.2 + seed);
+	// creases between muscles catch less light (screen-space curvature)
+	float crease = clamp(length(fwidth(NORMAL)) * 2.2, 0.0, 1.0);
+	col *= 1.0 - crease * 0.35;
+	// hair flow: fine streaks running along the body and down the legs
+	vec3 flow_scale = mix(vec3(160.0, 160.0, 22.0), vec3(160.0, 22.0, 160.0), leg);
+	col *= 0.93 + 0.14 * vnoise(p * flow_scale);
 	// dark points: lower legs, muzzle
 	col = mix(col, points, max(leg, muzzle * 0.8));
 
@@ -112,11 +127,13 @@ void fragment() {
 		float patch = smoothstep(0.55, 0.58, n);
 		col = mix(col, pattern_color, patch * pattern_amount);
 	} else if (pattern == 3) {
-		// dapple grey: light rings with darker centres
-		vec2 w = worley(p * 7.0 * ps);
-		float ring = smoothstep(0.05, 0.25, w.y - w.x);
-		col = mix(col, pattern_color, (1.0 - ring) * 0.55 * pattern_amount);
-		col = mix(col, col * 1.25, ring * 0.2);
+		// dapple grey: soft pale rounds inside a darker net, fading toward
+		// lighter grey on the head and darker on the legs
+		vec2 w = worley(p * 9.0 * ps + fbm(p * 6.0) * 0.6);
+		float spot = 1.0 - smoothstep(0.1, 0.75, w.x);
+		float net = smoothstep(0.0, 0.3, w.y - w.x);
+		float dap = spot * net * (1.0 - leg) * (0.6 + 0.4 * fbm(p * 2.0));
+		col = mix(col * 0.82, pattern_color, dap * 0.5 * pattern_amount);
 	} else if (pattern == 4) {
 		// roan: white hairs interspersed, head and legs stay solid
 		float speck = step(0.55, vnoise(p * 180.0));
@@ -174,9 +191,9 @@ void fragment() {
 	// socks and blaze (white markings)
 	float sock = 0.0;
 	if (p.z < 0.0) {
-		sock = p.x > 0.0 ? step(p.y, socks.x) : step(p.y, socks.y);
+		sock = p.x > 0.0 ? step(p.y - leg_offset, socks.x) : step(p.y - leg_offset, socks.y);
 	} else {
-		sock = p.x > 0.0 ? step(p.y, socks.z) : step(p.y, socks.w);
+		sock = p.x > 0.0 ? step(p.y - leg_offset, socks.z) : step(p.y - leg_offset, socks.w);
 	}
 	float blz = 0.0;
 	if (blaze > 0.0) {
@@ -186,10 +203,39 @@ void fragment() {
 	}
 	col = mix(col, vec3(0.92, 0.9, 0.86), max(sock, blz));
 
+	// mud splashed up the legs, ragged edge
+	float mud_line = 0.35 + mud * 0.35 + (fbm(p * 9.0) - 0.5) * 0.25;
+	float mud_mask = (1.0 - smoothstep(mud_line - 0.05, mud_line + 0.05, p.y)) * smoothstep(0.0, 0.15, mud);
+	mud_mask *= smoothstep(0.35, 0.65, fbm(p * 14.0 + 3.0) + mud * 0.4);
+	col = mix(col, mud_color, mud_mask * 0.85);
+	// sweat collects on the neck, shoulders and flanks
+	float sweat_mask = sweat * smoothstep(0.6, 1.1, p.y) * (0.6 + 0.4 * fbm(p * 6.0));
+	float soak = clamp(wet + sweat_mask * 0.6, 0.0, 1.0);
+	col *= mix(1.0, 0.62, soak);
+	// short-hair micro relief: bump the normal with a fine grain that follows the
+	// hair direction (fades out with distance so it never shimmers)
+	float grain = vnoise(p * mix(vec3(950.0, 950.0, 110.0), vec3(950.0, 110.0, 950.0), leg));
+	float fade = 1.0 - clamp(length(fwidth(p)) * 260.0, 0.0, 1.0);
+	vec3 dpdx = dFdx(VERTEX);
+	vec3 dpdy = dFdy(VERTEX);
+	float dhdx = dFdx(grain);
+	float dhdy = dFdy(grain);
+	vec3 r1 = cross(dpdy, NORMAL);
+	vec3 r2 = cross(NORMAL, dpdx);
+	float det = dot(dpdx, r1);
+	// muscle relief from the painted shading in the original texture
+	float relief = lum * 0.022 * (1.0 - leg) + grain * 0.0018 * fade;
+	vec3 grad = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2);
+	NORMAL = normalize(abs(det) * NORMAL - grad);
+
 	ALBEDO = col;
 	EMISSION = emit;
-	ROUGHNESS = mix(0.72, 0.38, gloss);
-	SPECULAR = 0.55;
-	RIM = 0.25;
-	RIM_TINT = 0.6;
+	// a horse coat is a soft sheen, not a gloss: rough base with a fuzzy rim
+	float sheen = mix(0.62, 0.46, gloss);
+	ROUGHNESS = mix(sheen + (1.0 - grain) * 0.08, 0.22, soak) + mud_mask * 0.3;
+	SPECULAR = mix(0.3, 0.6, soak);
+	RIM = 0.18;
+	RIM_TINT = 0.9;
+	SSS_STRENGTH = 0.12;
+	if (debug_view == 1) { ALBEDO = vec3(step(0.52, p.y), fract(p.y * 4.0), step(0.0, p.x)); EMISSION = ALBEDO * 0.5; }
 }

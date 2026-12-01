@@ -3,23 +3,30 @@ extends Node3D
 ## godot --path . res://scenes/dev/horse_lab.tscn -- --speed=7.5 --out=/tmp/x --n=8 [--look=pattern]
 
 func _ready() -> void:
+	WorldGen.flat = true
 	var args := {}
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=")
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.62, 0.72, 0.84)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.55, 0.6, 0.65)
-	e.ambient_light_energy = 0.6
+	var sky := Sky.new()
+	var psm := ProceduralSkyMaterial.new()
+	psm.sky_top_color = Color(0.25, 0.45, 0.8)
+	psm.sky_horizon_color = Color(0.7, 0.78, 0.88)
+	psm.ground_bottom_color = Color(0.2, 0.25, 0.15)
+	psm.ground_horizon_color = Color(0.5, 0.55, 0.45)
+	sky.sky_material = psm
+	e.background_mode = Environment.BG_SKY
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.environment = e
 	add_child(env)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-38, -30, 0)
-	sun.light_energy = 2.2
+	sun.rotation_degrees = Vector3(-35, 60, 0)
+	sun.light_energy = 2.0
 	sun.shadow_enabled = true
 	add_child(sun)
 	var ground := MeshInstance3D.new()
@@ -50,6 +57,8 @@ func _ready() -> void:
 	horse.set_physics_process(false)
 	horse.set_horse(HorseCatalog.instance_of(looks[li % looks.size()], "lab"))
 	var rig := horse.rig
+	if args.has("debugcoat"):
+		rig.coat_mat.set_shader_parameter("debug_view", 1)
 	var speed := float(args.get("speed", "0"))
 	horse.speed = speed
 	rig.speed = speed
@@ -63,6 +72,12 @@ func _ready() -> void:
 	if view == "side":
 		cam.position = Vector3(5.5, 1.1, 0.0)
 		cam.look_at(Vector3(0, 0.95, 0))
+	elif view == "close":
+		cam.position = Vector3(2.3, 1.45, -0.6)
+		cam.look_at(Vector3(0, 1.25, -0.45))
+	elif view == "head":
+		cam.position = Vector3(1.3, 1.75, -2.0)
+		cam.look_at(Vector3(0, 1.55, -1.15))
 	elif view == "front":
 		cam.position = Vector3(2.5, 1.8, -5.0)
 		cam.look_at(Vector3(0, 1.0, 0))
@@ -76,6 +91,8 @@ func _ready() -> void:
 	var anim: String = args.get("anim", "")
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if args.has("noik"):
+		rig.look.ik_enabled = false
 	if anim != "":
 		rig.tree.active = false
 		rig.anim_player.play("gen/" + anim)

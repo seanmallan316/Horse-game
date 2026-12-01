@@ -34,6 +34,8 @@ class PlayerBrain:
 
 		if Input.is_action_just_pressed("spur"):
 			gait = mini(gait + 1, Horse.Gait.GALLOP)
+			if camera and camera.has_method("punch_fov"):
+				camera.punch_fov(3.5)
 		if Input.is_action_just_pressed("slow"):
 			gait = maxi(gait - 1, Horse.Gait.WALK)
 		_spur_held = _spur_held + delta if Input.is_action_pressed("spur") else 0.0

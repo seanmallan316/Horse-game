@@ -126,8 +126,13 @@ func river_mask(x: float, z: float) -> float:
 	return 1.0 - smoothstep(0.012, 0.035, r)
 
 
+var flat := false   # dev scenes: perfectly flat ground at y = 0
+
+
 ## Final ground height (metres).
 func height(x: float, z: float) -> float:
+	if flat:
+		return 0.0
 	var h := base_height(x, z)
 	h += n_detail.get_noise_2d(x, z) * _detail_amp
 	if _river_depth > 0.0:

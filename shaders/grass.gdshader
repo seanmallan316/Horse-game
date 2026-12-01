@@ -9,6 +9,7 @@ uniform float wind_strength = 1.0;
 uniform vec3 player_pos = vec3(0.0, -1000.0, 0.0);
 uniform float fade_start = 38.0;
 uniform float fade_end = 58.0;
+uniform float wet = 0.0;
 
 varying float v_h;
 varying vec3 v_col;
@@ -48,10 +49,10 @@ void fragment() {
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 	vec3 up_view = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	NORMAL = normalize(mix(n, up_view, 0.55));
-	ALBEDO = v_col;
+	ALBEDO = v_col * mix(1.0, 0.75, wet);
 	BACKLIGHT = v_col * 0.3;
-	ROUGHNESS = 0.82;
-	SPECULAR = 0.18;
+	ROUGHNESS = mix(0.82, 0.35, wet);
+	SPECULAR = mix(0.18, 0.5, wet);
 	AO = mix(0.45, 1.0, v_h);
 	AO_LIGHT_AFFECT = 0.4;
 }

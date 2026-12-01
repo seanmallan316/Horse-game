@@ -14,6 +14,9 @@ var scatter: Node3D
 var landmarks: Landmarks
 var atmosphere: Atmosphere
 var ui: GameUI
+var marks: GroundMarks
+var env_fx: EnvFX
+var post: PostFX
 var player_brain: Brains.PlayerBrain
 var mats := {}
 var _interact: Dictionary = {}
@@ -63,6 +66,14 @@ func _ready() -> void:
 	Game.camera_rig = rig
 	ui = GameUI.new()
 	add_child(ui)
+	post = PostFX.new()
+	post.name = "PostFX"
+	add_child(post)
+	marks = GroundMarks.new()
+	add_child(marks)
+	env_fx = EnvFX.new()
+	env_fx.atm = atmosphere
+	add_child(env_fx)
 
 	_apply_realm(true)
 	_spawn_player()
@@ -181,6 +192,7 @@ func _spawn_player() -> void:
 	terrain.update_focus(pos, true)
 	grass.update_focus(pos, true)
 	scatter.update_focus(pos, true)
+	_wire_player()
 	Game.player_horse_changed.emit(Game.player)
 
 
@@ -196,7 +208,16 @@ func _connect_signals() -> void:
 		ui.toast("The wind has stopped. Far away, something old is listening.", "mystery")
 		Audio.set_mood("mystery"))
 	Horses.evolved.connect(func(h, lvl): ui.toast("%s's markings have deepened. (Bond %d)" % [h.name, lvl], "bond"))
-	Game.player.stamina_empty.connect(func(): ui.toast("%s is blown. Ease off to let them recover." % Game.player.data.name, "warn"))
+
+
+## Connects the ridden horse to camera feel, toasts and sound.
+func _wire_player() -> void:
+	var h := Game.player
+	h.stamina_empty.connect(func(): ui.toast("%s is blown. Ease off to let them recover." % h.data.name, "warn"))
+	h.footfall.connect(func(_s, _p, strength):
+		if absf(h.speed) > 9.0:
+			Game.camera_rig.add_trauma(0.06 * strength))
+	h.landed.connect(func(impact): Game.camera_rig.add_trauma(clampf(impact * 0.05, 0.05, 0.45)))
 
 
 func _start_explore() -> void:
@@ -231,7 +252,7 @@ func _on_active_changed(h: Dictionary) -> void:
 		if c is HorseFX:
 			(c as HorseFX).local_player = true
 	Game.camera_rig.target = Game.player
-	Game.player.stamina_empty.connect(func(): ui.toast("%s is blown. Ease off to let them recover." % Game.player.data.name, "warn"))
+	_wire_player()
 	Game.player_horse_changed.emit(Game.player)
 
 
@@ -268,7 +289,11 @@ func _process(delta: float) -> void:
 	terrain.update_focus(p)
 	grass.update_focus(p)
 	scatter.update_focus(p)
-	Audio.speed_factor = clampf(absf(Game.player.speed) / 16.0, 0.0, 1.0)
+	Audio.speed_factor = clampf(absf(Game.player.speed) / 16.0, 0.0, 1.0) * (0.0 if Game.player.flying else 1.0)
+	Audio.fly_amount = clampf(absf(Game.player.speed) / 20.0, 0.0, 1.0) if Game.player.flying else 0.0
+	Audio.grass_amount = clampf(absf(Game.player.speed) / 8.0, 0.0, 1.0) * (1.0 if Game.player.surface in ["grass", "sand"] and not Game.player.flying else 0.0)
+	for m in [mats.terrain, mats.grass, terrain.far_material]:
+		m.set_shader_parameter("wet", Game.ground_wet)
 	if Game.state == "explore" or Game.state == "race":
 		_update_interaction(p)
 		_ride_acc += absf(Game.player.speed) * delta

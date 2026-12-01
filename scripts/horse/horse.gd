@@ -49,6 +49,14 @@ var _rear_time := 0.0
 var _was_on_floor := true
 var _air_vy := 0.0
 var _idle_time := 0.0
+var _prev_speed := 0.0
+var _accel_f := 0.0
+var _impact := 0.0
+var _impact_v := 0.0
+var wet := 0.0
+var sweat := 0.0
+var mud := 0.0
+var _cond_t := 0.0
 
 
 func _ready() -> void:
@@ -122,6 +130,7 @@ func top_speed_for(g: int) -> float:
 
 func _physics_process(delta: float) -> void:
 	_tick_buffs(delta)
+	_tick_condition(delta)
 	if brain and brain.has_method("think"):
 		brain.think(self, delta)
 	if is_remote:
@@ -234,6 +243,7 @@ func _ride(delta: float) -> void:
 				speed *= 1.0 - (hit - 0.6) * 1.5 * delta * 10.0
 	if is_on_floor() and not _was_on_floor:
 		landed.emit(absf(_air_vy))
+		_impact_v -= clampf(absf(_air_vy) * 0.35, 0.0, 3.0)
 		_air_vy = 0.0
 	_was_on_floor = is_on_floor()
 	_ground_fallback()
@@ -329,6 +339,14 @@ func _update_rig(delta: float) -> void:
 	else:
 		rig.slope_pitch = lerpf(rig.slope_pitch, clampf(_air_vy * 0.05, -0.4, 0.4), 1.0 - exp(-4.0 * delta))
 		rig.slope_roll = 0.0
+	# acceleration and braking rock the body; landings compress it on a spring
+	var acc := (speed - _prev_speed) / maxf(delta, 0.001)
+	_prev_speed = speed
+	_accel_f = lerpf(_accel_f, clampf(acc, -12.0, 12.0), 1.0 - exp(-5.0 * delta))
+	rig.accel_pitch = clampf(_accel_f * 0.012, -0.1, 0.09)
+	_impact_v += (-_impact * 140.0 - _impact_v * 14.0) * delta
+	_impact += _impact_v * delta
+	rig.impact = clampf(-_impact, -0.05, 0.25)
 	var target_lean := clampf(-_turn_rate * absf(speed) * 0.022, -0.28, 0.28)
 	rig.lean = lerpf(rig.lean, target_lean, 1.0 - exp(-6.0 * delta))
 	if absf(speed) < 0.2 and not flying:
@@ -336,6 +354,25 @@ func _update_rig(delta: float) -> void:
 	else:
 		_idle_time = 0.0
 	rig.graze = move_toward(rig.graze, 1.0 if _idle_time > 12.0 else 0.0, delta * 0.6)
+
+
+## Coat condition: soaked by rivers and rain, sweaty after hard riding, muddy
+## legs after splashing through water or wet ground. Fades slowly.
+func _tick_condition(delta: float) -> void:
+	var p := global_position
+	var in_water := WorldGen.water_height(p.x, p.z) > p.y + 0.2
+	var galloping := absf(speed) > GAIT_SPEED[Gait.CANTER] + 1.0
+	sweat = clampf(sweat + (delta / 45.0 if galloping else -delta / 100.0), 0.0, 1.0)
+	var wet_t := maxf(Game.rain_level * 0.9, 1.0 if in_water else 0.0)
+	wet = move_toward(wet, wet_t, delta / (3.0 if wet_t > wet else 90.0))
+	if (in_water or Game.ground_wet > 0.3) and absf(speed) > 2.0 and surface != "rock":
+		mud = minf(mud + delta / (6.0 if in_water else 20.0), 1.0)
+	else:
+		mud = maxf(mud - delta / 240.0, 0.0)
+	_cond_t -= delta
+	if _cond_t <= 0.0 and rig:
+		_cond_t = 0.25
+		rig.set_condition(wet, sweat, mud)
 
 
 func _tick_buffs(delta: float) -> void:

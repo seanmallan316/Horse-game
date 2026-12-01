@@ -17,8 +17,8 @@ const LEGS := ["LF", "RF", "LH", "RH"]
 const GAITS := {
 	"walk":   {"speed": 1.7,  "freq": 0.95, "duty": 0.64, "amp": 0.30, "flex": 0.62, "off": [0.25, 0.75, 0.0, 0.5],  "bob": 0.015, "pitch": 0.0,   "spine": 0.0,  "neck": 0.07, "neck_k": 2.0, "neck_low": 0.0},
 	"trot":   {"speed": 4.2,  "freq": 1.35, "duty": 0.44, "amp": 0.36, "flex": 0.95, "off": [0.5, 0.0, 0.0, 0.5],    "bob": 0.035, "pitch": 0.0,   "spine": 0.0,  "neck": 0.03, "neck_k": 2.0, "neck_low": 0.05},
-	"canter": {"speed": 7.5,  "freq": 1.6,  "duty": 0.38, "amp": 0.48, "flex": 1.0,  "off": [0.55, 0.33, 0.33, 0.0], "bob": 0.04,  "pitch": 0.055, "spine": 0.04, "neck": 0.09, "neck_k": 1.0, "neck_low": 0.08},
-	"gallop": {"speed": 14.0, "freq": 2.1,  "duty": 0.29, "amp": 0.62, "flex": 1.1,  "off": [0.52, 0.40, 0.12, 0.0], "bob": 0.035, "pitch": 0.04,  "spine": 0.07, "neck": 0.1,  "neck_k": 1.0, "neck_low": 0.18},
+	"canter": {"speed": 7.5,  "freq": 1.6,  "duty": 0.38, "amp": 0.55, "flex": 0.9,  "off": [0.55, 0.33, 0.33, 0.0], "bob": 0.04,  "pitch": 0.055, "spine": 0.04, "neck": 0.09, "neck_k": 1.0, "neck_low": 0.08},
+	"gallop": {"speed": 14.0, "freq": 2.1,  "duty": 0.29, "amp": 0.72, "flex": 0.92,  "off": [0.52, 0.40, 0.12, 0.0], "bob": 0.035, "pitch": 0.04,  "spine": 0.07, "neck": 0.1,  "neck_k": 1.0, "neck_low": 0.18},
 }
 
 ## Per-bone gains: [swing, flex, load]. swing = forward/back protraction of the
@@ -35,8 +35,8 @@ const FRONT := {
 }
 const HIND := {
 	"B_Thigh_01": [0.20, 0.0, 0.0],
-	"B_Tigh_02":  [0.62, 0.30, 0.0],
-	"B_Shin":     [0.05, 0.85, 0.0],
+	"B_Tigh_02":  [0.55, 0.15, 0.0],
+	"B_Shin":     [0.08, 0.6, 0.0],
 	"B_Ankle":    [0.00, -0.95, 0.28],
 	"B_Foot":     [0.00, -0.25, -0.12],
 }

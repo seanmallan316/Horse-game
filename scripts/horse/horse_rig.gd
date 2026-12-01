@@ -50,6 +50,11 @@ var flying := false
 var lean := 0.0
 var slope_pitch := 0.0
 var slope_roll := 0.0
+var accel_pitch := 0.0       # nose up while accelerating, down while braking
+var impact := 0.0            # landing compression (metres), set by the body
+var _rest_tip: Array[Vector3] = []
+var _u_m := Vector3.UP
+var _scale_m := 1.0
 var graze := 0.0
 var _phase := 0.0
 var _prev_leg_phase := [0.0, 0.0, 0.0, 0.0]
@@ -191,9 +196,11 @@ func _compute_frame() -> void:
 	var lowest := INF
 	var zsum := 0.0
 	for fb in FEET:
-		var fp := sk * _base_global(bone[fb]).origin
+		var tipn: String = fb + "_end" if bone.has(fb + "_end") else fb
+		var fp := sk * _base_global(bone[tipn]).origin
 		lowest = minf(lowest, fp.dot(u_m))
 		zsum += fp.dot(f_m.normalized())
+		_rest_tip.append(fp)
 	var height_units := withers.dot(u_m) - lowest
 	var s := WITHERS_HEIGHT / height_units
 	units_per_m = 1.0 / (s * sk.basis.get_scale().x)
@@ -201,6 +208,8 @@ func _compute_frame() -> void:
 	var src := Basis.looking_at(f_m.normalized(), u_m)   # local -Z -> horse forward
 	var rot := src.inverse()
 	_model_basis = rot.scaled(Vector3.ONE * s)
+	_u_m = u_m
+	_scale_m = s
 	var mid_along := zsum / 4.0
 	_model_offset = -(_model_basis * (f_m.normalized() * mid_along + u_m * lowest))
 	model.transform = Transform3D(_model_basis, _model_offset)
@@ -213,6 +222,16 @@ func _skel_to_model() -> Transform3D:
 		t = (n as Node3D).transform * t
 		n = n.get_parent()
 	return t
+
+
+## How high (metres) the current animation lifts hoof `leg` above its standing
+## position, ignoring terrain and body tilt. Used to decide which hooves to plant.
+func anim_lift(leg: int, tip_world: Vector3) -> float:
+	if leg >= _rest_tip.size():
+		return 0.0
+	var m_inv := model.global_transform.affine_inverse()
+	var lm := m_inv * tip_world
+	return (lm - _rest_tip[leg]).dot(_u_m) * _scale_m
 
 
 ## Bone rest position (base pose) in this node's metric frame.
@@ -378,8 +397,8 @@ func _process(delta: float) -> void:
 	tree.set("parameters/fly/blend_amount", move_toward(fly_t, 1.0 if flying else 0.0, delta * 2.0))
 
 	# body attitude: terrain slope, lean into turns
-	var b := Basis(Vector3.RIGHT, slope_pitch) * Basis(Vector3.FORWARD, lean + slope_roll)
-	model.transform = Transform3D(b * _model_basis, b * _model_offset)
+	var b := Basis(Vector3.RIGHT, slope_pitch + accel_pitch) * Basis(Vector3.FORWARD, lean + slope_roll)
+	model.transform = Transform3D(b * _model_basis, b * _model_offset - Vector3(0, impact, 0))
 
 	_track_footfalls(delta)
 	if _crystal:
@@ -407,8 +426,8 @@ func _track_footfalls(delta: float) -> void:
 ## to the body while it animates). We bake it into the CUSTOM0 vertex channel.
 func _setup_materials() -> void:
 	var to_model := model.transform * _skel_to_model()
-	var head := to_model * skeleton.get_bone_global_rest(bone["Head"]).origin
-	var nose := to_model * skeleton.get_bone_global_rest(bone["Head_end"]).origin
+	var head := to_model * _base_global(bone["Head"]).origin
+	var nose := to_model * _base_global(bone["Head_end"]).origin
 	for mi in skeleton.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		var src := m.mesh as ArrayMesh
@@ -463,7 +482,7 @@ func _with_rest_positions(mi: MeshInstance3D, src: ArrayMesh, to_model: Transfor
 						var sb := skin.get_bind_bone(bi)
 						if sb < 0:
 							sb = skeleton.find_bone(skin.get_bind_name(bi))
-						bind_xf[bi] = skeleton.get_bone_global_rest(sb) * skin.get_bind_pose(bi) if sb >= 0 else Transform3D()
+						bind_xf[bi] = _base_global(sb) * skin.get_bind_pose(bi) if sb >= 0 else Transform3D()
 					p += (bind_xf[bi] * verts[v]) * w
 					wsum += w
 			p = p / wsum if wsum > 0.0 else verts[v]
@@ -482,6 +501,14 @@ func _with_rest_positions(mi: MeshInstance3D, src: ArrayMesh, to_model: Transfor
 func _build_topline(mesh: ArrayMesh) -> void:
 	var bins := {}
 	var custom: PackedFloat32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+	if OS.get_environment("HORSE_DEBUG") != "":
+		var mn := Vector3(INF, INF, INF)
+		var mx := -mn
+		for v in custom.size() / 4:
+			var q := Vector3(custom[v * 4], custom[v * 4 + 1], custom[v * 4 + 2])
+			mn = mn.min(q)
+			mx = mx.max(q)
+		print("REST BOUNDS ", mn, " ", mx, " head ", bone_rest_position("Head"), " withers ", bone_rest_position("Spine_03"))
 	for v in custom.size() / 4:
 		var x := custom[v * 4]
 		var y := custom[v * 4 + 1]
@@ -506,6 +533,15 @@ func back_top(z: float) -> float:
 			bd = absf(p.x - z)
 			best = p.y
 	return best
+
+
+func set_condition(wet: float, sweat: float, mud: float) -> void:
+	if coat_mat:
+		coat_mat.set_shader_parameter("wet", wet)
+		coat_mat.set_shader_parameter("sweat", sweat)
+		coat_mat.set_shader_parameter("mud", mud)
+	if hair_mat:
+		hair_mat.set_shader_parameter("wet", wet)
 
 
 ## Applies a HorseManager appearance dictionary (see horse_catalog.gd).
