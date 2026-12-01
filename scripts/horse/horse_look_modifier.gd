@@ -22,6 +22,7 @@ var _body_vy := 0.0
 var look_yaw := 0.0   # extra head turn requested by gameplay (look at something)
 var _shake_t := randf_range(15.0, 35.0)
 var _shake := 0.0
+var _breath_ph := 0.0
 
 const LEGS := [
 	["F_Thigh_02.L", "F_Shin.L", "F_Ankle.L", "F_Foot.L_end"],
@@ -78,6 +79,15 @@ func _process_modification_with_delta(delta: float) -> void:
 	_ear = lerpf(_ear, lerpf(_ear_target, -0.55, gallop), 1.0 - exp(-10.0 * delta))
 	_rot(sk, "Ear_01.L", rig.axis_lat, _ear)
 	_rot(sk, "Ear_01.R", rig.axis_lat, _ear * 0.8)
+
+	# visible breathing: the barrel swells, faster and deeper after hard work
+	var effort := rig.effort
+	_breath_ph += delta * lerpf(0.25, 1.1, effort) * TAU
+	if rig.bone.has("Spine_02") and absf(rig.speed) < 6.0:
+		var amp := lerpf(0.012, 0.035, effort)
+		var sc := 1.0 + maxf(sin(_breath_ph), -0.4) * amp
+		var bi: int = rig.bone["Spine_02"]
+		sk.set_bone_pose_scale(bi, Vector3(sc, sc, sc))
 
 	if ik_enabled and rig.grounded and not rig.flying:
 		for l in 4:

@@ -25,6 +25,12 @@ uniform float gloss = 0.5;
 uniform vec3 head_pos = vec3(0.0, 1.9, -1.2);
 uniform vec3 nose_pos = vec3(0.0, 1.4, -1.5);
 uniform int debug_view = 0;
+// Muscle groups as capsules between two rest-pose points (xyz) with radius (w).
+// Mirrored left/right using |x|. Count in muscle_count.
+uniform vec4 musc_a[10];
+uniform vec4 musc_b[10];
+uniform int muscle_count = 0;
+uniform float muscle_strength = 1.0;
 uniform float leg_offset = 0.18; // leg rest coords sit this much above where they render
 uniform float wet = 0.0;    // rain / river soaking, 0..1
 uniform float sweat = 0.0;  // exertion, 0..1
@@ -79,6 +85,23 @@ vec2 worley(vec3 p) {
 
 void vertex() {
 	rp = CUSTOM0.xyz;
+}
+
+float muscle_height(vec3 p) {
+	vec3 q = vec3(abs(p.x), p.y, p.z);
+	float h = 0.0;
+	for (int i = 0; i < 10; i++) {
+		if (i >= muscle_count) break;
+		vec3 a = musc_a[i].xyz;
+		vec3 b = musc_b[i].xyz;
+		vec3 ab = b - a;
+		float t = clamp(dot(q - a, ab) / max(dot(ab, ab), 1e-5), 0.0, 1.0);
+		float r = mix(musc_a[i].w, musc_b[i].w, t);
+		float d = length(q - (a + ab * t)) / r;
+		// smooth dome with a soft edge: reads as a muscle belly under the skin
+		h = max(h, exp(-d * d * 2.2));
+	}
+	return h;
 }
 
 void fragment() {
@@ -223,8 +246,11 @@ void fragment() {
 	vec3 r1 = cross(dpdy, NORMAL);
 	vec3 r2 = cross(NORMAL, dpdx);
 	float det = dot(dpdx, r1);
-	// muscle relief from the painted shading in the original texture
-	float relief = lum * 0.022 * (1.0 - leg) + grain * 0.0018 * fade;
+	// muscle relief: anatomical muscle groups plus the painted texture shading
+	float mh = muscle_count > 0 ? muscle_height(p) : 0.0;
+	float relief = (lum * 0.018 + mh * 0.11 * muscle_strength) * (1.0 - leg * 0.7) + grain * 0.0018 * fade;
+	// grooves between muscles sit a touch darker, bellies catch light
+	col *= mix(0.8, 1.08, smoothstep(0.05, 0.6, mh));
 	vec3 grad = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2);
 	NORMAL = normalize(abs(det) * NORMAL - grad);
 

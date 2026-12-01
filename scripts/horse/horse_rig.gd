@@ -53,6 +53,7 @@ var slope_pitch := 0.0
 var slope_roll := 0.0
 var accel_pitch := 0.0       # nose up while accelerating, down while braking
 var impact := 0.0            # landing compression (metres), set by the body
+var effort := 0.0            # 0 rested .. 1 blowing hard (drives breathing)
 var _rest_tip: Array[Vector3] = []
 var _u_m := Vector3.UP
 var _scale_m := 1.0
@@ -446,6 +447,14 @@ func _setup_materials() -> void:
 		var is_body := mat != null and mat.resource_name == "Skin"
 		var is_eye := mat != null and mat.resource_name == "Eyes"
 		if is_eye:
+			if mat is StandardMaterial3D:
+				var em := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+				em.roughness = 0.04
+				em.metallic_specular = 0.9
+				em.clearcoat_enabled = true
+				em.clearcoat = 1.0
+				em.clearcoat_roughness = 0.02
+				m.material_override = em
 			continue
 		var cache_key := String(m.name)
 		var new_mesh: ArrayMesh
@@ -468,6 +477,7 @@ func _setup_materials() -> void:
 			if tex:
 				coat_mat.set_shader_parameter("detail_tex", tex)
 			coat_mat.set_shader_parameter("head_pos", head)
+			_set_muscles(coat_mat, to_model)
 			coat_mat.set_shader_parameter("nose_pos", nose)
 			m.material_override = coat_mat
 		else:
@@ -517,6 +527,42 @@ func _with_rest_positions(mi: MeshInstance3D, src: ArrayMesh, to_model: Transfor
 		out.add_surface_from_arrays(src.surface_get_primitive_type(s), arr, [], {}, flags)
 		out.surface_set_material(s, src.surface_get_material(s))
 	return out
+
+
+## Places muscle capsules along the neutral skeleton (rig frame, metres).
+func _set_muscles(mat: ShaderMaterial, to_model: Transform3D) -> void:
+	var bp := func(n: String) -> Vector3:
+		var v: Vector3 = to_model * _base_global(bone[n]).origin
+		return Vector3(absf(v.x), v.y, v.z)
+	var up := Vector3.UP
+	var segs := []
+	# shoulder / scapula and the big triceps above the elbow
+	segs.append([bp.call("F_Thigh_01.L") + Vector3(0.1, -0.05, 0), 0.13, bp.call("F_Thigh_02.L") + Vector3(0.06, 0.05, 0), 0.16])
+	segs.append([bp.call("F_Thigh_02.L") + Vector3(0.06, -0.08, 0.12), 0.14, bp.call("F_Thigh_02.L").lerp(bp.call("F_Shin.L"), 0.45) + Vector3(0.05, 0, 0.08), 0.1])
+	# forearm
+	segs.append([bp.call("F_Thigh_02.L").lerp(bp.call("F_Shin.L"), 0.5) + Vector3(0.04, 0, -0.02), 0.08, bp.call("F_Thigh_02.L").lerp(bp.call("F_Shin.L"), 0.85) + Vector3(0.02, 0, 0), 0.05])
+	# chest (pectorals)
+	segs.append([bp.call("F_Thigh_02.L") + Vector3(-0.06, -0.12, -0.12), 0.12, bp.call("F_Thigh_02.L") + Vector3(-0.1, -0.3, -0.05), 0.1])
+	# hindquarters: gluteals over the croup and the big thigh muscles
+	segs.append([bp.call("Spine_01") + Vector3(0.12, 0.0, 0), 0.18, bp.call("B_Thigh_01.L") + Vector3(0.08, 0.05, 0.06), 0.2])
+	segs.append([bp.call("B_Thigh_01.L") + Vector3(0.08, -0.1, 0.1), 0.18, bp.call("B_Tigh_02.L").lerp(bp.call("B_Shin.L"), 0.4) + Vector3(0.06, 0, 0.06), 0.12])
+	# gaskin
+	segs.append([bp.call("B_Tigh_02.L").lerp(bp.call("B_Shin.L"), 0.5) + Vector3(0.04, 0, 0.02), 0.08, bp.call("B_Tigh_02.L").lerp(bp.call("B_Shin.L"), 0.85) + Vector3(0.03, 0, 0.03), 0.05])
+	# neck crest and the long neck muscles
+	segs.append([bp.call("Neck_01") + up * 0.12, 0.11, bp.call("Neck_02").lerp(bp.call("Head"), 0.5) + up * 0.08, 0.07])
+	segs.append([bp.call("Neck_01") + Vector3(0.08, -0.1, 0.05), 0.09, bp.call("Neck_02") + Vector3(0.06, -0.05, 0), 0.06])
+	# ribs/barrel: a long shallow swell
+	segs.append([bp.call("Spine_03") + Vector3(0.22, -0.35, 0.05), 0.2, bp.call("Spine_01") + Vector3(0.22, -0.3, -0.1), 0.18])
+	var a := PackedVector4Array()
+	var b := PackedVector4Array()
+	for sgm in segs:
+		var pa: Vector3 = sgm[0]
+		var pb: Vector3 = sgm[2]
+		a.append(Vector4(pa.x, pa.y, pa.z, sgm[1]))
+		b.append(Vector4(pb.x, pb.y, pb.z, sgm[3]))
+	mat.set_shader_parameter("musc_a", a)
+	mat.set_shader_parameter("musc_b", b)
+	mat.set_shader_parameter("muscle_count", segs.size())
 
 
 ## One level of Loop subdivision: smoother silhouette and muscle curvature.

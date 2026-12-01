@@ -357,6 +357,8 @@ func _update_rig(delta: float) -> void:
 	_impact_v += (-_impact * 140.0 - _impact_v * 14.0) * delta
 	_impact += _impact_v * delta
 	rig.impact = clampf(-_impact, -0.05, 0.25)
+	var tired := 1.0 - stamina / maxf(float(stats.get("stamina", 100.0)), 1.0)
+	rig.effort = move_toward(rig.effort, clampf(tired * 1.3 + sweat * 0.4, 0.0, 1.0), delta * 0.2)
 	var target_lean := clampf(-_turn_rate * absf(speed) * 0.022, -0.28, 0.28)
 	rig.lean = lerpf(rig.lean, target_lean, 1.0 - exp(-6.0 * delta))
 	if absf(speed) < 0.2 and not flying:
