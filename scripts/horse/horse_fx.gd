@@ -58,12 +58,10 @@ func _ready() -> void:
 	_calm = AudioStreamPlayer3D.new()
 	_calm.unit_size = 2.5
 	_calm.max_distance = 14.0
-	_calm.bus = "SFX"
+	_calm.bus = "Calm"
 	_calm.stream = _load("res://assets/audio/breath_loop.wav", true)
-	_calm.volume_db = -60.0
+	_calm.volume_db = 0.0
 	add_child(_calm)
-	if _calm.stream:
-		_calm.play(randf() * 5.0)
 	_tack = AudioStreamPlayer3D.new()
 	_tack.unit_size = 3.0
 	_tack.bus = "SFX"
@@ -283,12 +281,17 @@ func _on_landed(impact: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if _calm and is_instance_valid(horse) and horse.rig and horse.rig.skeleton:
-		# soft resting breaths fade in when the horse stands or walks, out when it works
+	if _calm and local_player and is_instance_valid(horse) and horse.rig and horse.rig.skeleton:
+		# the rider's own horse: soft resting breaths fade in when it stands or
+		# walks, out when it works (faded on its bus so the web build hears it)
+		if not _calm.playing and _calm.stream:
+			_calm.play(randf() * 5.0)
 		var sp := absf(horse.speed)
 		var want := (1.0 - smoothstep(1.5, 3.5, sp)) * (0.55 + 0.45 * horse.rig.effort)
-		_calm.volume_db = lerpf(_calm.volume_db, linear_to_db(maxf(want * 0.5, 0.0005)), 1.0 - exp(-delta * 2.0))
+		Audio.fade_bus("Calm", want * 0.5, 1.0 - exp(-delta * 2.0))
 		_calm.global_position = horse.rig.bone_world("Head_end").origin
+	elif _calm and _calm.playing and not local_player:
+		_calm.stop()
 	if absf(horse.speed) > 10.0:
 		_gallop_time += delta
 	elif absf(horse.speed) < 1.0 and _gallop_time > 15.0:

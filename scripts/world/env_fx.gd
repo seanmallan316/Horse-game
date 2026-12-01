@@ -54,9 +54,9 @@ func _ready() -> void:
 	_bolt_light.light_color = Color(0.75, 0.8, 1.0)
 	_bolt_light.top_level = true
 	add_child(_bolt_light)
-	_amb_day = _loop("birds_day_loop", -60.0)
-	_amb_night = _loop("crickets_night_loop", -60.0)
-	_river = _loop("river_loop", -60.0)
+	_amb_day = _loop("birds_day_loop", "AmbDay")
+	_amb_night = _loop("crickets_night_loop", "AmbNight")
+	_river = _loop("river_loop", "AmbRiver")
 	_thunder = AudioStreamPlayer.new()
 	_thunder.bus = "Ambience"
 	add_child(_thunder)
@@ -65,11 +65,12 @@ func _ready() -> void:
 	add_child(_one)
 
 
-func _loop(name: String, vol: float) -> AudioStreamPlayer:
+func _loop(name: String, bus: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
-	p.bus = "Ambience"
+	p.bus = bus   # faded through its bus (works on the web too)
 	p.stream = HorseFX._load("res://assets/audio/%s.wav" % name, true)
-	p.volume_db = vol
+	p.volume_db = 0.0
+	Audio._set_bus(bus, 0.0)
 	add_child(p)
 	if p.stream:
 		p.play()
@@ -243,8 +244,8 @@ func _ambience(delta: float, cp: Vector3, night: float, rain: float) -> void:
 	var quiet := 1.0 - rain * 0.8
 	var green: bool = WorldGen.def.get("id", "") != "ember_canyons"
 	var day_v := (1.0 - night) * quiet * (1.0 if green else 0.35) * 0.55
-	_amb_day.volume_db = lerpf(_amb_day.volume_db, linear_to_db(maxf(day_v, 0.001)), k)
-	_amb_night.volume_db = lerpf(_amb_night.volume_db, linear_to_db(maxf(night * quiet * 0.5, 0.001)), k)
+	Audio.fade_bus("AmbDay", day_v, k)
+	Audio.fade_bus("AmbNight", night * quiet * 0.5, k)
 	# river: loudest when the nearest channel is close
 	var near := 0.0
 	if WorldGen.water_enabled:
@@ -253,7 +254,7 @@ func _ambience(delta: float, cp: Vector3, night: float, rain: float) -> void:
 				var q: Vector3 = cp + Vector3(cos(a * TAU / 6.0), 0, sin(a * TAU / 6.0)) * r
 				if WorldGen.river_mask(q.x, q.z) > 0.3:
 					near = maxf(near, 1.0 - r / 70.0)
-	_river.volume_db = lerpf(_river.volume_db, linear_to_db(maxf(near * 0.8, 0.001)), k)
+	Audio.fade_bus("AmbRiver", near * 0.8, k)
 	# occasional distant calls
 	_eagle_t -= delta
 	_neigh_t -= delta

@@ -33,16 +33,17 @@ func _ready() -> void:
 			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	for i in 2:
 		var m := AudioStreamPlayer.new()
-		m.bus = "Music"
-		m.volume_db = -80.0
+		m.bus = "MusicA" if i == 0 else "MusicB"
+		m.volume_db = linear_to_db(music_volume * 0.55)
+		_set_bus(m.bus, 0.0)
 		add_child(m)
 		_music.append(m)
-	_wind = _loop_player("wind_loop", "Ambience")
-	_rush = _loop_player("rush_loop", "Ambience")
-	_rain = _loop_player("rain_loop", "Ambience")
-	_rain_heavy = _loop_player("rain_heavy_loop", "Ambience")
-	_grass = _loop_player("grass_rustle_loop", "Ambience")
-	_fly = _loop_player("fly_wind_loop", "Ambience")
+	_wind = _loop_player("wind_loop", "AmbWind")
+	_rush = _loop_player("rush_loop", "AmbRush")
+	_rain = _loop_player("rain_loop", "AmbRain")
+	_rain_heavy = _loop_player("rain_heavy_loop", "AmbRainHeavy")
+	_grass = _loop_player("grass_rustle_loop", "AmbGrass")
+	_fly = _loop_player("fly_wind_loop", "AmbFly")
 	for i in 4:
 		var u := AudioStreamPlayer.new()
 		u.bus = "SFX"
@@ -53,8 +54,11 @@ func _ready() -> void:
 func _loop_player(name: String, bus: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.stream = HorseFX._load("res://assets/audio/%s.wav" % name, true)
+	# loops play at a fixed level; their bus fades them (on the web a playing
+	# sound's own volume can't change, but bus volumes can)
 	p.bus = bus
-	p.volume_db = -60.0
+	p.volume_db = 0.0
+	_set_bus(bus, 0.0)
 	add_child(p)
 	if p.stream:
 		p.play()
@@ -86,16 +90,36 @@ func set_space(realm: String) -> void:
 		AudioServer.add_bus_effect(bi, rv)
 
 
+## Bus level helpers. Levels are linear 0..1; fades run on buses so they work
+## identically on the web (sample playback) and on desktop.
+func _set_bus(bus: String, lin: float) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	if i >= 0:
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(lin, 0.0001)))
+
+
+func fade_bus(bus: String, target: float, k: float) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	if i < 0:
+		return
+	var cur := db_to_linear(AudioServer.get_bus_volume_db(i))
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(lerpf(cur, target, k), 0.0001)))
+
+
 func set_mood(mood: String) -> void:
 	if mood == _mood:
 		return
 	_mood = mood
 	var next := 1 - _active
 	_music[next].stream = HorseFX._load("res://assets/audio/music_%s.wav" % mood, true)
+	_music[next].volume_db = 0.0
 	_music[next].play()
+	var nb: String = _music[next].bus
+	var ob: String = _music[_active].bus
+	var cur_old := db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(ob)))
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_music[next], "volume_db", linear_to_db(music_volume * 0.55), 3.0)
-	tw.tween_property(_music[_active], "volume_db", -80.0, 3.0)
+	tw.tween_method(func(v: float): _set_bus(nb, v), 0.0, music_volume * 0.55, 3.0)
+	tw.tween_method(func(v: float): _set_bus(ob, v), cur_old, 0.0, 3.0)
 	_active = next
 
 
@@ -111,12 +135,12 @@ func play(name: String, volume := 0.0) -> void:
 
 func _process(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 2.0)
-	_wind.volume_db = lerpf(_wind.volume_db, linear_to_db(0.1 + wind_amount * 0.3), k)
-	_rush.volume_db = lerpf(_rush.volume_db, linear_to_db(maxf(speed_factor * speed_factor * 0.32, 0.001)), k)
-	_rain.volume_db = lerpf(_rain.volume_db, linear_to_db(maxf(rain_amount * 0.7, 0.001)), k)
-	_rain_heavy.volume_db = lerpf(_rain_heavy.volume_db, linear_to_db(maxf((rain_amount - 0.6) * 1.5, 0.001)), k)
-	_grass.volume_db = lerpf(_grass.volume_db, linear_to_db(maxf(grass_amount * 0.35, 0.001)), k)
-	_fly.volume_db = lerpf(_fly.volume_db, linear_to_db(maxf(fly_amount * 0.7, 0.001)), k)
+	fade_bus("AmbWind", 0.1 + wind_amount * 0.3, k)
+	fade_bus("AmbRush", speed_factor * speed_factor * 0.32, k)
+	fade_bus("AmbRain", rain_amount * 0.7, k)
+	fade_bus("AmbRainHeavy", maxf((rain_amount - 0.6) * 1.5, 0.0), k)
+	fade_bus("AmbGrass", grass_amount * 0.35, k)
+	fade_bus("AmbFly", fly_amount * 0.7, k)
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear_to_db(maxf(sfx_volume, 0.001)))
 	# the score swells as you ride harder
 	var mus := AudioServer.get_bus_index("Music")
