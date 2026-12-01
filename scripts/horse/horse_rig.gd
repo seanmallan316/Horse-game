@@ -406,6 +406,12 @@ func _process(delta: float) -> void:
 	model.transform = Transform3D(b * _model_basis, b * _model_offset - Vector3(0, impact, 0))
 
 	_track_footfalls(delta)
+	if not _shell_mats.is_empty():
+		var back := global_basis.z.normalized()
+		var spd := clampf(absf(speed) / 14.0, 0.0, 1.0)
+		var stream := back * (spd * 0.16 + (0.18 if flying else 0.0)) + Vector3(0.02, 0.0, 0.015) * Audio.wind_amount
+		for sm in _shell_mats:
+			sm.set_shader_parameter("stream", stream)
 	if _crystal:
 		_animate_crystal(delta)
 

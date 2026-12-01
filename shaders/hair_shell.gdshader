@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
 // One shell of a layered mane/tail: pushed out along the normal, and only the
 // strands that are long enough to reach this layer survive, so the hair gets
@@ -10,6 +10,7 @@ uniform float glow = 0.0;
 uniform float wet = 0.0;
 uniform float shell = 0.5;       // 0 inner .. 1 outer
 uniform float shell_len = 0.035; // metres of extra thickness at the outer shell
+uniform vec3 stream = vec3(0.0);  // world-space wind/speed drag on the hair
 
 varying vec3 rp;
 
@@ -18,6 +19,9 @@ float h1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
 void vertex() {
 	rp = CUSTOM0.xyz;
 	VERTEX += NORMAL * shell * shell_len * (1.0 - wet * 0.6);
+	// outer strands stream back and flutter with speed and wind
+	float flutter = sin(TIME * 13.0 + rp.y * 22.0 + rp.z * 9.0) * 0.35 + 0.65;
+	VERTEX += stream * shell * shell * flutter;
 }
 
 void fragment() {

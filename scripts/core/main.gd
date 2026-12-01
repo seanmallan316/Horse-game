@@ -525,6 +525,8 @@ func _debug_capture() -> void:
 	if not _args.has("shot"):
 		return
 	_frames += 1
+	if _frames % 10 == 0:
+		print("FRAME ", _frames, " t=", Time.get_ticks_msec() / 1000.0, " pos=", Game.player.global_position.snapped(Vector3.ONE))
 	if _args.get("demo", "") == "gallop" and Game.player.brain == null:
 		Game.player.cmd.gait = Horse.Gait.GALLOP
 		Game.player.cmd.dir = Game.player.forward()

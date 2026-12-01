@@ -176,6 +176,11 @@ func start(race: Dictionary, extra_players: Array = []) -> void:
 			"player": false, "brain": brain, "cp": 1, "lap": 0, "done": false, "time": 0.0, "uid": ""})
 		slot += 1
 	_build_gates()
+	# film the field head-on during the countdown, swing behind on GO
+	if Game.camera_rig:
+		Game.camera_rig.yaw = heading + PI * 0.92
+		Game.camera_rig.pitch = -0.06
+		Game.camera_rig.recenter_delay = 9999.0
 	state = "countdown"
 	_cd = 3.99
 	race_prepared.emit(race)
@@ -250,6 +255,10 @@ func _process(delta: float) -> void:
 			if _cd <= 0.0:
 				state = "running"
 				countdown.emit(0)
+				if Game.camera_rig:
+					Game.camera_rig.recenter_delay = 0.0
+					get_tree().create_timer(2.5).timeout.connect(func(): Game.camera_rig.recenter_delay = 1.4)
+					Game.camera_rig.punch_fov(6.0)
 				race_started.emit(active)
 		"running":
 			time += delta
@@ -277,6 +286,7 @@ func _tick_running(delta: float) -> void:
 				r.time = time
 				if r.get("local", false):
 					Audio.play("crowd_cheer", -2.0 if _place_now(r) <= 3 else -8.0)
+					_confetti(r.horse.global_position + Vector3(0, 3.0, 0))
 				if r.has("brain"):
 					r.brain.finished = true
 	_overtakes(delta)
@@ -291,6 +301,45 @@ func _tick_running(delta: float) -> void:
 		var all_done := racers.all(func(r): return r.done)
 		if all_done or time - float(me.time) > 15.0:
 			_finish()
+
+
+## Confetti burst over the finish.
+func _confetti(pos: Vector3) -> void:
+	var p := GPUParticles3D.new()
+	p.amount = 260
+	p.lifetime = 3.5
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.local_coords = false
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3(0, 1, 0)
+	m.spread = 70.0
+	m.initial_velocity_min = 6.0
+	m.initial_velocity_max = 11.0
+	m.gravity = Vector3(0, -4.0, 0)
+	m.damping_min = 2.0
+	m.damping_max = 3.5
+	m.angular_velocity_min = -720.0
+	m.angular_velocity_max = 720.0
+	m.hue_variation_min = -1.0
+	m.hue_variation_max = 1.0
+	m.color = Color(1.0, 0.45, 0.35)
+	m.turbulence_enabled = true
+	m.turbulence_noise_strength = 2.0
+	p.process_material = m
+	var q := QuadMesh.new()
+	q.size = Vector2(0.09, 0.05)
+	var qm := StandardMaterial3D.new()
+	qm.vertex_color_use_as_albedo = true
+	qm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	qm.metallic = 0.6
+	qm.roughness = 0.3
+	q.material = qm
+	p.draw_pass_1 = q
+	Game.world.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	get_tree().create_timer(4.0).timeout.connect(p.queue_free)
 
 
 var _whoosh_cd := 0.0
