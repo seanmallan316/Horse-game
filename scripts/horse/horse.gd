@@ -9,6 +9,7 @@ extends CharacterBody3D
 signal stamina_empty
 signal landed(impact: float)
 signal footfall(surface: String, pos: Vector3, strength: float)
+signal jumped(at_speed: float)
 
 enum Gait { STOP, WALK, TROT, CANTER, GALLOP }
 const GAIT_NAMES := ["Standing", "Walk", "Trot", "Canter", "Gallop"]
@@ -219,6 +220,7 @@ func _ride(delta: float) -> void:
 		var jh: float = stats.get("jump", 1.2) * (1.3 if trait_name == "Leaper" else 1.0)
 		_air_vy = sqrt(2.0 * GRAVITY * jh)
 		rig.play_jump()
+		jumped.emit(speed)
 		on_floor = false
 	if cmd.rear and on_floor and absf(speed) < 3.0 and _rear_time <= 0.0:
 		_rear_time = 2.2

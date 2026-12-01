@@ -61,6 +61,31 @@ func _loop_player(name: String, bus: String) -> AudioStreamPlayer:
 	return p
 
 
+## Room acoustics per realm: canyon walls echo, forests damp, open steppe is dry.
+func set_space(realm: String) -> void:
+	for bus_name in ["SFX", "Ambience"]:
+		var bi := AudioServer.get_bus_index(bus_name)
+		while AudioServer.get_bus_effect_count(bi) > 0:
+			AudioServer.remove_bus_effect(bi, 0)
+		var rv := AudioEffectReverb.new()
+		match realm:
+			"ember_canyons":
+				rv.room_size = 0.85
+				rv.damping = 0.25
+				rv.wet = 0.22 if bus_name == "SFX" else 0.12
+				rv.predelay_msec = 90.0
+			"pine_highlands":
+				rv.room_size = 0.5
+				rv.damping = 0.7
+				rv.wet = 0.1
+			_:
+				rv.room_size = 0.3
+				rv.damping = 0.8
+				rv.wet = 0.04
+		rv.dry = 1.0
+		AudioServer.add_bus_effect(bi, rv)
+
+
 func set_mood(mood: String) -> void:
 	if mood == _mood:
 		return

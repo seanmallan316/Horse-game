@@ -7,6 +7,9 @@ var density := 9.0              # clumps per square metre at full lushness
 var base_density := 9.0
 var material: ShaderMaterial
 var clump_mesh: ArrayMesh
+var flower_mesh: ArrayMesh
+var flower_mat: ShaderMaterial
+var flower_density := 0.35
 
 var _cells := {}                # Vector2i -> {node, tier}
 var _queue: Array[Vector2i] = []
@@ -33,6 +36,12 @@ func setup(mat: ShaderMaterial, quality: int) -> void:
 			radius_cells = 4
 			density = 6.0
 	base_density = density
+	flower_mesh = _make_flower()
+	flower_mat = ShaderMaterial.new()
+	flower_mat.shader = preload("res://shaders/flower.gdshader")
+	flower_mat.set_shader_parameter("wind_noise", mat.get_shader_parameter("wind_noise"))
+	if quality == 0:
+		flower_density = 0.12
 	clump_mesh = _make_clump(5 if quality == 0 else 7)
 
 
@@ -111,7 +120,85 @@ func _build_cell(k: Vector2i) -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.extra_cull_margin = 2.0
 	add_child(mmi)
+	if tier == 0 and flower_mesh:
+		var fl := _flowers(k, rng)
+		if fl:
+			mmi.add_child(fl)
 	_cells[k] = {"node": mmi, "tier": tier}
+
+
+const FLOWER_COLS := [Color(0.95, 0.82, 0.18), Color(0.95, 0.95, 0.92), Color(0.62, 0.42, 0.85),
+	Color(0.35, 0.5, 0.95), Color(0.95, 0.45, 0.6)]
+const DESERT_COLS := [Color(0.95, 0.45, 0.12), Color(0.9, 0.2, 0.15), Color(0.98, 0.75, 0.25)]
+
+
+## Patches of wildflowers: colour comes in drifts, density follows lush ground.
+func _flowers(k: Vector2i, rng: RandomNumberGenerator) -> MultiMeshInstance3D:
+	var ox := k.x * CELL
+	var oz := k.y * CELL
+	var desert: bool = WorldGen.def.get("id", "") == "ember_canyons"
+	var n := int(CELL * CELL * flower_density * (0.25 if desert else 1.0))
+	var patch_col: Color = (DESERT_COLS if desert else FLOWER_COLS)[rng.randi_range(0, (DESERT_COLS if desert else FLOWER_COLS).size() - 1)]
+	var xs: Array[Transform3D] = []
+	var cs: Array[Color] = []
+	var cx := ox + rng.randf() * CELL
+	var cz := oz + rng.randf() * CELL
+	for i in n:
+		var x := cx + rng.randfn(0.0, 3.5)
+		var z := cz + rng.randfn(0.0, 3.5)
+		if rng.randf() < 0.25:
+			x = ox + rng.randf() * CELL
+			z = oz + rng.randf() * CELL
+		var dry := WorldGen.dryness(x, z)
+		if dry > 0.7 and not desert:
+			continue
+		if WorldGen.mountain_factor(x, z) > 0.3 or WorldGen.water_height(x, z) != -INF:
+			continue
+		var s := rng.randf_range(0.7, 1.2)
+		xs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, WorldGen.height(x, z) - 0.02, z)))
+		var c: Color = patch_col if rng.randf() < 0.8 else FLOWER_COLS[rng.randi_range(0, FLOWER_COLS.size() - 1)]
+		cs.append(c)
+	if xs.is_empty():
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = flower_mesh
+	mm.instance_count = xs.size()
+	for i in xs.size():
+		mm.set_instance_transform(i, xs[i])
+		mm.set_instance_custom_data(i, cs[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = flower_mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mmi
+
+
+## A small flower: thin stem and a star of petals, ~35 cm tall.
+static func _make_flower() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var h := 0.35
+	var w := 0.006
+	for q in [[Vector3(-w, 0, 0), 0.0], [Vector3(w, 0, 0), 0.0], [Vector3(0, h, 0), 1.0]]:
+		st.set_color(Color(0.5, 0, 0, 0.0))
+		st.set_normal(Vector3.BACK)
+		st.set_uv(Vector2(0, q[1]))
+		st.add_vertex(q[0])
+	var c := Vector3(0, h, 0)
+	var petals := 5
+	for i in petals:
+		var a0 := TAU * i / petals
+		var a1 := a0 + TAU / petals * 0.5
+		var p0 := c + Vector3(cos(a0), 0.25, sin(a0)) * 0.035
+		var p1 := c + Vector3(cos(a1), 0.4, sin(a1)) * 0.03
+		for v in [c, p0, p1]:
+			st.set_color(Color(1.0 if v == c else 0.5, 0, 0, 1.0))
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(0, 1.0))
+			st.add_vertex(v)
+	return st.commit()
 
 
 ## A clump of curved, tapering blades. UV.y = height fraction, COLOR.r = per-blade tint.

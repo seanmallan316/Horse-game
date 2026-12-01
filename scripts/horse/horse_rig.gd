@@ -8,6 +8,7 @@ extends Node3D
 ## midway between front and hind hooves at z = 0. Units are metres.
 
 signal footstep(leg: int, world_pos: Vector3, strength: float)
+signal wing_beat
 
 const MODEL_PATH := "res://assets/models/horse/horse.glb"
 const WITHERS_HEIGHT := 1.62   # metres at the withers (a 16 hand horse)
@@ -64,6 +65,10 @@ var _crystal := false
 var _topline: PackedVector2Array = PackedVector2Array()   # (z, y) samples of the back surface, rest pose
 
 static var _anim_cache := {}     # shared baked clips (same rig for every horse)
+static var _mesh_cache := {}     # subdivided meshes shared by every horse
+const SHELLS := 5                # layers of mane/tail hair
+const HAIR_SHELL := preload("res://shaders/hair_shell.gdshader")
+var _shell_mats: Array[ShaderMaterial] = []
 
 
 func _ready() -> void:
@@ -436,10 +441,20 @@ func _setup_materials() -> void:
 		var is_eye := mat != null and mat.resource_name == "Eyes"
 		if is_eye:
 			continue
-		var new_mesh := _with_rest_positions(m, src, to_model)
+		var cache_key := String(m.name)
+		var new_mesh: ArrayMesh
+		if _mesh_cache.has(cache_key):
+			new_mesh = _mesh_cache[cache_key]
+		else:
+			new_mesh = _with_rest_positions(m, src, to_model)
+			if is_body and Game.quality >= 1:
+				new_mesh = _subdivided(new_mesh)
+			_mesh_cache[cache_key] = new_mesh
 		if is_body:
 			_build_topline(new_mesh)
 		m.mesh = new_mesh
+		if not is_body and Game.quality >= 1:
+			_add_shells(m)
 		if is_body:
 			coat_mat = ShaderMaterial.new()
 			coat_mat.shader = COAT_SHADER
@@ -498,6 +513,32 @@ func _with_rest_positions(mi: MeshInstance3D, src: ArrayMesh, to_model: Transfor
 	return out
 
 
+## One level of Loop subdivision: smoother silhouette and muscle curvature.
+func _subdivided(mesh: ArrayMesh) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for sidx in mesh.get_surface_count():
+		var res := MeshSubdiv.subdivide(mesh, sidx)
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, res[0], [], {}, res[1])
+		out.surface_set_material(sidx, mesh.surface_get_material(sidx))
+	return out
+
+
+## Layered copies of the mane/tail pushed outward: hair with volume.
+func _add_shells(m: MeshInstance3D) -> void:
+	for i in SHELLS:
+		var sm := ShaderMaterial.new()
+		sm.shader = HAIR_SHELL
+		sm.set_shader_parameter("shell", float(i + 1) / SHELLS)
+		var shell := MeshInstance3D.new()
+		shell.mesh = m.mesh
+		shell.skin = m.skin
+		shell.skeleton = NodePath("..")
+		shell.material_override = sm
+		shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if i > 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		m.get_parent().add_child(shell)
+		_shell_mats.append(sm)
+
+
 func _build_topline(mesh: ArrayMesh) -> void:
 	var bins := {}
 	var custom: PackedFloat32Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
@@ -542,6 +583,8 @@ func set_condition(wet: float, sweat: float, mud: float) -> void:
 		coat_mat.set_shader_parameter("mud", mud)
 	if hair_mat:
 		hair_mat.set_shader_parameter("wet", wet)
+	for sm in _shell_mats:
+		sm.set_shader_parameter("wet", wet)
 
 
 ## Applies a HorseManager appearance dictionary (see horse_catalog.gd).
@@ -569,6 +612,10 @@ func apply_look(look_d: Dictionary) -> void:
 	coat_mat.set_shader_parameter("glow", look_d.get("glow", 0.0))
 	coat_mat.set_shader_parameter("seed", look_d.get("seed", 0.0))
 	coat_mat.set_shader_parameter("gloss", look_d.get("gloss", 0.5))
+	for sm in _shell_mats:
+		sm.set_shader_parameter("hair_color", look_d.get("mane", Color(0.02, 0.015, 0.012)))
+		sm.set_shader_parameter("glow_color", look_d.get("glow_color", Color.BLACK))
+		sm.set_shader_parameter("glow", look_d.get("glow", 0.0) * look_d.get("mane_glow", 0.0))
 	if hair_mat:
 		hair_mat.set_shader_parameter("hair_color", look_d.get("mane", Color(0.02, 0.015, 0.012)))
 		hair_mat.set_shader_parameter("glow_color", look_d.get("glow_color", Color.BLACK))
@@ -662,7 +709,10 @@ func _add_crystal_fx() -> void:
 func _animate_crystal(delta: float) -> void:
 	if _wings.is_empty():
 		return
+	var prev := sin(_wing_t)
 	_wing_t += delta * (5.5 if flying else 1.0)
+	if flying and prev < 0.0 and sin(_wing_t) >= 0.0:
+		wing_beat.emit()
 	for w in _wings:
 		var side: float = w.get_meta("side")
 		var open := 1.0 if flying else 0.0

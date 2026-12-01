@@ -66,6 +66,7 @@ func _ready() -> void:
 	(_vapor.process_material as ParticleProcessMaterial).gravity = Vector3(0, 0.25, 0)
 	horse.footfall.connect(_on_footfall)
 	horse.landed.connect(_on_landed)
+	horse.rig.wing_beat.connect(func(): _play(_tack, "crystal_wing_flap", -8.0))
 	horse.rig.tree.animation_started.connect(_on_anim_started)
 
 

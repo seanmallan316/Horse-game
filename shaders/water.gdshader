@@ -25,9 +25,15 @@ void fragment() {
 	vec4 view = INV_PROJECTION_MATRIX * ndc;
 	float floor_dist = -view.z / view.w;
 	float depth = clamp((floor_dist + VERTEX.z) * 0.35, 0.0, 1.0);
-	ALBEDO = mix(shallow, deep, depth);
-	ALPHA = mix(0.55, 0.92, depth);
-	ROUGHNESS = 0.05;
+	vec3 col = mix(shallow, deep, depth);
+	// foam where the water thins against the banks, plus drifting streaks
+	float shore = 1.0 - smoothstep(0.0, 0.28, depth);
+	float streak = smoothstep(0.62, 0.8, texture(detail_noise, wpos.xz * vec2(0.4, 0.12) + flow * 3.0).r);
+	float foam = clamp(shore * (0.6 + 0.4 * n1) + streak * 0.25 * (1.0 - depth), 0.0, 1.0);
+	col = mix(col, vec3(0.85, 0.9, 0.92), foam * 0.8);
+	ALBEDO = col;
+	ALPHA = mix(0.55, 0.92, depth) + foam * 0.3;
+	ROUGHNESS = mix(0.04, 0.5, foam);
 	METALLIC = 0.0;
 	SPECULAR = 0.6;
 }

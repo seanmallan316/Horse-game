@@ -49,6 +49,7 @@ void fragment() { ALBEDO = vec3(0.06, 0.06, 0.07); }
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.extra_cull_margin = 2000.0
+	mmi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(mmi)
 	for f in FLOCKS:
 		_centers.append(Vector3(randf_range(-600, 600), 0, randf_range(-600, 600)))

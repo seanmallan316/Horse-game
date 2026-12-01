@@ -159,6 +159,7 @@ func _apply_realm(first := false) -> void:
 			m.set_shader_parameter(c.to_upper(), Vector3(col.r, col.g, col.b))
 		m.set_shader_parameter("dry_bias", float(d.dry_bias) * 0.5)
 	atmosphere.configure(d)
+	Audio.set_space(d.id)
 	if not first:
 		terrain.reset()
 		scatter.reset()
@@ -218,6 +219,12 @@ func _wire_player() -> void:
 		if absf(h.speed) > 9.0:
 			Game.camera_rig.add_trauma(0.06 * strength))
 	h.landed.connect(func(impact): Game.camera_rig.add_trauma(clampf(impact * 0.05, 0.05, 0.45)))
+	h.jumped.connect(func(at_speed):
+		# a moment of film-style slow motion over big jumps at full gallop
+		if at_speed > 10.0 and Game.state == "explore":
+			var tw := create_tween().set_ignore_time_scale(true)
+			tw.tween_property(Engine, "time_scale", 0.45, 0.12).set_delay(0.18)
+			tw.tween_property(Engine, "time_scale", 1.0, 0.35).set_delay(0.3))
 
 
 func _start_explore() -> void:
@@ -280,6 +287,20 @@ func _on_realm_changed(_id: String) -> void:
 	await ui.fade(0.0, 1.0)
 	ui.realm_splash(Worlds.def())
 	_travelling = false
+
+
+var photo_mode := false
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and e.physical_keycode == KEY_P and Game.state == "explore":
+		photo_mode = not photo_mode
+		ui.root.visible = not photo_mode
+		get_tree().paused = photo_mode
+		Game.camera_rig.process_mode = Node.PROCESS_MODE_ALWAYS if photo_mode else Node.PROCESS_MODE_INHERIT
+		Game.camera_rig.recenter_delay = 9999.0 if photo_mode else 1.4
+		if photo_mode:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _process(delta: float) -> void:

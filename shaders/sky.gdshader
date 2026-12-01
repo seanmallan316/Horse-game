@@ -49,7 +49,14 @@ void sky() {
 		cc = mix(cc, cc * sunset * 1.3, sunset_amount * 0.6);
 		cc *= mix(1.0, 0.06, night);
 		cc += LIGHT0_COLOR * pow(sd, 8.0) * 0.35 * (1.0 - c);
+		// silver lining where thin cloud edges face the sun
+		cc += LIGHT0_COLOR * pow(sd, 4.0) * (1.0 - smoothstep(0.0, 0.5, c)) * 0.8 * (1.0 - night);
 		float fade = smoothstep(0.015, 0.16, d.y);
+		// high wispy cirrus, drifting slower
+		vec2 uv2 = d.xz / (d.y + 0.05) * 0.08 + vec2(TIME * cloud_speed * 0.4, 0.0);
+		float ci = texture(cloud_detail, uv2 * vec2(1.0, 4.0)).r * texture(cloud_noise, uv2 * 0.7).r;
+		ci = smoothstep(0.35, 0.7, ci) * 0.35 * (1.0 - cloud_dark);
+		col = mix(col, mix(vec3(1.0), sunset * 1.2, sunset_amount) * mix(1.0, 0.05, night), ci * fade);
 		col = mix(col, cc, c * fade * 0.96);
 	}
 	if (d.y < 0.0) {

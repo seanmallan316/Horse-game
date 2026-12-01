@@ -275,8 +275,11 @@ func _tick_running(delta: float) -> void:
 			if r.cp >= total:
 				r.done = true
 				r.time = time
+				if r.get("local", false):
+					Audio.play("crowd_cheer", -2.0 if _place_now(r) <= 3 else -8.0)
 				if r.has("brain"):
 					r.brain.finished = true
+	_overtakes(delta)
 	_rubber_t -= delta
 	if _rubber_t <= 0.0:
 		_rubber_t = 1.0
@@ -288,6 +291,31 @@ func _tick_running(delta: float) -> void:
 		var all_done := racers.all(func(r): return r.done)
 		if all_done or time - float(me.time) > 15.0:
 			_finish()
+
+
+var _whoosh_cd := 0.0
+## A rival thundering past close by gets a whoosh and a little camera kick.
+func _overtakes(delta: float) -> void:
+	_whoosh_cd -= delta
+	if _whoosh_cd > 0.0 or Game.player == null:
+		return
+	var me: Horse = Game.player
+	for r in racers:
+		if r.get("local", false) or not is_instance_valid(r.horse):
+			continue
+		var h: Horse = r.horse
+		var d := h.global_position.distance_to(me.global_position)
+		var rel := absf(h.speed - me.speed)
+		if d < 3.5 and rel > 1.5 and h.speed > 8.0:
+			Audio.play("whoosh_pass", -6.0)
+			Game.camera_rig.add_trauma(0.12)
+			_whoosh_cd = 1.5
+			return
+
+
+func _place_now(r: Dictionary) -> int:
+	var s := standings()
+	return s.find(r) + 1
 
 
 func _progress(r: Dictionary, pts: PackedVector3Array) -> float:

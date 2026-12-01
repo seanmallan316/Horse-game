@@ -29,7 +29,8 @@ var _rise := 0.0
 var _last_saddle := Vector3.ZERO
 var _phase := 0.0
 var standing := false   # NPC on foot instead of a rider
-var _seat_off := -1.0   # spine line -> top of the back, measured from the mesh
+var _seat_off := -1.0
+var _jump := 0.0   # spine line -> top of the back, measured from the mesh
 
 
 func _ready() -> void:
@@ -166,7 +167,11 @@ func _pose(delta: float, sp: float, gallop: float) -> void:
 	var turn := clampf(horse.rig.turn_rate * 0.3, -0.35, 0.35)
 	var t := Time.get_ticks_msec() / 1000.0
 	var a := {}   # clean name -> [axis, angle] list
-	a["Hips"] = [[ax_left, _lean * 0.6]]
+	var jump := 0.0
+	if horse.rig.tree:
+		jump = 1.0 if bool(horse.rig.tree.get("parameters/jump/active")) else 0.0
+	_jump = lerpf(_jump, jump, 1.0 - exp(-8.0 * delta))
+	a["Hips"] = [[ax_left, _lean * 0.6 + _jump * 0.35], [ax_fwd, -turn * 0.5]]
 	a["Spine"] = [[ax_left, _lean * 0.2], [ax_up, turn * 0.3]]
 	a["Spine1"] = [[ax_left, _lean * 0.15], [ax_up, turn * 0.3]]
 	a["Spine2"] = [[ax_left, _lean * 0.05 + 0.01 * sin(t * 1.3)]]
