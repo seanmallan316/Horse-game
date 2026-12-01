@@ -109,18 +109,24 @@ func setup(grass_m: ShaderMaterial, noise_tex: Texture2D, noise_tex2: Texture2D,
 
 
 func _load_sky_data() -> void:
-	_sky_res = "1k" if (OS.has_feature("web") or OS.has_feature("mobile") or Game.quality == 0) else "2k"
-	if not ResourceLoader.exists("res://assets/sky/%s/%s.hdr" % [_sky_res, SKY_SERIES[0][1]]):
-		_sky_res = "2k" if _sky_res == "1k" else "1k"
+	# desktop: 2k HDR photographs; web and phones: small 8-bit versions
+	_sky_res = "web" if (OS.has_feature("web") or OS.has_feature("mobile") or Game.quality == 0) else "2k"
+	if not ResourceLoader.exists(_sky_path(SKY_SERIES[0][1])):
+		_sky_res = "2k" if _sky_res == "web" else "web"
+	sky_mat.set_shader_parameter("hdri_ldr", 1.0 if _sky_res == "web" else 0.0)
 	if FileAccess.file_exists("res://assets/sky/sky_suns.json"):
 		_suns = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sky/sky_suns.json"))
-	hdri_enabled = not "--nohdri" in OS.get_cmdline_user_args() and not _suns.is_empty() and ResourceLoader.exists("res://assets/sky/%s/%s.hdr" % [_sky_res, SKY_SERIES[0][1]])
+	hdri_enabled = not "--nohdri" in OS.get_cmdline_user_args() and not _suns.is_empty() and ResourceLoader.exists(_sky_path(SKY_SERIES[0][1]))
 	sky_mat.set_shader_parameter("hdri_on", 1.0 if hdri_enabled else 0.0)
+
+
+func _sky_path(name: String) -> String:
+	return "res://assets/sky/%s/%s.%s" % [_sky_res, name, "webp" if _sky_res == "web" else "hdr"]
 
 
 func _sky(name: String) -> Texture2D:
 	if not _sky_tex.has(name):
-		_sky_tex[name] = load("res://assets/sky/%s/%s.hdr" % [_sky_res, name])
+		_sky_tex[name] = load(_sky_path(name))
 	return _sky_tex[name]
 
 

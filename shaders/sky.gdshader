@@ -18,11 +18,17 @@ uniform sampler2D hdri_b : filter_linear, repeat_enable;
 uniform float hdri_mix = 0.0;
 uniform float hdri_on = 0.0;
 uniform float hdri_exposure = 1.0;
-uniform float overcast = 0.0;   // rain/cloudy: flatten toward grey cloud
+uniform float overcast = 0.0;
+uniform float hdri_ldr = 0.0;   // 1: 8-bit gamma-encoded sky divided by hdri_scale
+uniform float hdri_scale = 6.0;   // rain/cloudy: flatten toward grey cloud
 
 vec3 sample_hdri(sampler2D t, vec3 d) {
 	vec2 uv = vec2(0.5 + atan(d.x, -d.z) / 6.2831853, acos(clamp(d.y, -1.0, 1.0)) / 3.14159265);
-	return texture(t, uv).rgb;
+	vec3 c = texture(t, uv).rgb;
+	if (hdri_ldr > 0.0) {
+		c = pow(c, vec3(2.2)) * hdri_scale;
+	}
+	return c;
 }
 
 float cloud_density(vec2 uv) {

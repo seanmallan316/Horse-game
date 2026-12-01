@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/rock_09_diff_1k.jpg-c7aad2a2a4abb7cc06171bb53
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

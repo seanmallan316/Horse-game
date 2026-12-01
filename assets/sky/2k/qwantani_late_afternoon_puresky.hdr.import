@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://qssimorpvrk7"
-path="res://.godot/imported/qwantani_late_afternoon_puresky.hdr-1d7d59f9255d05fee16d850f8080f5e9.ctex"
+path.bptc="res://.godot/imported/qwantani_late_afternoon_puresky.hdr-1d7d59f9255d05fee16d850f8080f5e9.bptc.ctex"
+path.astc="res://.godot/imported/qwantani_late_afternoon_puresky.hdr-1d7d59f9255d05fee16d850f8080f5e9.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/sky/2k/qwantani_late_afternoon_puresky.hdr"
-dest_files=["res://.godot/imported/qwantani_late_afternoon_puresky.hdr-1d7d59f9255d05fee16d850f8080f5e9.ctex"]
+dest_files=["res://.godot/imported/qwantani_late_afternoon_puresky.hdr-1d7d59f9255d05fee16d850f8080f5e9.bptc.ctex", "res://.godot/imported/qwantani_late_afternoon_puresky.hdr-1d7d59f9255d05fee16d850f8080f5e9.astc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

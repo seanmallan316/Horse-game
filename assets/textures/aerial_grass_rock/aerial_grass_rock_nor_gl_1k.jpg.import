@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/aerial_grass_rock_nor_gl_1k.jpg-c9e0b6f1c1b12
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
