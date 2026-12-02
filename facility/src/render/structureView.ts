@@ -5,18 +5,20 @@ import { cellOf, footprintCenter, gridToWorld, rotY } from '../grid/grid';
 import { createArena } from '../structures/arena';
 import { createPathTile } from '../structures/path';
 import { createStable } from '../structures/stable';
+import { setRoofOpacity } from '../structures/materials';
 
 interface StructView {
   structure: Structure;
   group: THREE.Group;
   doors: THREE.Object3D[];
   doorAngles: number[];
+  roof: THREE.Group | null;
 }
 
 /** Factory dispatch: one module per structure kind. */
-export function buildStructureMesh(kind: Structure['kind']): { group: THREE.Group; doors: THREE.Object3D[] } {
+export function buildStructureMesh(kind: Structure['kind']): { group: THREE.Group; doors: THREE.Object3D[]; roof: THREE.Group | null } {
   if (kind === 'stable') return createStable();
-  return { group: createArena(), doors: [] };
+  return { group: createArena(), doors: [], roof: null };
 }
 
 export function placeObject(obj: THREE.Object3D, s: Pick<Structure, 'kind' | 'gx' | 'gz' | 'rot'>): void {
@@ -31,6 +33,8 @@ export class StructureView {
   private views = new Map<number, StructView>();
   private paths = new Map<number, { mesh: THREE.Mesh; mask: number }>();
   private pathRoot = new THREE.Group();
+  private roofOpacity = 1;
+  private roofShadows: boolean | null = null;
 
   constructor(private ctx: Ctx) {
     this.root.add(this.pathRoot);
@@ -45,11 +49,12 @@ export class StructureView {
     for (const s of this.ctx.state.structures) {
       alive.add(s.id);
       if (this.views.has(s.id)) continue;
-      const { group, doors } = buildStructureMesh(s.kind);
+      const { group, doors, roof } = buildStructureMesh(s.kind);
       placeObject(group, s);
       group.userData.structureId = s.id;
       this.root.add(group);
-      this.views.set(s.id, { structure: s, group, doors, doorAngles: doors.map(() => 0) });
+      this.views.set(s.id, { structure: s, group, doors, doorAngles: doors.map(() => 0), roof });
+      this.roofShadows = null;
     }
     for (const [id, v] of this.views) {
       if (alive.has(id)) continue;
@@ -89,15 +94,26 @@ export class StructureView {
   }
 
   /** Animate stall doors: open while the stall's horse is out. */
-  update(dt: number): void {
+  update(dt: number, camDist = 100): void {
+    // roof cutaway when the camera is close, so stalls and horses stay visible
+    const t = Math.min(1, Math.max(0, (camDist - 24) / 18));
+    const target = 0.12 + 0.88 * t * t * (3 - 2 * t);
+    this.roofOpacity += (target - this.roofOpacity) * Math.min(1, dt * 4);
+    setRoofOpacity(this.roofOpacity > 0.985 ? 1 : this.roofOpacity);
+    // in cutaway mode the roof stops casting shadows so the stalls are sunlit
+    const cast = this.roofOpacity > 0.5;
+    if (cast !== this.roofShadows) {
+      this.roofShadows = cast;
+      for (const v of this.views.values()) v.roof?.traverse((o) => ((o as THREE.Mesh).castShadow = cast));
+    }
     const horses = this.ctx.state.horses;
     for (const v of this.views.values()) {
       if (!v.doors.length) continue;
       v.doors.forEach((d, k) => {
         const h = horses.find((x) => x.stableId === v.structure.id && x.stall === k);
         const near = h && h.task !== 'resting';
-        const target = near ? -Math.PI * 0.9 : 0;
-        v.doorAngles[k] += (target - v.doorAngles[k]) * Math.min(1, dt * 3);
+        const goal = near ? -Math.PI * 0.9 : 0;
+        v.doorAngles[k] += (goal - v.doorAngles[k]) * Math.min(1, dt * 5);
         d.rotation.y = v.doorAngles[k];
       });
     }

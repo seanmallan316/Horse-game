@@ -70,7 +70,7 @@ export function renderRoster(ctx: Ctx, selected: number): string {
   for (const h of st.horses) {
     const [label, cls] = taskLabel(h);
     html += `<div class="card ${h.id === selected ? 'selected' : ''}" data-horse="${h.id}">
-      <div class="card-top">${swatch(h)}<div><h3>${esc(h.name)}</h3><div class="meta">${esc(h.breed)} · ${h.age} yrs · ${h.sessions} sessions${h.wins ? ` · ${h.wins} win${h.wins > 1 ? 's' : ''}` : ''}</div></div>
+      <div class="card-top">${swatch(h)}<div><h3>${esc(h.name)}</h3><div class="meta">${esc(h.breed)} · ${h.age} yrs · ${h.sessions} session${h.sessions === 1 ? '' : 's'}${h.wins ? ` · ${h.wins} win${h.wins > 1 ? 's' : ''}` : ''}</div></div>
       <span class="status ${cls}" data-status="${h.id}">${label}</span></div>
       <div class="stats">${statBlock('Stamina', h.stats.stamina)}${statBlock('Speed', h.stats.speed)}${statBlock('Agility', h.stats.agility)}${statBlock('Temperament', h.stats.temperament)}</div>
       <div class="care-grid">${careBlock('Energy', h.energy, false, `e${h.id}`)}${careBlock('Hunger', h.hunger, true, `h${h.id}`)}${careBlock('Morale', h.morale, false, `m${h.id}`)}</div>

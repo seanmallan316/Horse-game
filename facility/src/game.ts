@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AudioEngine } from './audio/audio';
+import * as actions from './core/actions';
 import { checkConnectivity } from './core/actions';
 import type { Ctx } from './core/context';
 import { EventBus } from './core/events';
@@ -182,6 +183,8 @@ export class Game {
   }
 
   private skipSave = false;
+  /** Action API exposed for automated tests and debugging. */
+  readonly api = actions;
 
   private startAudio(): void {
     if (!this.audio.started) this.audio.start();
@@ -244,7 +247,7 @@ export class Game {
     this.rig.update(realDt);
     this.sim.update(realDt);
 
-    this.structures.update(realDt * Math.max(1, st.speed));
+    this.structures.update(realDt * Math.max(1, st.speed), this.rig.distance);
     this.horses.update(realDt, st.speed);
     this.dust.update(st.speed === 0 ? 0 : realDt * Math.min(st.speed, 2));
 

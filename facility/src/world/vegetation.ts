@@ -165,35 +165,25 @@ export function createVegetation(treeCount: number, seed = 1234): Vegetation {
   worldUV(hedgeGeom, 0.9);
   const hedgeSpots: [number, number, number][] = [];
   const H = HALF + 3.2;
-  for (let t = -H; t <= H; t += 1.6) {
-    hedgeSpots.push([t, -H, 0]);
-    hedgeSpots.push([-H, t, Math.PI / 2]);
-    hedgeSpots.push([H, t, Math.PI / 2]);
-    if (Math.abs(t) > 4) hedgeSpots.push([t, H, 0]);
+  const jit = (): number => (rand() - 0.5) * 0.5;
+  for (let t = -H; t <= H; t += 1.05) {
+    hedgeSpots.push([t + jit(), -H + jit(), 0]);
+    hedgeSpots.push([-H + jit(), t + jit(), Math.PI / 2]);
+    hedgeSpots.push([H + jit(), t + jit(), Math.PI / 2]);
+    if (Math.abs(t) > 4) hedgeSpots.push([t + jit(), H + jit(), 0]);
   }
   const hedges = new THREE.InstancedMesh(hedgeGeom, hedgeMat, hedgeSpots.length);
   hedgeSpots.forEach(([x, z, r], i) => {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r + (rand() - 0.5) * 0.4);
-    const s = 0.9 + rand() * 0.3;
-    m.compose(v.set(x, 0, z), q, sc.set(s, 0.9 + rand() * 0.45, s));
+    const s = 0.75 + rand() * 0.5;
+    m.compose(v.set(x, -0.1, z), q, sc.set(s, 0.85 + rand() * 0.7, s * (0.8 + rand() * 0.3)));
     hedges.setMatrixAt(i, m);
-    hedges.setColorAt(i, col.set(rand() < 0.5 ? '#3f6a2c' : '#4b7432').multiplyScalar(0.9 + rand() * 0.2));
+    const pal = ['#3f6a2c', '#4b7432', '#36602a', '#55793a'];
+    hedges.setColorAt(i, col.set(pal[Math.floor(rand() * pal.length)]).multiplyScalar(0.85 + rand() * 0.3));
   });
   hedges.castShadow = true;
   hedges.receiveShadow = true;
   group.add(hedges);
-
-  // gravel drive out of the south gap
-  const drive = new THREE.Mesh(
-    worldUV(new THREE.PlaneGeometry(5, 60).rotateX(-Math.PI / 2), 0.25),
-    new THREE.MeshStandardMaterial({ color: '#b9a888', roughness: 1 }),
-  );
-  drive.position.set(0, 0.02, H + 30);
-  drive.receiveShadow = true;
-  // follow the hills roughly by tilting the far part out of sight: keep short & flat
-  drive.scale.z = 0.25;
-  drive.position.z = H + 7.5;
-  group.add(drive);
 
   return {
     group,

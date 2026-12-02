@@ -38,8 +38,8 @@ const KEYS: Key[] = [
   { h: 12.5, sun: '#fff0d6', sunI: 3.2, hemiSky: '#b6cfee', hemiGround: '#5a4a2e', hemiI: 0.8, top: '#3f78c6', horizon: '#d9e5ee', fog: '#d8e1e4', exposure: 1.0 },
   { h: 16.2, sun: '#ffdcaa', sunI: 3.0, hemiSky: '#b0c8e6', hemiGround: '#5a4a2c', hemiI: 0.76, top: '#4479c2', horizon: '#ecdcc0', fog: '#e2d8c4', exposure: 1.0 },
   { h: 18.0, sun: '#ffb366', sunI: 2.7, hemiSky: '#b4b8d6', hemiGround: '#5c4428', hemiI: 0.68, top: '#5276bb', horizon: '#ffc07a', fog: '#efc392', exposure: 1.02 },
-  { h: 19.3, sun: '#ff9550', sunI: 1.6, hemiSky: '#9a8cb8', hemiGround: '#3c2e1e', hemiI: 0.6, top: '#3a4785', horizon: '#ff9a5a', fog: '#cf8c66', exposure: 1.08 },
-  { h: 20.3, sun: '#c86a7a', sunI: 0.45, hemiSky: '#4e4a7a', hemiGround: '#20181a', hemiI: 0.45, top: '#1c2450', horizon: '#7a4a68', fog: '#4a3a50', exposure: 1.0 },
+  { h: 19.3, sun: '#ffa862', sunI: 1.9, hemiSky: '#aa9cc4', hemiGround: '#46351f', hemiI: 0.72, top: '#40508e', horizon: '#ffa766', fog: '#d6966c', exposure: 1.12 },
+  { h: 20.3, sun: '#e08a62', sunI: 0.6, hemiSky: '#5a5486', hemiGround: '#20181a', hemiI: 0.5, top: '#1c2450', horizon: '#7a4a68', fog: '#4a3a50', exposure: 1.0 },
   { h: 21.4, ...NIGHT },
   { h: 24, ...NIGHT },
 ];
@@ -111,6 +111,13 @@ export function createLighting(scene: THREE.Scene, sky: Sky, lampMat: THREE.Mesh
       if (dir.y < 0.34) {
         dir.y = 0.34;
         dir.normalize();
+      }
+      // fit the shadow frustum to what the camera can see (whole play area when zoomed out)
+      const extent = THREE.MathUtils.clamp(camDist * 0.85, 22, 66);
+      if (Math.abs(extent - sc.right) > 0.5) {
+        sc.left = sc.bottom = -extent;
+        sc.right = sc.top = extent;
+        sc.updateProjectionMatrix();
       }
       sun.position.copy(focus).addScaledVector(dir, 200);
       sun.target.position.copy(focus);

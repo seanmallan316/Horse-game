@@ -7,11 +7,13 @@ let mats: ReturnType<typeof build> | null = null;
 function build() {
   return {
     siding: new THREE.MeshStandardMaterial({ map: woodTexture('#9a6438', 8, 'siding'), roughness: 0.86 }),
+    sidingUpper: new THREE.MeshStandardMaterial({ map: woodTexture('#9a6438', 8, 'siding'), roughness: 0.86 }),
     door: new THREE.MeshStandardMaterial({ map: woodTexture('#6a3a1e', 5, 'door'), roughness: 0.7 }),
     trim: new THREE.MeshStandardMaterial({ color: '#efe8d6', roughness: 0.6 }),
     darkWood: new THREE.MeshStandardMaterial({ map: woodTexture('#5a3a22', 4, 'dark'), roughness: 0.85 }),
     fenceWood: new THREE.MeshStandardMaterial({ map: woodTexture('#a57a4c', 3, 'fence'), roughness: 0.9 }),
     roof: new THREE.MeshStandardMaterial({ map: roofTexture('#355a40'), roughness: 0.48, metalness: 0.35 }),
+    roofTrim: new THREE.MeshStandardMaterial({ color: '#efe8d6', roughness: 0.6 }),
     concrete: new THREE.MeshStandardMaterial({ color: '#b8b0a2', roughness: 0.95 }),
     interior: new THREE.MeshStandardMaterial({ color: '#3a2816', roughness: 1 }),
     straw: new THREE.MeshStandardMaterial({ color: '#d8b964', roughness: 1 }),
@@ -103,4 +105,18 @@ export function applyGhost(root: THREE.Object3D, mat: THREE.Material): void {
       m.receiveShadow = false;
     }
   });
+}
+
+/** Fade all stable roofs (cutaway) — opacity 1 = solid. Shared materials, so one call per frame. */
+export function setRoofOpacity(opacity: number): void {
+  const M = materials();
+  const transparent = opacity < 0.99;
+  for (const m of [M.roof, M.roofTrim, M.sidingUpper]) {
+    if (m.transparent !== transparent) {
+      m.transparent = transparent;
+      m.depthWrite = !transparent;
+      m.needsUpdate = true;
+    }
+    m.opacity = opacity;
+  }
 }

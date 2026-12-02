@@ -119,3 +119,13 @@ facility/
 * Lighting is a pure function of the clock (`lighting.update(hours)`), and quality presets
   (shadow map size/softness, pixel ratio, particles, tree count, antialias) live in
   `renderer.ts` and are persisted separately from the save game.
+
+## Extra notes
+
+* **Roof cutaway.** Stable roofs and the walls above 2.45 m live in a `roof` group with their own
+  shared materials; `StructureView` fades them (and turns off their shadow casting) when the
+  camera zooms in, so stalls, doors and horses stay visible.
+* **Camera.** Perspective rig with a 32-degree FOV; pitch eases from 48 degrees (overview) to
+  30 degrees when zoomed in. The "Find" button makes the camera follow a horse until the player pans.
+* **Testing hook.** `window.__game` exposes the running `Game` (state, rig, `api` = actions) so
+  automated browser tests can drive and inspect the simulation.

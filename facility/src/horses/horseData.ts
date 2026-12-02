@@ -16,8 +16,8 @@ export const STARTER_HORSES: HorseSpec[] = [
   {
     name: 'Midnight Sonata',
     breed: 'Friesian Cross',
-    coat: '#1d1915',
-    mane: '#0c0a08',
+    coat: '#2b231d',
+    mane: '#100c0a',
     socks: false,
     blaze: false,
     age: 7,
@@ -49,7 +49,7 @@ const COATS: [string, string, string][] = [
   ['Grey', '#a9a59c', '#d8d4cb'],
   ['Palomino', '#c9a15a', '#efe3c4'],
   ['Buckskin', '#b98c50', '#1a130d'],
-  ['Black', '#1e1a16', '#0d0b09'],
+  ['Black', '#2b231d', '#100c0a'],
   ['Dun', '#a98a5c', '#3a2a1a'],
   ['Liver Chestnut', '#5a2d18', '#3a1a0c'],
 ];

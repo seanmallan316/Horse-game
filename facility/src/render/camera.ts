@@ -70,6 +70,9 @@ export class CameraRig {
   }
 
   private apply(): void {
+    // tilt towards the horizon when zoomed in for a more cinematic close-up
+    const z = THREE.MathUtils.clamp((this.distance - this.minDist) / (70 - this.minDist), 0, 1);
+    this.pitch = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(30, 48, z));
     const cp = Math.cos(this.pitch);
     this.camera.position.set(
       this.target.x + Math.sin(this.yaw) * cp * this.distance,

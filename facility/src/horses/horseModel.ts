@@ -76,51 +76,61 @@ export class HorseModel {
     this.root.add(this.body);
     this.body.position.y = 0;
 
-    // barrel
-    const barrel = add(this.body, geo('barrel', () => new THREE.CapsuleGeometry(0.33, 0.95, 6, 12).rotateX(Math.PI / 2)), coat, 0, 1.22, -0.02);
-    barrel.scale.set(0.86, 1.04, 1);
-    // hindquarters and shoulders
-    const hq = add(this.body, geo('hq', () => new THREE.SphereGeometry(0.37, 12, 10)), coat, 0, 1.27, -0.62);
-    hq.scale.set(0.95, 1.0, 1.05);
-    const sh = add(this.body, geo('sh', () => new THREE.SphereGeometry(0.34, 12, 10)), coat, 0, 1.24, 0.55);
-    sh.scale.set(0.9, 1.05, 1);
-    // chest
-    add(this.body, geo('chest', () => new THREE.SphereGeometry(0.27, 10, 8)), coat, 0, 1.08, 0.72);
+    // body: a lathe profile along Z gives a smooth barrel from buttock to chest
+    const bodyGeom = geo('bodyLathe', () => {
+      const prof: [number, number][] = [
+        [0.02, -0.92], [0.2, -0.88], [0.31, -0.78], [0.37, -0.6], [0.37, -0.35], [0.35, -0.1],
+        [0.35, 0.15], [0.36, 0.4], [0.35, 0.6], [0.29, 0.8], [0.16, 0.92], [0.02, 0.96],
+      ];
+      const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 16);
+      g.rotateX(Math.PI / 2);
+      return g;
+    });
+    const barrel = add(this.body, bodyGeom, coat, 0, 1.2, -0.02);
+    barrel.scale.set(0.8, 1, 1);
+    // croup and withers bumps, slightly flattened so they blend into the barrel
+    const hq = add(this.body, geo('hq', () => new THREE.SphereGeometry(0.3, 14, 10)), coat, 0, 1.33, -0.52);
+    hq.scale.set(0.98, 0.72, 1.25);
+    const wi = add(this.body, geo('wi', () => new THREE.SphereGeometry(0.22, 12, 8)), coat, 0, 1.4, 0.42);
+    wi.scale.set(0.8, 0.7, 1.4);
+    add(this.body, geo('chest', () => new THREE.SphereGeometry(0.24, 12, 8)), coat, 0, 1.08, 0.7).scale.set(1.05, 1.1, 0.9);
 
-    // neck
-    this.neck.position.set(0, 1.42, 0.72);
+    // neck: deep, laterally flattened, set forward at ~45 degrees
+    this.neck.position.set(0, 1.32, 0.66);
     this.body.add(this.neck);
-    const neckMesh = add(this.neck, geo('neck', () => new THREE.CylinderGeometry(0.15, 0.25, 0.9, 10).translate(0, 0.45, 0)), coat);
-    neckMesh.rotation.x = 0.68;
-    neckMesh.scale.set(0.8, 1, 1.15);
+    const neckMesh = add(this.neck, geo('neck', () => new THREE.CylinderGeometry(0.14, 0.26, 0.86, 12).translate(0, 0.43, 0)), coat);
+    neckMesh.rotation.x = 0.74;
+    neckMesh.scale.set(0.6, 1, 1.12);
     // mane along the crest
-    const maneMesh = add(this.neck, geo('mane', () => new THREE.BoxGeometry(0.07, 0.9, 0.12).translate(0, 0.45, 0)), mane, 0, 0.06, -0.12);
-    maneMesh.rotation.x = 0.68;
-    // forelock / head
-    this.head.position.set(0, 0.68, 0.6);
+    const maneMesh = add(this.neck, geo('mane', () => new THREE.BoxGeometry(0.06, 0.84, 0.1).translate(0, 0.42, 0)), mane, 0, 0.12, -0.2);
+    maneMesh.rotation.x = 0.74;
+    // head
+    this.head.position.set(0, 0.62, 0.6);
     this.neck.add(this.head);
-    const skull = add(this.head, geo('skull', () => new THREE.CylinderGeometry(0.15, 0.1, 0.62, 9).translate(0, -0.31, 0)), coat);
-    skull.rotation.x = -0.93;
-    skull.scale.set(0.85, 1, 1.15);
-    const muzzle = add(this.head, geo('muzzle', () => new THREE.SphereGeometry(0.11, 9, 7)), muzzleMat, 0, -0.37, 0.5);
-    muzzle.scale.set(0.95, 0.9, 1.1);
+    const cheek = add(this.head, geo('cheek', () => new THREE.SphereGeometry(0.15, 12, 8)), coat, 0, -0.05, 0.02);
+    cheek.scale.set(0.72, 1, 1.15);
+    const skull = add(this.head, geo('skull', () => new THREE.CylinderGeometry(0.135, 0.095, 0.58, 10).translate(0, -0.29, 0)), coat);
+    skull.rotation.x = -0.98;
+    skull.scale.set(0.74, 1, 1.25);
+    const muzzle = add(this.head, geo('muzzle', () => new THREE.SphereGeometry(0.115, 10, 8)), muzzleMat, 0, -0.34, 0.47);
+    muzzle.scale.set(0.82, 0.9, 1.1);
     if (look.blaze) {
-      const blaze = add(this.head, geo('blaze', () => new THREE.BoxGeometry(0.06, 0.02, 0.5)), white, 0, 0.0, 0.25);
-      blaze.rotation.x = 0.64;
-      blaze.position.set(0, -0.09, 0.33);
+      const blaze = add(this.head, geo('blaze', () => new THREE.BoxGeometry(0.06, 0.02, 0.48)), white, 0, 0.0, 0.25);
+      blaze.rotation.x = 0.59;
+      blaze.position.set(0, -0.06, 0.31);
     }
     for (const s of [-1, 1]) {
-      add(this.head, geo('eye', () => new THREE.SphereGeometry(0.03, 6, 5)), dark, s * 0.11, 0.02, 0.1);
-      const ear = add(this.head, geo('ear', () => new THREE.ConeGeometry(0.045, 0.16, 5)), coat, s * 0.07, 0.15, -0.02);
-      ear.rotation.z = -s * 0.25;
-      ear.rotation.x = -0.15;
+      add(this.head, geo('eye', () => new THREE.SphereGeometry(0.028, 6, 5)), dark, s * 0.095, 0.0, 0.1);
+      const ear = add(this.head, geo('ear', () => new THREE.ConeGeometry(0.045, 0.17, 6)), coat, s * 0.065, 0.15, -0.04);
+      ear.rotation.z = -s * 0.22;
+      ear.rotation.x = -0.25;
     }
-    const forelock = add(this.head, geo('forelock', () => new THREE.BoxGeometry(0.08, 0.16, 0.05)), mane, 0, 0.08, 0.06);
-    forelock.rotation.x = 0.4;
-    // bridle noseband + cheek piece
-    const nose = add(this.head, geo('nose', () => new THREE.TorusGeometry(0.115, 0.014, 5, 12)), leather, 0, -0.27, 0.36);
-    nose.rotation.x = 0.64;
-    nose.scale.set(1, 1.15, 1);
+    const forelock = add(this.head, geo('forelock', () => new THREE.BoxGeometry(0.08, 0.16, 0.05)), mane, 0, 0.07, 0.07);
+    forelock.rotation.x = 0.5;
+    // bridle noseband
+    const nose = add(this.head, geo('nose', () => new THREE.TorusGeometry(0.1, 0.014, 5, 14)), leather, 0, -0.26, 0.36);
+    nose.rotation.x = 0.59;
+    nose.scale.set(0.85, 1.25, 1);
 
     // tail
     this.tail.position.set(0, 1.42, -0.95);
@@ -139,36 +149,44 @@ export class HorseModel {
     ];
     legDefs.forEach(([front, side], i) => {
       const hip = new THREE.Group();
-      hip.position.set(side * 0.19, front ? 1.08 : 1.12, front ? 0.56 : -0.64);
+      hip.position.set(side * 0.17, front ? 1.08 : 1.12, front ? 0.55 : -0.6);
       this.body.add(hip);
       const upperLen = front ? 0.5 : 0.54;
-      const upper = add(
-        hip,
-        geo(front ? 'fu' : 'hu', () => new THREE.CylinderGeometry(front ? 0.085 : 0.11, front ? 0.07 : 0.075, upperLen, 8).translate(0, -upperLen / 2, 0)),
-        coat,
-      );
-      if (!front) upper.scale.set(1, 1, 1.4);
+      // tapered upper leg (forearm / gaskin + thigh) as a lathe
+      const upperGeom = geo(front ? 'fu2' : 'hu2', () => {
+        const prof: [number, number][] = front
+          ? [[0.001, 0.16], [0.12, 0.12], [0.125, -0.02], [0.1, -0.2], [0.072, -0.4], [0.062, -upperLen], [0.001, -upperLen - 0.01]]
+          : [[0.001, 0.2], [0.17, 0.14], [0.18, -0.04], [0.14, -0.22], [0.085, -0.42], [0.066, -upperLen], [0.001, -upperLen - 0.01]];
+        return new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)).reverse(), 10);
+      });
+      const upper = add(hip, upperGeom, coat);
+      upper.scale.set(front ? 0.8 : 0.66, 1, front ? 1.05 : 1.35);
       const knee = new THREE.Group();
       knee.position.y = -upperLen;
       hip.add(knee);
+      add(knee, geo('kneeJ', () => new THREE.SphereGeometry(0.06, 8, 6)), coat).scale.set(0.9, 1, 1.05);
       const lowerLen = front ? 0.5 : 0.48;
-      add(
-        knee,
-        geo('lower' + lowerLen, () => new THREE.CylinderGeometry(0.048, 0.043, lowerLen, 7).translate(0, -lowerLen / 2, 0)),
-        look.socks ? white : coat,
-      );
-      add(knee, geo('fetlock', () => new THREE.SphereGeometry(0.058, 7, 5)), look.socks ? white : coat, 0, -lowerLen + 0.02, 0);
-      const hoofMesh = add(knee, geo('hoof', () => new THREE.CylinderGeometry(0.055, 0.07, 0.09, 8)), hoof, 0, -lowerLen - 0.03, 0.01);
+      add(knee, geo('lower' + lowerLen, () => new THREE.CylinderGeometry(0.046, 0.04, lowerLen, 8).translate(0, -lowerLen / 2, 0)), coat);
+      if (look.socks) {
+        add(knee, geo('sock' + lowerLen, () => new THREE.CylinderGeometry(0.047, 0.05, 0.2, 8).translate(0, -lowerLen + 0.1, 0)), white);
+      }
+      add(knee, geo('fetlock', () => new THREE.SphereGeometry(0.056, 8, 6)), look.socks ? white : coat, 0, -lowerLen + 0.02, -0.005);
+      const hoofMesh = add(knee, geo('hoof', () => new THREE.CylinderGeometry(0.05, 0.068, 0.09, 10)), hoof, 0, -lowerLen - 0.03, 0.012);
       hoofMesh.scale.z = 1.15;
       this.legs.push({ hip, knee, front, side, offset: 0, lastPhase: 0 });
       void i;
     });
 
-    // training tack (saddle pad + saddle), toggled by the view
-    const padMesh = add(this.tack, geo('pad', () => new THREE.BoxGeometry(0.76, 0.04, 0.62)), pad, 0, 1.56, 0.12);
-    padMesh.scale.set(1, 1, 1);
-    add(this.tack, geo('saddle', () => new THREE.BoxGeometry(0.5, 0.1, 0.46)), leather, 0, 1.6, 0.12);
-    add(this.tack, geo('girth', () => new THREE.BoxGeometry(0.72, 0.06, 0.1)), leather, 0, 1.2, 0.18).scale.set(1, 1, 1);
+    // training tack: saddle pad and saddle draped over the barrel, girth strap around it
+    const drape = (r: number, len: number, arc: number, key: string): THREE.BufferGeometry =>
+      geo(key, () => new THREE.CylinderGeometry(r, r, len, 16, 1, true, Math.PI - arc / 2, arc).rotateX(Math.PI / 2));
+    const padMesh = add(this.tack, drape(0.392, 0.62, 2.3, 'pad'), pad, 0, 1.2, 0.14);
+    padMesh.scale.set(0.82, 1, 1);
+    const saddle = add(this.tack, drape(0.405, 0.42, 1.5, 'saddle'), leather, 0, 1.2, 0.14);
+    saddle.scale.set(0.82, 1, 1);
+    const girth = add(this.tack, drape(0.385, 0.07, Math.PI * 2, 'girth'), leather, 0, 1.2, 0.3);
+    girth.scale.set(0.82, 1, 1);
+    for (const m of [padMesh, saddle, girth]) (m.material as THREE.Material).side = THREE.DoubleSide;
     this.tack.visible = false;
     this.body.add(this.tack);
   }

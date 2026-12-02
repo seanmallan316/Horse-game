@@ -41,7 +41,7 @@ export function enterCompetition(ctx: Ctx, id: number): CompetitionResult | null
   changeFunds(ctx, -COMPETITION_ENTRY_FEE, `Show entry: ${h.name}`);
   const myScore = performanceScore(h) + gaussian(ctx.rand) * 5;
   const rep = ctx.state.reputation;
-  const rivalBase = 34 + rep * 0.22;
+  const rivalBase = 38 + rep * 0.3;
   const names = RIVALS.slice().sort(() => ctx.rand() - 0.5).slice(0, 7);
   const field = names.map((name) => ({ name, score: rivalBase + gaussian(ctx.rand) * 7, mine: false }));
   field.push({ name: h.name, score: myScore, mine: true });

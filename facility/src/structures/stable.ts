@@ -6,6 +6,7 @@ export interface StableMesh {
   group: THREE.Group;
   /** lower stall door pivots, index = stall */
   doors: THREE.Object3D[];
+  roof: THREE.Group | null;
 }
 
 const WALL_FRONT_Z = 0.6;
@@ -27,13 +28,23 @@ export function createStable(): StableMesh {
   pad.castShadow = false;
   g.add(pad);
 
-  // back wall
-  g.add(box(8, roofY(WALL_BACK_Z), 0.16, M.siding, 0, roofY(WALL_BACK_Z) / 2, WALL_BACK_Z + 0.08, 0.42));
+  // roof group (roof planes + upper walls) so the view can fade it for a cutaway when zoomed in
+  const roof = new THREE.Group();
+  roof.userData.roof = true;
+  g.add(roof);
+  const LOW = 2.45; // walls below this height stay solid in cutaway mode
+  const midZ = (WALL_BACK_Z + WALL_FRONT_Z) / 2;
+  const depth = WALL_FRONT_Z - WALL_BACK_Z;
 
-  // gable side walls (extruded pentagon in the Z/Y plane)
+  // back wall
+  g.add(box(8, LOW, 0.16, M.siding, 0, LOW / 2, WALL_BACK_Z + 0.08, 0.42));
+  const backTop = roofY(WALL_BACK_Z);
+  roof.add(box(8, backTop - LOW, 0.16, M.sidingUpper, 0, LOW + (backTop - LOW) / 2, WALL_BACK_Z + 0.08, 0.42));
+
+  // side walls: solid lower part + gable (extruded pentagon in the Z/Y plane) above
   const shape = new THREE.Shape();
-  shape.moveTo(WALL_BACK_Z, 0);
-  shape.lineTo(WALL_FRONT_Z, 0);
+  shape.moveTo(WALL_BACK_Z, LOW);
+  shape.lineTo(WALL_FRONT_Z, LOW);
   shape.lineTo(WALL_FRONT_Z, roofY(WALL_FRONT_Z));
   shape.lineTo(RIDGE_Z, RIDGE_Y);
   shape.lineTo(WALL_BACK_Z, roofY(WALL_BACK_Z));
@@ -43,10 +54,11 @@ export function createStable(): StableMesh {
   sideGeom.computeVertexNormals();
   worldUV(sideGeom, 0.42);
   for (const sx of [-4 + 0.16, 4]) {
-    const side = new THREE.Mesh(sideGeom, M.siding);
+    const side = new THREE.Mesh(sideGeom, M.sidingUpper);
     side.position.x = sx;
     side.castShadow = side.receiveShadow = true;
-    g.add(side);
+    roof.add(side);
+    g.add(box(0.16, LOW, depth, M.siding, sx - 0.08, LOW / 2, midZ, 0.42));
   }
 
   // front wall with 4 door openings (1.0 m wide, 2.2 m tall)
@@ -61,15 +73,14 @@ export function createStable(): StableMesh {
     x0 = cx + doorW / 2;
   }
   g.add(box(4 - x0, doorH, 0.16, M.siding, (4 + x0) / 2, doorH / 2, fz, 0.42));
-  g.add(box(8, frontH - doorH, 0.16, M.siding, 0, doorH + (frontH - doorH) / 2, fz, 0.42));
+  g.add(box(8, LOW - doorH, 0.16, M.siding, 0, doorH + (LOW - doorH) / 2, fz, 0.42));
+  roof.add(box(8, frontH - LOW, 0.16, M.sidingUpper, 0, LOW + (frontH - LOW) / 2, fz, 0.42));
 
   // interior: straw bedding, partitions, dark back
   const straw = box(7.7, 0.05, 3.4, M.straw, 0, 0.19, (WALL_BACK_Z + WALL_FRONT_Z) / 2);
   straw.castShadow = false;
   g.add(straw);
-  for (const px of [-2, 0, 2]) g.add(box(0.1, 2.3, 3.4, M.darkWood, px, 1.15, (WALL_BACK_Z + WALL_FRONT_Z) / 2, 0.42));
-  const ceil = box(7.7, 0.05, 3.5, M.interior, 0, 2.6, (WALL_BACK_Z + WALL_FRONT_Z) / 2);
-  g.add(ceil);
+  for (const px of [-2, 0, 2]) g.add(box(0.1, 2.3, 3.4, M.darkWood, px, 1.15, midZ, 0.42));
 
   const doors: THREE.Object3D[] = [];
   for (const cx of STALL_X) {
@@ -138,27 +149,27 @@ export function createStable(): StableMesh {
     const dir = zTo > zFrom ? 1 : -1;
     m.rotation.x = dir * Math.atan(SLOPE);
     m.castShadow = m.receiveShadow = true;
-    g.add(m);
+    roof.add(m);
     // fascia board on the low edge
     const fy = roofY(zTo);
-    const fascia = box(8.62, 0.16, 0.05, M.trim, 0, fy + 0.02, zTo + dir * 0.03, 1);
-    g.add(fascia);
+    const fascia = box(8.62, 0.16, 0.05, M.roofTrim, 0, fy + 0.02, zTo + dir * 0.03, 1);
+    roof.add(fascia);
   };
   addRoof(RIDGE_Z, OVERHANG_Z + 0.1);
   addRoof(RIDGE_Z, WALL_BACK_Z - 0.35);
   const ridge = box(8.7, 0.12, 0.3, M.roof, 0, RIDGE_Y + 0.14, RIDGE_Z);
-  g.add(ridge);
+  roof.add(ridge);
 
   // cupola with weathervane
-  g.add(box(0.9, 0.7, 0.9, M.trim, 0, RIDGE_Y + 0.5, RIDGE_Z, 1));
+  roof.add(box(0.9, 0.7, 0.9, M.roofTrim, 0, RIDGE_Y + 0.5, RIDGE_Z, 1));
   const cupRoof = new THREE.Mesh(new THREE.ConeGeometry(0.78, 0.6, 4), M.roof);
   cupRoof.rotation.y = Math.PI / 4;
   cupRoof.position.set(0, RIDGE_Y + 1.15, RIDGE_Z);
   cupRoof.castShadow = true;
-  g.add(cupRoof);
-  const vane = box(0.03, 0.6, 0.03, M.brass, 0, RIDGE_Y + 1.7, RIDGE_Z);
-  g.add(vane);
-  g.add(box(0.5, 0.12, 0.02, M.brass, 0.05, RIDGE_Y + 1.85, RIDGE_Z));
+  roof.add(cupRoof);
+  const vane = box(0.03, 0.6, 0.03, M.roofTrim, 0, RIDGE_Y + 1.7, RIDGE_Z);
+  roof.add(vane);
+  roof.add(box(0.5, 0.12, 0.02, M.roofTrim, 0.05, RIDGE_Y + 1.85, RIDGE_Z));
 
   // lanterns on the posts
   for (const px of [-2, 2]) {
@@ -168,5 +179,5 @@ export function createStable(): StableMesh {
     g.add(box(0.24, 0.05, 0.24, M.darkWood, px, postH - 0.35, OVERHANG_Z - 0.02, 1));
   }
 
-  return { group: g, doors };
+  return { group: g, doors, roof };
 }

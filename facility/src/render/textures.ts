@@ -107,7 +107,7 @@ export function dirtTexture(): THREE.CanvasTexture {
       const n = tileNoise(x, y, S, S, 0.05, 4);
       const f = valueNoise(x * 0.9, y * 0.9);
       const t = n * 0.75 + f * 0.25;
-      return [Math.round(112 + t * 50), Math.round(84 + t * 38), Math.round(56 + t * 26)];
+      return [Math.round(124 + t * 46), Math.round(100 + t * 38), Math.round(74 + t * 30)];
     });
     const rand = mulberry32(5);
     for (let i = 0; i < 260; i++) {
