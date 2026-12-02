@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Outfit } from '../core/types';
+import type { HorseType, Outfit } from '../core/types';
+import { PROPORTIONS, typeOf } from './breeds';
 import type { Gait } from '../core/types';
 import { CANTER_SPEED, TROT_SPEED, WALK_SPEED } from '../core/constants';
 import { dappleTexture } from '../render/textures';
@@ -14,6 +15,8 @@ export interface HorseLook {
   pattern?: 'solid' | 'dapple';
   unicorn?: boolean;
   outfit?: Outfit;
+  type?: HorseType;
+  breed?: string;
 }
 
 /** Common interface for the procedural and the authored (GLB) horse. */
@@ -244,7 +247,15 @@ export class HorseModel implements HorseRig {
       horn.rotation.x = 0.5;
     }
     this.setOutfit(look.outfit);
+    // body type: overall size, leg length and width (feet stay on the ground)
+    const P = PROPORTIONS[typeOf(look)];
+    this.body.scale.set(P.size * P.width, P.size, P.size);
+    for (const l of this.legs) l.hip.scale.y = P.legs;
+    this.lift = -(1 - P.legs) * 1.1 * P.size;
+    this.tail.rotation.x -= P.tail;
   }
+
+  private lift = 0;
 
   private extras: { blanket: THREE.Mesh; bow: THREE.Mesh; crown: THREE.Mesh; hat: THREE.Mesh; rugMat: THREE.MeshStandardMaterial; bowMat: THREE.MeshStandardMaterial } | null = null;
   private outfit: Outfit = {};
@@ -359,7 +370,7 @@ export class HorseModel implements HorseRig {
     // body motion
     const ph = this.phase * Math.PI * 2;
     const bobFreq = this.gaitBlend === 'canter' ? 1 : 2;
-    this.body.position.y = -Math.abs(Math.sin(ph * bobFreq * 0.5)) * G.bob * a * 1.4 + G.bob * a * 0.6;
+    this.body.position.y = this.lift - Math.abs(Math.sin(ph * bobFreq * 0.5)) * G.bob * a * 1.4 + G.bob * a * 0.6;
     this.body.rotation.x = Math.sin(ph) * G.pitch * a;
     if (this.jump > 0) this.body.rotation.x = -0.38 * Math.cos(this.jump * Math.PI);
 

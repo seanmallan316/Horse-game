@@ -109,6 +109,19 @@ export class Simulation {
       }
     }
     // morning business: boarders, births, healing
+    // the hens lay their eggs in the morning; farm friends cheer everyone up a little
+    if (prevHour < 7 && hour >= 7) {
+      let laid = 0;
+      for (const s of st.structures) {
+        if (s.kind !== 'coop') continue;
+        const before = s.eggs ?? 0;
+        s.eggs = Math.min(8, before + 3);
+        laid += s.eggs - before;
+      }
+      if (laid) ctx.bus.emit('toast', { text: S.friends.eggs(laid), kind: 'good' });
+      const kinds = new Set(st.structures.filter((s) => s.kind === 'coop' || s.kind === 'goatpen' || s.kind === 'hutch' || s.kind === 'duckpond').map((s) => s.kind)).size;
+      if (kinds) for (const h of st.horses) h.morale = clamp(h.morale + kinds, 0, 100);
+    }
     if (prevHour < 9 && hour >= 9) {
       dailyBoarding(ctx);
       dailyBreeding(ctx);

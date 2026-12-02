@@ -31,8 +31,8 @@ export function addSnowCap(mat: THREE.Material): void {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vSnowUp;\nvarying vec3 vSnowW;\nuniform float uSnowCap;')
       .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
+        '#include <color_fragment>',
+        `#include <color_fragment>
 {
   float sn = fract(sin(dot(floor(vSnowW.xz * 6.0), vec2(12.9898, 78.233))) * 43758.5453);
   float capK = smoothstep(0.45 + sn * 0.15, 0.8, vSnowUp) * uSnowCap;

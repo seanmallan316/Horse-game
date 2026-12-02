@@ -4,6 +4,7 @@ import { bump } from '../core/progress';
 import { clamp } from '../core/rng';
 import type { Horse, VenuePref } from '../core/types';
 import { startTraining } from '../horses/horseAI';
+import { typeOf } from '../horses/breeds';
 import { S } from '../ui/strings';
 import { dayOf, isWeekend } from './clock';
 
@@ -14,7 +15,8 @@ export const WALK_MINUTES = 45;
 function calmHorse(ctx: Ctx): Horse | undefined {
   return ctx.state.horses
     .filter((h) => !h.boarder && h.growDays <= 0 && h.injuryDays <= 0 && h.task === 'resting' && h.energy >= 50 && h.stats.temperament >= 50 && !h.retired)
-    .sort((a, b) => b.stats.temperament - a.stats.temperament)[0];
+    // ponies are the best lesson horses
+    .sort((a, b) => b.stats.temperament + (typeOf(b) === 'pony' ? 25 : 0) - (a.stats.temperament + (typeOf(a) === 'pony' ? 25 : 0)))[0];
 }
 
 /**

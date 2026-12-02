@@ -20,16 +20,17 @@ import { startBreeding } from '../breeding/breeding';
 import { enterCompetition, ordinal } from '../sim/competition';
 import { formatClock, formatDate, hourOf } from '../sim/clock';
 import { computeRating } from '../sim/rating';
-import { BUILD_ORDER, DECOR_ORDER, DEFS } from '../structures/defs';
+import { BUILD_ORDER, DECOR_ORDER, DEFS, FRIEND_ORDER } from '../structures/defs';
 import { WEATHER_LABEL } from '../weather/weather';
 import { CREST, esc, GUIDE_PICS, ICONS } from './icons';
 import { S } from './strings';
 import { seasonOf } from '../world/seasons';
 import { nextStep } from './nextStep';
 import { canSpeak, speak } from './speech';
-import { STICKERS } from '../core/progress';
+import { bump, STICKERS } from '../core/progress';
 import { JOB_REWARD, JOBS, jobProgress } from '../core/jobs';
 import { practiseTrick, type Trick } from '../horses/tricks';
+import { ROOF_COLOURS, WALL_COLOURS } from '../structures/paint';
 import { renameHorse } from '../core/actions';
 import {
   PANEL_ICONS,
@@ -149,6 +150,14 @@ export class HUD {
       b.classList.add('tap-pop');
     });
     window.addEventListener('keydown', (e) => this.onEscape(e));
+    for (const ev of ['pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(
+        ev,
+        () => {
+          this.lastActivity = performance.now();
+          this.idleHinted = false;
+        },
+        { passive: true },
+      );
     bus.on('funds', () => this.updateFunds());
     bus.on('connectivity', (w) => {
       this.warnings = w;
@@ -337,6 +346,12 @@ export class HUD {
     this.palette.id = 'palette';
     this.root.appendChild(this.palette);
     this.palette.addEventListener('click', (e) => {
+      const tb = (e.target as HTMLElement).closest<HTMLElement>('[data-paltab]');
+      if (tb) {
+        this.palTab = tb.dataset.paltab as 'build' | 'friends' | 'pretty';
+        this.renderPalette();
+        return;
+      }
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-build]');
       if (!b || b.disabled) return;
       this.palette.classList.add('hidden');
@@ -353,6 +368,11 @@ export class HUD {
     );
   }
 
+  private palTab: 'build' | 'friends' | 'pretty' = 'build';
+  private goalUntil = 0;
+  private lastActivity = performance.now();
+  private idleHinted = false;
+
   private renderPalette(): void {
     if (!this.palette) return;
     const st = this.host.ctx.state;
@@ -365,10 +385,18 @@ export class HUD {
           <span class="meta">${esc(d.description)}</span>${d.decor ? '' : `<span class="meta dim">${S.build.size(d.w, d.d, fmtMoney(d.upkeep))}</span>`}</span>
           <span class="pi-cost">${locked ? `${ICONS.lock} ${S.build.locked(d.minRating ?? 0)}` : d.decor && (st.freeDecor ?? 0) > 0 ? `<b class="free-tag">${S.build.freeDecor(st.freeDecor ?? 0)}</b>` : fmtMoney(d.cost)}</span></button>`;
     };
+    const B = S.build;
+    const tab = this.palTab;
+    const tabs = `<div class="seg pal-tabs">${(['build', 'friends', 'pretty'] as const)
+      .map((t) => `<button data-paltab="${t}" class="${tab === t ? 'on' : ''}">${t === 'build' ? ICONS.stable : t === 'friends' ? ICONS.coop : ICONS.flowerbed}${t === 'build' ? B.tabBuild : t === 'friends' ? B.tabFriends : B.tabPretty}</button>`)
+      .join('')}</div>`;
     this.palette.innerHTML =
-      `<div class="pal-title">${S.build.title}</div>` +
-      BUILD_ORDER.map(item).join('') +
-      `<div class="pal-title small">${S.build.decorTitle} <span class="meta">${S.build.decorNote}</span></div><div class="decor-row">${DECOR_ORDER.map(item).join('')}</div>`;
+      `<div class="pal-title">${B.title}</div>${tabs}` +
+      (tab === 'build'
+        ? BUILD_ORDER.map(item).join('')
+        : tab === 'friends'
+          ? `<p class="pal-note">${B.friendsNote}</p>${FRIEND_ORDER.map(item).join('')}`
+          : `<p class="pal-note">${B.decorNote}</p><div class="decor-row">${DECOR_ORDER.map(item).join('')}</div>`);
   }
 
   setToolActive(t: ToolId): void {
@@ -966,6 +994,43 @@ export class HUD {
     return false;
   }
 
+  /** A little "Paint" button that pops up where a building was tapped. */
+  paintChip(id: number, x: number, y: number): void {
+    this.root.querySelector('.paint-chip')?.remove();
+    const el = this.div('paint-chip');
+    el.innerHTML = `<button class="btn gold">${ICONS.paint}${S.paint.button}</button>`;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    this.root.appendChild(el);
+    el.querySelector('button')!.addEventListener('click', () => {
+      el.remove();
+      this.paintCard(id);
+    });
+    setTimeout(() => el.remove(), 4000);
+  }
+
+  /** Paint card: 8 wall colours and 8 roof colours, applied straight away. */
+  paintCard(id: number): void {
+    const ctx = this.host.ctx;
+    const s = ctx.state.structures.find((x) => x.id === id);
+    if (!s) return;
+    const P = S.paint;
+    const row = (part: 'wall' | 'roof', cols: string[]): string =>
+      `<div class="paint-row"><b>${part === 'wall' ? P.walls : P.roof}</b><div class="swatches">${cols.map((c) => `<button class="wr-swatch ${s.paint?.[part] === c ? 'on' : ''}" data-part="${part}" data-col="${c}" style="--c:${c}" aria-label="${part} ${c}"></button>`).join('')}<button class="btn small" data-part="${part}" data-col="">${P.reset}</button></div></div>`;
+    const w = this.modal(P.title(DEFS[s.kind].name), `${row('wall', WALL_COLOURS)}${s.kind === 'goatpen' ? '' : ''}${row('roof', ROOF_COLOURS)}`, [{ label: P.done, cls: 'primary big' }]);
+    w.classList.add('paint');
+    w.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-part]');
+      if (!b) return;
+      const part = b.dataset.part as 'wall' | 'roof';
+      s.paint = { ...(s.paint ?? {}), [part]: b.dataset.col || null };
+      ctx.bus.emit('paintChanged', s.id);
+      w.querySelectorAll<HTMLElement>(`[data-part="${part}"].wr-swatch`).forEach((x) => x.classList.toggle('on', x.dataset.col === b.dataset.col));
+      this.host.sfx('star');
+      bump(ctx, 'paints');
+    });
+  }
+
   /** Result card after a Talent show. */
   talentResult(name: string, tricks: string, money: string): void {
     const T = S.tricks;
@@ -1078,7 +1143,17 @@ export class HUD {
         this.el.goal.classList.remove('pop');
         void this.el.goal.offsetWidth;
         this.el.goal.classList.add('pop');
+        this.goalUntil = performance.now() + 8000;
       }
+      // the hint only shows when it is new, or when the player seems stuck (idle a while); then it fades
+      const now = performance.now();
+      const idle = now - this.lastActivity > 30_000;
+      // once per quiet spell: a gentle reminder for 8 s, then it fades again
+      if (idle && !this.idleHinted) {
+        this.idleHinted = true;
+        this.goalUntil = now + 8000;
+      }
+      this.el.goal.classList.toggle('goal-hidden', now > this.goalUntil);
       if (this.panel === 'roster' && !this.dirtyPanel) refreshRoster(this.panelBody, this.host.ctx);
       if (this.panel === 'staff' && !this.dirtyPanel) refreshStaff(this.panelBody, this.host.ctx);
     }

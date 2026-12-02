@@ -5,6 +5,7 @@ import type { Trophy } from '../core/types';
 import { assets, cloneWithMaterials, type VegetationAsset } from '../assets/assets';
 import { registerStructureMaterials } from '../structures/materials';
 import { heightAt } from './terrain';
+import { mergeByColour } from '../render/colorMerge';
 
 interface Pet {
   kind: 'dog' | 'cat';
@@ -94,6 +95,9 @@ export class WorldDecor {
       place(i % 2 ? 'rocks' : 'mushrooms', Math.cos(a) * r, Math.sin(a) * r, this.rand() * 6, 0.7 + this.rand() * 0.6);
     }
     if (lamps.length) registerStructureMaterials([], lamps);
+    // all the still scenery above shares a few vertex-coloured meshes (the windmill sails keep turning)
+    const keep = new Set<THREE.Object3D>(lamps);
+    mergeByColour(this.group, (o) => keep.has(o) || o === this.spin || o.name.toLowerCase().startsWith('lamp'));
 
     // trophy display next to the entrance
     this.trophyShelf.position.set(9.5, 0, H + 5);

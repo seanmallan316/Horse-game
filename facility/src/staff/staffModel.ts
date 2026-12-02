@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { StaffRole } from '../core/types';
 import { assets, type CharacterAsset } from '../assets/assets';
+import { mergeSkinned } from '../render/colorMerge';
 
 /** Common interface for procedural and authored (GLB) people. */
 export interface PersonRig {
@@ -233,6 +234,8 @@ export class GltfPerson implements PersonRig {
       });
       m.material = Array.isArray(m.material) ? list : list[0];
     });
+    // one draw call for the body instead of one per colour (accessories stay separate for toggling)
+    mergeSkinned(model);
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of asset.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
     this.play('idle');

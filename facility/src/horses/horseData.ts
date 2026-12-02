@@ -1,4 +1,6 @@
-import type { HorseSpec, Sex } from '../core/types';
+import { TYPE_BREEDS, TYPE_PRICE, TYPE_STATS, typeOf } from './breeds';
+import { S } from '../ui/strings';
+import type { HorseSpec, HorseType, Sex } from '../core/types';
 import { clamp } from '../core/rng';
 import { phenotype, randomGenotype } from '../breeding/genetics';
 
@@ -56,7 +58,7 @@ const NAMES = [
   'Biscuit', 'Wren Song', 'Golden Fern', 'Northern Ember', 'Velvet Storm', 'Quill', 'Seabright', 'Calico Jack',
   'Bellwether', 'Odessa Lane', 'Kestrel', 'Sorrel Ridge', 'Ivory Tide', 'Maple Reign', 'Foxglove', 'Admiral Fitz',
 ];
-const BREEDS = ['Hanoverian', 'Thoroughbred', 'Quarter Horse', 'Irish Sport Horse', 'Morgan', 'Arabian', 'Connemara Cross', 'Warmblood', 'Trakehner', 'Oldenburg'];
+const BREEDS = TYPE_BREEDS.riding;
 const OWNERS = [
   'Mrs. Ashworth', 'Mr. Pemberton', 'Lady Fairhaven', 'Dr. Okafor', 'The Whitcombe Family', 'Ms. Delacroix', 'Col. Hargreaves',
   'Mr. & Mrs. Tanaka', 'Sir Reginald Moss', 'Ms. Lindqvist', 'Mrs. Castellano', 'Mr. Abernathy', 'Countess Valmont', 'Dr. Rhys-Evans',
@@ -78,7 +80,7 @@ export function randomHorse(rand: () => number, reputation: number, quality = 0)
   const ph = phenotype(genes);
   const blaze = rand() < 0.45;
   const sex: Sex = rand() < 0.55 ? 'mare' : 'stallion';
-  return {
+  const spec: HorseSpec = {
     name: randomName(rand),
     breed: BREEDS[Math.floor(rand() * BREEDS.length)],
     coat: ph.coat,
@@ -93,6 +95,23 @@ export function randomHorse(rand: () => number, reputation: number, quality = 0)
     price: priceFor(stats),
     stats,
   };
+  // body type: mostly riding horses, some ponies, a few drafts and Arabians
+  const r = rand();
+  const type: HorseType = r < 0.55 ? 'riding' : r < 0.8 ? 'pony' : r < 0.9 ? 'draft' : 'arabian';
+  return withType(spec, type, rand);
+}
+
+/** Give a spec a body type: matching breed name, stat nudges and price. */
+export function withType(spec: HorseSpec, type: HorseType, rand: () => number): HorseSpec {
+  spec.type = type;
+  if (type !== 'riding' || typeOf(spec) !== 'riding') {
+    const names = TYPE_BREEDS[type];
+    spec.breed = names[Math.floor(rand() * names.length)];
+  }
+  const d = TYPE_STATS[type];
+  for (const k of ['stamina', 'speed', 'agility', 'temperament'] as const) spec.stats[k] = Math.round(clamp(spec.stats[k] + d[k], 20, 95));
+  spec.price = Math.round((priceFor(spec.stats) * TYPE_PRICE[type]) / 100) * 100;
+  return spec;
 }
 
 export function priceFor(stats: HorseSpec['stats']): number {
@@ -103,6 +122,11 @@ export function priceFor(stats: HorseSpec['stats']): number {
 export function horseValue(h: HorseSpec & { wins?: number }): number {
   const q = (h.stats.stamina + h.stats.speed + h.stats.agility) / 3;
   return Math.round((2_000 + q * q * 3 + h.stats.temperament * 20 + (h.wins ?? 0) * 400) / 100) * 100;
+}
+
+/** "Pony", "Draft horse"... for cards and the shop. */
+export function typeName(h: Pick<HorseSpec, 'type' | 'breed'>): string {
+  return S.horseTypes[typeOf(h)];
 }
 
 export function colorName(h: HorseSpec): string {

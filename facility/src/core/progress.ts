@@ -45,6 +45,12 @@ export const STICKERS: StickerDef[] = [
   { id: 'grandma', name: 'Grandma\'s Star', how: 'Make Grandma Rose proud with a 3-star farm', icon: 'letter', bg: '#ffe3ee' },
   { id: 'trick', name: 'Clever Horse', how: 'Teach a horse a trick', icon: 'sparkle', bg: '#e8f6ff' },
   { id: 'talent', name: 'Star of the Show', how: 'Take part in a Talent show', icon: 'trophy', bg: '#fff1a8' },
+  { id: 'chickens', name: 'Cluck Cluck', how: 'Build a chicken coop', icon: 'coop', bg: '#fff1a8' },
+  { id: 'goats', name: 'Silly Goats', how: 'Build a goat pen', icon: 'goatpen', bg: '#e8f6ff' },
+  { id: 'bunnies', name: 'Bunny Hop', how: 'Build a bunny hutch', icon: 'hutch', bg: '#ffe3ee' },
+  { id: 'ducks', name: 'Quack Quack', how: 'Build a duck pond', icon: 'duckpond', bg: '#d9f1ff' },
+  { id: 'rainbow', name: 'Over the Rainbow', how: 'See a rainbow after the rain', icon: 'rain', bg: '#e3d5ff' },
+  { id: 'eggs_10', name: 'Egg Basket', how: 'Collect 10 eggs', icon: 'egg', bg: '#fff6cc' },
   { id: 'unicorn', name: 'Magic Friend', how: 'A unicorn lives at your farm', icon: 'unicorn', bg: '#e6dcff' },
 ];
 
@@ -108,6 +114,12 @@ export function checkStickers(ctx: Ctx): void {
   has('photo_1', (c.photos ?? 0) >= 1);
   has('friends', (c.friends ?? 0) >= 1);
   has('trick', (c.tricks ?? 0) >= 1);
+  has('chickens', s.structures.some((x) => x.kind === 'coop'));
+  has('goats', s.structures.some((x) => x.kind === 'goatpen'));
+  has('bunnies', s.structures.some((x) => x.kind === 'hutch'));
+  has('ducks', s.structures.some((x) => x.kind === 'duckpond'));
+  has('eggs_10', (c.eggs ?? 0) >= 10);
+  has('rainbow', (c.rainbows ?? 0) >= 1);
   has('talent', (c.talent ?? 0) >= 1);
   has('ride', (c.rides ?? 0) >= 1);
   has('lesson', (c.lessons ?? 0) >= 1);

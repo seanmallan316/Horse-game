@@ -14,6 +14,10 @@ import { assets } from '../assets/assets';
 import { createDecor } from '../structures/decor';
 import { mergeStructure } from './mergeStatic';
 import { createPaddock } from '../structures/paddock';
+import { createFriendHome } from '../structures/friends';
+import { applyPaint } from '../structures/paint';
+import { mergeByColour } from './colorMerge';
+import { DecorInstancer } from './decorInstancer';
 import { DEFS, stallLayout } from '../structures/defs';
 import type { DecorKind } from '../core/types';
 
@@ -99,6 +103,11 @@ export function buildStructureMesh(kind: Structure['kind']): StableMesh {
       return createDressageArena();
     case 'paddock':
       return createPaddock();
+    case 'coop':
+    case 'goatpen':
+    case 'hutch':
+    case 'duckpond':
+      return createFriendHome(kind);
     default:
       return { group: createArena(), doors: [], roof: null };
   }
@@ -109,6 +118,9 @@ export function placeObject(obj: THREE.Object3D, s: Pick<Structure, 'kind' | 'gx
   obj.position.set(c.x, 0, c.z);
   obj.rotation.y = rotY(s.rot);
 }
+
+/** parts that keep their own material: lamps, glass, water, wet ground, and paintable walls / roofs */
+const KEEP_NAMES = /^(lamp|glass|water|sand|grass|stone|tile|turf|dirt|gravel|barn_red|wall|lav|sky|butter|roof)/i;
 
 const STRAW_CLEAN = new THREE.Color('#f0d68e');
 const STRAW_DIRTY = new THREE.Color('#8f7347');
@@ -121,11 +133,19 @@ export class StructureView {
   private pathRoot = new THREE.Group();
   private roofOpacity = 1;
   private roofShadows: boolean | null = null;
+  private decorInst = new DecorInstancer();
+  private decorDirty = true;
+  private decorItems: { id: number; kind: DecorKind; group: THREE.Object3D }[] = [];
   private canopyOpacity = 1;
   private canopyShadows: boolean | null = null;
 
   constructor(private ctx: Ctx) {
     this.root.add(this.pathRoot);
+    this.root.add(this.decorInst.group);
+    ctx.bus.on('paintChanged', (id) => {
+      const v = this.views.get(id);
+      if (v) applyPaint(v.group, v.structure.paint);
+    });
     this.pathRoot.userData.noSnow = true;
     ctx.bus.on('structuresChanged', () => this.syncStructures());
     ctx.bus.on('pathsChanged', () => this.syncPaths());
@@ -138,13 +158,34 @@ export class StructureView {
     for (const s of this.ctx.state.structures) {
       alive.add(s.id);
       if (this.views.has(s.id)) continue;
+      if (DEFS[s.kind].decor) {
+        // decorations are drawn by the instancer; this group only places, hides and marks lamps
+        const group = new THREE.Group();
+        group.name = `${s.kind}-inst`;
+        const lamps = this.decorInst.lampsOf(s.kind as DecorKind).map((p, i) => {
+          const o = new THREE.Object3D();
+          o.name = `lamp_${i}`;
+          o.position.copy(p);
+          group.add(o);
+          return o;
+        });
+        placeObject(group, s);
+        group.userData.structureId = s.id;
+        this.root.add(group);
+        this.views.set(s.id, { structure: s, group, doors: [], doorAngles: [], roofParts: [], canopy: null, straws: [], strawClean: [], lamps });
+        continue;
+      }
       const built = buildStructureMesh(s.kind);
       const { group, doors, roof, straws, canopy } = built;
       const roofParts = built.roofParts ?? (roof ? [roof] : []);
       const lamps = built.lamps ?? collectLamps(group);
       if (!group.name.endsWith('-glb')) mergeStructure(group, [...doors, ...(straws ?? []), ...lamps]);
+      // flat-coloured parts (most of an authored building, fences...) become a few vertex-coloured meshes
+      const keepSet = new Set<THREE.Object3D>([...doors, ...(straws ?? []), ...lamps, ...roofParts, ...(canopy ? [canopy] : [])]);
+      mergeByColour(group, (o) => keepSet.has(o) || KEEP_NAMES.test(o.name) || (!!(o as THREE.Mesh).isMesh && KEEP_NAMES.test(((o as THREE.Mesh).material as THREE.Material).name ?? '')));
       if (built.roofParts || built.lamps) registerStructureMaterials(built.roofParts ?? [], built.lamps ?? [], group);
       placeObject(group, s);
+      if (s.paint) applyPaint(group, s.paint);
       group.userData.structureId = s.id;
       this.root.add(group);
       this.views.set(s.id, {
@@ -161,6 +202,7 @@ export class StructureView {
       this.roofShadows = null;
       this.canopyShadows = null;
     }
+    this.decorDirty = true;
     for (const [id, v] of this.views) {
       if (alive.has(id)) continue;
       this.root.remove(v.group);
@@ -201,6 +243,11 @@ export class StructureView {
 
   /** Animate stall doors: open while the stall's horse is out. */
   update(dt: number, camDist = 100): void {
+    if (this.decorDirty) {
+      this.decorDirty = false;
+      this.decorItems = [...this.views.values()].filter((v) => DEFS[v.structure.kind].decor).map((v) => ({ id: v.structure.id, kind: v.structure.kind as DecorKind, group: v.group }));
+    }
+    this.decorInst.update(this.decorItems);
     // roof cutaway when the camera is close, so stalls and horses stay visible
     const t = Math.min(1, Math.max(0, (camDist - 24) / 18));
     // fully clear at the closest zoom, so the roof colour never tints the horses inside

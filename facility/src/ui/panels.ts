@@ -3,7 +3,8 @@ import type { Ctx } from '../core/context';
 import { fmtMoney, freeStall } from '../core/actions';
 import { hasKind, isPregnant, structureById } from '../core/query';
 import type { Discipline, Horse, HorseSpec, HorseStats, Settings, StaffRole, Tier, VenuePref } from '../core/types';
-import { colorName, horseValue } from '../horses/horseData';
+import { colorName, horseValue, typeName } from '../horses/horseData';
+import { typeOf } from '../horses/breeds';
 import { MODE_INFO } from '../horses/venues';
 import { trainBlocker } from '../horses/horseAI';
 import { TRAIT_ICON, traitOf } from '../horses/personality';
@@ -150,7 +151,7 @@ export function renderMarket(ctx: Ctx): string {
   st.market.forEach((h, i) => {
     const afford = st.funds >= h.price;
     html += `<div class="card pop ${h.unicorn ? 'unicorn' : ''}">
-      <div class="card-top">${h.unicorn ? `<div class="uni-ico">${ICONS.unicorn}</div>` : swatch(h)}<div><h3>${esc(h.name)} ${h.unicorn ? `<span class="tag tag-magic">${S.unicorn.tag}</span>` : ''}</h3><div class="meta">${h.unicorn ? S.unicorn.note : `${colorName(h)} ${sexWord(h)} · ${S.years(h.age)}`}</div></div><div class="price">${fmtMoney(h.price)}</div></div>
+      <div class="card-top">${h.unicorn ? `<div class="uni-ico">${ICONS.unicorn}</div>` : swatch(h)}<div><h3>${esc(h.name)} ${h.unicorn ? `<span class="tag tag-magic">${S.unicorn.tag}</span>` : ''}</h3><div class="meta">${h.unicorn ? S.unicorn.note : `<span class="type-chip t-${typeOf(h)}">${typeName(h)}</span> ${colorName(h)} ${sexWord(h)} · ${S.years(h.age)}<br/><i>${S.horseTypeNote[typeOf(h)]}</i>`}</div></div><div class="price">${fmtMoney(h.price)}</div></div>
       ${statGrid(h.stats)}
       <div class="actions"><button class="btn primary big" data-act="buy" data-id="${i}" ${!slot || !afford ? 'disabled' : ''}>${ICONS.heart}${M.buy(esc(h.name.split(' ')[0]))}</button>
       ${!afford ? `<span class="why">${M.poor}</span>` : ''}</div>
@@ -175,7 +176,7 @@ export function renderRoster(ctx: Ctx, ui: UIState): string {
     const own = !h.boarder;
     const baby = h.growDays > 0;
     html += `<div class="card ${h.id === ui.selectedHorse ? 'selected' : ''} ${h.boarder ? 'is-boarder' : ''} ${h.unicorn ? 'unicorn' : ''}" data-horse="${h.id}">
-      <div class="card-top">${swatch(h)}<div><h3><button class="name-btn" data-act="rename" data-id="${h.id}" title="${S.naming.rename}" ${h.boarder ? 'disabled' : ''}>${esc(h.name)}</button> ${badges(ctx, h)}</h3><div class="meta">${colorName(h)} ${sexWord(h, baby)}${baby ? '' : ` · ${S.years(h.age)}`} · ${R.sessions(h.sessions)}${h.wins ? ` · ${R.wins(h.wins)}` : ''}</div></div>
+      <div class="card-top">${swatch(h)}<div><h3><button class="name-btn" data-act="rename" data-id="${h.id}" title="${S.naming.rename}" ${h.boarder ? 'disabled' : ''}>${esc(h.name)}</button> ${badges(ctx, h)}</h3><div class="meta"><span class="type-chip t-${typeOf(h)}" title="${S.horseTypeNote[typeOf(h)]}">${typeName(h)}</span> ${colorName(h)} ${sexWord(h, baby)}${baby ? '' : ` · ${S.years(h.age)}`} · ${R.sessions(h.sessions)}${h.wins ? ` · ${R.wins(h.wins)}` : ''}</div></div>
       <span class="status ${cls}" data-status="${h.id}">${label}</span></div>
       ${h.boarder ? `<div class="owner">${R.visitor(esc(h.boarder.owner), fmtMoney(h.boarder.fee), round(h.boarder.satisfaction))}</div>` : ''}
       ${traitRow(ctx, h)}

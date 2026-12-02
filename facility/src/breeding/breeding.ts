@@ -1,3 +1,4 @@
+import { foalType, typeOf } from '../horses/breeds';
 import { BREEDING_FEE, FOAL_GROW_DAYS, GESTATION_DAYS } from '../core/constants';
 import type { Ctx } from '../core/context';
 import { addHorse, changeFunds, freeStall } from '../core/actions';
@@ -64,6 +65,7 @@ export function makeFoal(ctx: Ctx, mare: HorseSpec, sire: HorseSpec): { spec: Ho
   const spec: HorseSpec = {
     name: `${mare.name.split(' ')[0]}'s ${SUFFIX[Math.floor(r() * SUFFIX.length)]}`,
     breed: mare.breed === sire.breed ? mare.breed : 'Sport Horse Cross',
+    type: foalType(typeOf(mare), typeOf(sire), r()),
     coat: ph.coat,
     mane: ph.mane,
     pattern: ph.pattern,
@@ -83,6 +85,8 @@ export function makeFoal(ctx: Ctx, mare: HorseSpec, sire: HorseSpec): { spec: Ho
       temperament: potential.temperament * 0.6,
     },
   };
+  // a mixed foal gets a breed name that matches its body type
+  if (spec.breed === 'Sport Horse Cross' && spec.type !== 'riding') spec.breed = typeOf(mare) === spec.type ? mare.breed : sire.breed;
   return { spec, potential };
 }
 

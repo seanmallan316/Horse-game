@@ -7,6 +7,7 @@ import { inBounds, localToWorld, worldToGrid } from '../grid/grid';
 import { assets, type AnimalAsset } from '../assets/assets';
 import { FRIEND_AREA } from '../structures/friends';
 import { heightAt } from './terrain';
+import { mergeSkinned } from '../render/colorMerge';
 
 export type Species = 'chicken' | 'goat' | 'bunny' | 'duck';
 export const HOME_OF: Record<FriendKind, { species: Species; count: number }> = {
@@ -17,6 +18,13 @@ export const HOME_OF: Record<FriendKind, { species: Species; count: number }> = 
 };
 /** how far from home each species likes to wander (metres) */
 const ROAM: Record<Species, number> = { chicken: 4.5, goat: 0, bunny: 7, duck: 4.5 };
+/** per-individual colour multipliers for the main body material */
+const TINTS: Partial<Record<Species, string[]>> = {
+  chicken: ['#ffffff', '#d9a066', '#f2e2c4', '#b8743c'],
+  bunny: ['#ffffff', '#b9b4b0', '#f4e6d0', '#8f8580'],
+  goat: ['#ffffff', '#cdb79a'],
+};
+const TINT_MATS = /^(feather$|goatcoat|bunny$)/i;
 const SPEED: Record<Species, number> = { chicken: 0.9, goat: 1.1, bunny: 1.6, duck: 0.6 };
 
 // ------------------------------------------------------------------ placeholder models
@@ -154,13 +162,23 @@ export class AnimalView {
     const actions = new Map<string, THREE.AnimationAction>();
     if (asset) {
       inner = cloneSkinned(asset.scene);
+      // a little variety: brown or speckled hens, grey or cream bunnies, darker goats
+      const tint = TINTS[species]?.[(i + home.id) % (TINTS[species]?.length ?? 1)];
       inner.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (m.isMesh) {
-          m.castShadow = true;
-          m.frustumCulled = false;
-        }
+        if (!m.isMesh) return;
+        m.castShadow = true;
+        m.frustumCulled = false;
+        if (!tint) return;
+        m.material = ([] as THREE.Material[]).concat(m.material).map((mat) => {
+          if (!TINT_MATS.test(mat.name)) return mat;
+          const c = mat.clone() as THREE.MeshStandardMaterial;
+          c.color.multiply(new THREE.Color(tint));
+          return c;
+        }) as unknown as THREE.Material;
+        if (Array.isArray(m.material) && m.material.length === 1) m.material = m.material[0];
       });
+      mergeSkinned(inner);
       mixer = new THREE.AnimationMixer(inner);
       for (const c of asset.animations) actions.set(c.name.toLowerCase(), mixer.clipAction(c));
     } else {
@@ -221,6 +239,15 @@ export class AnimalView {
     return !!s && s.kind !== 'paddock' && s.kind !== 'flowerbed';
   }
 
+  private pronk(a: Animal): void {
+    const act = a.actions.get('hop');
+    if (!act || !a.mixer) return;
+    act.setLoop(THREE.LoopOnce, 1);
+    act.clampWhenFinished = false;
+    a.clip = '';
+    this.play(a, 'hop');
+  }
+
   private play(a: Animal, name: string): void {
     if (!a.mixer || a.clip === name) return;
     const next = a.actions.get(name) ?? a.actions.get('idle');
@@ -256,8 +283,11 @@ export class AnimalView {
         const d = Math.hypot(dx, dz);
         if (d < 0.15) {
           a.wait = 2 + Math.random() * 5;
-          a.mode = a.mode === 'climb' ? 'climb' : a.species === 'chicken' && Math.random() < 0.6 ? 'peck' : 'idle';
-          if (a.mode === 'climb') a.mode = 'idle';
+          if (a.mode === 'climb') {
+            // a happy goat pronk on top of the hay
+            a.mode = 'hop';
+            this.pronk(a);
+          } else a.mode = a.species === 'chicken' && Math.random() < 0.6 ? 'peck' : 'idle';
         } else {
           const want = Math.atan2(dx, dz);
           let da = want - a.heading;
@@ -284,7 +314,8 @@ export class AnimalView {
       if (area.pond) {
         const c = localToWorld(a.home, 0, 0);
         onWater = Math.hypot(a.x - c.x, a.z - c.z) < area.pond;
-        if (onWater) y = 0.0;
+        // swimming: the authored duck floats with its root ~9 cm under the water surface
+        if (onWater) y = a.mixer ? 0.06 - 0.09 : 0;
       }
       // goats on the hay
       if (a.species === 'goat') {
@@ -300,10 +331,11 @@ export class AnimalView {
         a.root.position.y += Math.abs(Math.sin(a.bounce * Math.PI * 3)) * 0.35 * a.bounce;
       }
       if (a.mixer) {
-        const name = onWater && a.actions.has('swim') ? 'swim' : moving ? (a.actions.has('walk') ? 'walk' : 'hop') : a.mode === 'peck' && a.actions.has('peck') ? 'peck' : 'idle';
+        const pronking = a.clip === 'hop' && a.species === 'goat' && (a.actions.get('hop')?.isRunning() ?? false);
+        const name = pronking ? 'hop' : onWater && a.actions.has('swim') ? 'swim' : moving ? (a.actions.has('walk') ? 'walk' : 'hop') : a.mode === 'peck' && a.actions.has('peck') ? 'peck' : 'idle';
         this.play(a, name);
         const act = a.actions.get(a.clip);
-        if (act && moving && (name === 'walk' || name === 'hop')) {
+        if (act && moving && (name === 'walk' || (name === 'hop' && a.species !== 'goat') || name === 'swim')) {
           // one clip cycle covers one stride: cycles per second = speed / stride (feet stay planted)
           const stride = a.asset?.strideMetres[name] ?? 0.4;
           act.timeScale = (sp / stride) * act.getClip().duration;

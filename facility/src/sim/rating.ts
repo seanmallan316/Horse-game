@@ -54,7 +54,8 @@ export function computeRating(ctx: Ctx): RatingBreakdown {
 
   const kinds: StructureKind[] = ['stable', 'arena', 'paddock', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
   const decorCount = st.structures.filter((s) => DEFS[s.kind].decor).length;
-  const facilities = clamp(kinds.filter((k) => st.structures.some((s) => s.kind === k)).length / kinds.length + Math.min(0.3, decorCount * 0.03), 0, 1);
+  const friendKinds = new Set(st.structures.filter((s) => DEFS[s.kind].friend).map((s) => s.kind)).size;
+  const facilities = clamp(kinds.filter((k) => st.structures.some((s) => s.kind === k)).length / kinds.length + Math.min(0.3, decorCount * 0.03) + friendKinds * 0.04, 0, 1);
 
   const W = RATING_WEIGHTS;
   const score = cleanliness * W.cleanliness + care * W.care + wins * W.wins + staff * W.staff + facilities * W.facilities;

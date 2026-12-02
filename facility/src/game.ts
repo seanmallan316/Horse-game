@@ -15,6 +15,9 @@ import { HeartPuffs } from './render/hearts';
 import { SeasonParticles, seasonState } from './world/seasons';
 import { patchForSnow, SeasonProps, setTrodden, snowCap } from './world/winter';
 import { LessonView } from './render/lessonView';
+import { AnimalView } from './world/animals';
+import { Rainbow } from './world/rainbow';
+import { PAINTABLE } from './structures/paint';
 import { checkJobs } from './core/jobs';
 import { knownTricks } from './horses/tricks';
 import { bump } from './core/progress';
@@ -124,6 +127,12 @@ export class Game {
   private seasonTimer = 0;
   private seasonProps!: SeasonProps;
   private lessons!: LessonView;
+  private rainbow!: Rainbow;
+  private rainbowT = 0;
+  private wasRaining = false;
+  private puddleSpots: { x: number; z: number; s: number }[] = [];
+  private splashT = 0;
+  private animals!: AnimalView;
   private lateWinter = false;
   private breathT = 0;
   private friendT = 0;
@@ -189,6 +198,8 @@ export class Game {
     this.staffView = new StaffView(this.ctx);
     this.scene.add(this.staffView.root);
     this.rain = new RainFx(this.preset.rain);
+    this.rainbow = new Rainbow();
+    this.scene.add(this.rainbow.mesh);
     this.seasonFx = new SeasonParticles(this.settings.quality === 'ultra' ? 900 : 450);
     this.scene.add(this.seasonFx.points);
     this.scene.add(this.rain.mesh);
@@ -262,6 +273,8 @@ export class Game {
     this.decor = new WorldDecor();
     this.lessons = new LessonView(this.ctx, (id) => this.horses.rigOf(id));
     this.scene.add(this.lessons.group);
+    this.animals = new AnimalView(this.ctx);
+    this.scene.add(this.animals.group);
     this.seasonProps = new SeasonProps(this.ctx);
     this.scene.add(this.seasonProps.group);
     // snow can settle on roofs, rails, trees and props (patched once; new buildings when built)
@@ -271,6 +284,7 @@ export class Game {
       patchForSnow(this.decor.group);
     };
     this.ctx.bus.on('structuresChanged', snowPatch);
+    this.ctx.bus.on('paintChanged', snowPatch);
     window.setTimeout(snowPatch, 0);
     this.decor.barnRoute = (x, z) => {
       const barns = this.ctx.state.structures.filter((b) => b.kind === 'stable' || b.kind === 'breeding');
@@ -337,8 +351,43 @@ export class Game {
         this.audio.blip('click');
         return;
       }
+      // farm friends: a happy noise and a heart; tapping eggs collects them
+      const ah = this.animals.pick(ray);
+      if (ah) {
+        const q = ah.pos.clone().project(this.rig.camera);
+        const sx = r.left + ((q.x + 1) / 2) * r.width;
+        const sy = r.top + ((1 - q.y) / 2) * r.height;
+        if (ah.eggsOf) {
+          const coop = this.ctx.state.structures.find((x) => x.id === ah.eggsOf);
+          const n = coop?.eggs ?? 0;
+          if (coop && n) {
+            coop.eggs = 0;
+            const m = n * 40;
+            actions.changeFunds(this.ctx, m, `Eggs (${n})`);
+            bump(this.ctx, 'eggs', n);
+            this.hud.bubble(S.friends.sold(n, actions.fmtMoney(m)), sx, sy);
+            this.sfx('collect');
+            this.sparkles.emit(ah.pos.x, ah.pos.y + 0.3, ah.pos.z, 12, 'sparkle', 0.8);
+          }
+          return;
+        }
+        const sp = ah.animal!;
+        const lines = S.friends.hi[sp];
+        this.hud.bubble(lines[Math.floor(Math.random() * lines.length)], sx, sy);
+        const snd = { chicken: 'cluck', goat: 'bleat', bunny: 'boing', duck: 'quack' }[sp];
+        if (!this.audio.play(snd, { gain: 0.8 })) this.audio.blip('click');
+        this.hearts.emit(ah.pos.x, ah.pos.y, ah.pos.z, 1);
+        bump(this.ctx, 'animalPets');
+        return;
+      }
       const hit = this.decor.poke(ray);
-      if (!hit) return;
+      if (!hit) {
+        // a paintable building: offer the paint pot
+        const sid = this.horses.pick(ray) ? 0 : this.structures.pick(ray);
+        const b = sid ? this.ctx.state.structures.find((x) => x.id === sid) : undefined;
+        if (b && PAINTABLE.has(b.kind)) this.hud.paintChip(b.id, e.clientX, e.clientY);
+        return;
+      }
       const lines = S.pets[hit.kind];
       const p = hit.pos.project(this.rig.camera);
       this.hud.bubble(lines[Math.floor(Math.random() * lines.length)], r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height);
@@ -887,6 +936,15 @@ export class Game {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     const pan = (dx * right.x + dz * right.z) / 30;
     this.audio.hoof(f.surface as 'sand' | 'path' | 'grass' | 'stall', Math.max(0, dist - 12), pan, f.gaitFast);
+    // splashing through puddles on wet paths
+    const wet = this.ctx.state.weather.wetness;
+    if (wet > 0.25 && (f.surface === 'path' || sandy) && this.puddleSpots.some((p) => Math.hypot(p.x - f.x, p.z - f.z) < p.s * 0.55)) {
+      this.dust.emit(f.x, 0.08, f.z, f.gaitFast ? 5 : 3, 'water', 0.9);
+      if (this.time - this.splashT > 0.25) {
+        this.splashT = this.time;
+        this.audio.play('splash', { distance: Math.max(0, dist - 12), pan, gain: 0.5 * wet });
+      }
+    }
   }
 
   /** Puddles sit on a deterministic subset of path tiles and in outdoor arenas. */
@@ -906,6 +964,7 @@ export class Game {
       }
     }
     this.decals.setPuddleSpots(spots);
+    this.puddleSpots = spots;
   }
 
   private spawnRipples(dt: number, rain: number): void {
@@ -1184,6 +1243,24 @@ export class Game {
         this.hud.letterCard(due.id, due.gift, () => this.setSpeed(prev || 1));
       }
     }
+    this.animals.update(realDt, st.speed > 0);
+    // a rainbow for ~30 s when the rain stops in daylight
+    const wr = st.weather.rain;
+    if (wr > 0.35) this.wasRaining = true;
+    if (this.wasRaining && wr < 0.08 && this.season.snow < 0.3) {
+      this.wasRaining = false;
+      if (this.lighting.nightFactor < 0.4) {
+        this.rainbowT = 30;
+        this.rainbow.show();
+        this.sfx('rainbow');
+        bump(this.ctx, 'rainbows');
+      }
+    }
+    if (this.rainbowT > 0) {
+      this.rainbowT -= realDt;
+      if (this.rainbowT <= 0) this.rainbow.hide();
+    }
+    this.rainbow.update(realDt, this.rig.camera, this.rig.target, this.rig.distance);
     this.lessons.update(realDt * (st.speed === 0 ? 0 : Math.min(st.speed, 2)));
     // best friends grazing side by side: a little heart floats up between them now and then
     this.friendT -= realDt;

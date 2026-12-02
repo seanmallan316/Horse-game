@@ -527,6 +527,21 @@ export const S = {
       stars: { text: 'Three stars! I am so proud of you. The horses are lucky to have you!', goal: 'You did it!' },
     } as Record<string, { text: string; goal: string }>,
   },
+  horseTypes: { riding: 'Riding horse', pony: 'Pony', draft: 'Draft horse', arabian: 'Arabian' } as Record<string, string>,
+  horseTypeNote: { riding: 'Good at everything', pony: 'Small and gentle. Great for lessons!', draft: 'Big and strong, a bit slow', arabian: 'Fast and fiery' } as Record<string, string>,
+  friends: {
+    eggs: (n: number) => (n === 1 ? 'The hens laid an egg! Tap it in the coop.' : `The hens laid ${n} eggs! Tap them in the coop.`),
+    sold: (n: number, m: string) => `You collected ${n === 1 ? '1 egg' : `${n} eggs`}: ${m}`,
+    hi: { chicken: ['Cluck!', 'Bawk bawk!'], goat: ['Meeeh!', 'Baa!'], bunny: ['Boing!', 'Sniff sniff'], duck: ['Quack!', 'Quack quack!'] } as Record<string, string[]>,
+  },
+  paint: {
+    button: 'Paint',
+    title: (n: string) => `Paint the ${n}`,
+    walls: 'Walls',
+    roof: 'Roof',
+    reset: 'Like new',
+    done: 'Done',
+  },
   staffHi: (n: string) => `Hi! I'm ${n}!`,
   ride: {
     button: 'Ride!',

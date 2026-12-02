@@ -35,6 +35,8 @@ export interface GameEvents {
   competition: CompetitionResult;
   marketChanged: void;
   photosChanged: void;
+  /** a building was painted (structure id) */
+  paintChanged: number;
   /** a horse does a trick (practice or showing off) */
   trick: { id: number; trick: string };
   /** full-moon evening: time for the sky moment */

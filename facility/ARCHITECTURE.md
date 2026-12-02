@@ -429,3 +429,40 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
 * **Kid-friendliness fixes**: Cuddle / Dress up / Ride are never greyed out; tapping them when the horse is busy,
   tired, hurt or a baby gives a kind reason instead. The ride Home button is bigger, the phone "Next" hint wraps
   instead of being cut off, and helpers react when tapped.
+
+## Polish round 7: farm friends, horse types, paint, rainbow, quieter hints, performance
+
+* **Farm friends** (`structures/friends.ts`, `world/animals.ts`): Chicken Coop (4 hens), Goat Pen (2 goats), Bunny
+  Hutch (3 bunnies), Duck Pond (3 ducks): a "Farm friends" tab in the build palette. Homes are `friend` structures
+  (no door / path needed: `needsPath()` in defs). Animals are visual only: they wander around their home (bunnies
+  visit nearby flower beds, ducks swim on the pond and waddle round it, goats stay in the pen and sometimes climb
+  the hay and do the `hop` pronk), steering around other buildings via grid occupancy. GLBs flagged `"animal": true`
+  in the manifest load into `assets.animals` and are used automatically (clip rate = speed / strideMetres, ducks float
+  9 cm deep, per-animal tints for hens / bunnies / goats); without them, one-draw-call toy placeholders. Hens lay up
+  to 3 eggs every morning (`Structure.eggs`, max 8): tap the eggs to sell them ($40 each); tap an animal for a sound
+  (cluck / bleat / boing / quack), a bubble and a heart. Each kind of farm friend adds to the facility score and a
+  morning happiness boost for the horses. Stickers for each animal, 10 eggs, and a rainbow.
+* **Horse types** (`horses/breeds.ts`): Riding horse, Pony, Draft horse, Arabian. Proportions are applied at runtime
+  on the shared rig: model scale (size), `u_*` leg bone length, `body` bone width, raised tail (Arabian); the clips key
+  bone scale, so the scales are re-applied after every mixer update, and the feet are put back on the ground by
+  measuring the skinned body's bounding box before and after. Drafts get white feather tufts on the lower leg bones,
+  ponies a fluffy mane. Types nudge stats and price (ponies are cheaper and calmer and are picked first for riding
+  lessons), the breed name matches the type, older saves derive the type from the breed, and foals take a parent's
+  type (pony x draft gives a riding horse). Shown as a chip on the card and in the shop.
+* **Paint** (`structures/paint.ts`): tap a barn, feed barn, wash bay, breeding barn, coop, hutch or goat pen, then
+  "Paint": 8 wall and 8 roof colours plus "Like new", saved in `Structure.paint`. The building's wall / roof materials
+  are cloned once (procedural shared materials stay untouched); copies of roof materials keep fading with the cutaway.
+* **Rainbow** (`world/rainbow.ts`): when the rain stops in daylight, a soft see-through rainbow arcs across the view
+  for ~30 s with the `rainbow` sound. **Puddles**: hooves on wet paths near a puddle splash water and play `splash`.
+* **Next hint**: shown when its text changes (something new to do) and once after 30 s without any input; it fades
+  out after 8 s otherwise.
+* **Performance** (20 horses, 10 staff, 80 decorations, 16 farm animals, Performance preset, 1280×800):
+  draw calls 846 -> 384 (without the shadow pass) and 1924 -> 796 (with it); visible meshes 1907 -> 1027.
+  - `render/colorMerge.ts`: flat-coloured meshes (no textures, opaque, not emissive) are baked into vertex colours
+    and merged per (roughness, metalness, side, shadow flags) into a few meshes that share one material for the
+    whole farm: authored buildings (lamps, glass, water, wet ground and paintable walls / roofs, doors, straw and
+    roof parts stay separate), fences, and the still world scenery. `mergeSkinned` does the same for the flat
+    primitives of skinned characters (people, farm animals, horse muzzle / eyes / hooves) sharing one skeleton.
+  - `render/decorInstancer.ts`: every placed decoration of a kind is drawn by a few InstancedMeshes (one per
+    material); the per-decoration group stays empty for placement, picking, lamp markers and hiding.
+  - Snow caps now apply after vertex colours, and characters use their own merged material set (no snow on heads).

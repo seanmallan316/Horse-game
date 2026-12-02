@@ -172,6 +172,13 @@ const extraRoofMats = new Set<THREE.Material>();
 const extraLampMats = new Set<THREE.MeshStandardMaterial>();
 let lampLevel = 0;
 
+/** A per-building copy of `orig`: if the original fades with the roof cutaway, so does the copy. */
+export function trackCopy(orig: THREE.Material, copy: THREE.Material): void {
+  const M = materials();
+  if (extraRoofMats.has(orig) || orig === M.roof || orig === M.sidingUpper || orig === M.roofTrim) extraRoofMats.add(copy);
+  if (extraLampMats.has(orig as THREE.MeshStandardMaterial)) extraLampMats.add(copy as THREE.MeshStandardMaterial);
+}
+
 export function setLampLevel(v: number): void {
   lampLevel = v;
   materials().lamp.emissiveIntensity = v;

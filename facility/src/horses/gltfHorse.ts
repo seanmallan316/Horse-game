@@ -5,6 +5,8 @@ import type { Gait, Outfit } from '../core/types';
 import type { CharacterAsset } from '../assets/assets';
 import type { HorseLook, HorseRig } from './horseModel';
 import { addRim, rimFor } from '../render/rim';
+import { PROPORTIONS, typeOf } from './breeds';
+import { mergeSkinned } from '../render/colorMerge';
 
 const DEFAULT_STRIDE = { walk: 1.75, trot: 2.6, canter: 3.5 };
 const SPEED: Record<Exclude<Gait, 'idle'>, number> = { walk: WALK_SPEED, trot: TROT_SPEED, canter: CANTER_SPEED };
@@ -219,6 +221,8 @@ export class GltfHorse implements HorseRig {
   private mud: MudState | null = null;
   private bones = new Map<string, { bone: THREE.Bone; rest: THREE.Quaternion }>();
   private trickName = '';
+  private legBones: THREE.Bone[] = [];
+  private prop = PROPORTIONS.riding;
   private trickT = 0;
   private fid = { t: Math.random() * 10, swish: 0, swishAt: 2 + Math.random() * 4, turn: 0, turnDir: 1, turnAt: 3 + Math.random() * 5 };
 
@@ -237,6 +241,7 @@ export class GltfHorse implements HorseRig {
         o.visible = false;
         this.acc.set(n.replace(/_\d+$/, ''), o);
       }
+      if ((o as THREE.Bone).isBone && /^(u|l)_/.test(n)) this.legBones.push(o as THREE.Bone);
       if ((o as THREE.Bone).isBone && ['head', 'neck', 'tail1', 'tail2', 'body', 'u_lf', 'l_lf'].includes(n)) this.bones.set(n, { bone: o as THREE.Bone, rest: o.quaternion.clone() });
       if (n.startsWith('mark_')) {
         if (n === 'mark_blaze') o.visible = !!look.blaze;
@@ -278,12 +283,15 @@ export class GltfHorse implements HorseRig {
       m.material = Array.isArray(m.material) ? list : list[0];
     });
     if (this.tack) this.tack.visible = false;
+    // muzzle, eyes and hooves share one draw call (tinted accessories keep their own materials)
+    mergeSkinned(model, (m) => /^acc_/i.test(m.name) || /^acc_/i.test(m.parent?.name ?? ''));
     const crown = this.acc.get('acc_flower_crown');
     if (crown) enlargeOnce(crown, 1.45);
     this.setOutfit(look.outfit);
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of asset.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
     this.play('idle', 0);
+    this.applyBreed(look);
   }
 
   private play(name: string, fade: number): void {
@@ -447,6 +455,64 @@ export class GltfHorse implements HorseRig {
     this.mud.attr.needsUpdate = true;
   }
 
+  // ---------------------------------------------------------------- body types
+  /** Pony / draft / Arabian proportions by scaling bones of the shared rig; feet put back on the ground. */
+  private applyBreed(look: HorseLook): void {
+    const P = PROPORTIONS[typeOf(look)];
+    this.prop = P;
+    if (P === PROPORTIONS.riding) return;
+    const body = this.bodyMesh;
+    const lowest = (): number => {
+      if (!body) return 0;
+      this.mixer.update(0);
+      this.scaleBones();
+      this.model.updateMatrixWorld(true);
+      body.computeBoundingBox();
+      return body.boundingBox!.min.y;
+    };
+    const before = lowest();
+    this.model.scale.setScalar(P.size);
+    const after = lowest();
+    this.model.position.y = (before - after) * P.size;
+    const bone = (n: string): THREE.Object3D | undefined => this.bones.get(n)?.bone;
+    if (P.feathers) {
+      // feathery white tufts above each hoof
+      const mat = new THREE.MeshStandardMaterial({ color: '#f1ebe0', roughness: 1 });
+      this.mats.push(mat);
+      const geo = new THREE.SphereGeometry(0.085, 8, 6);
+      for (const b of this.legBones) {
+        if (!b.name.toLowerCase().startsWith('l_')) continue;
+        const t = new THREE.Mesh(geo, mat);
+        t.position.set(0, 0.4, 0);
+        t.scale.set(1.15, 1.5, 1.15);
+        t.castShadow = true;
+        b.add(t);
+      }
+    }
+    if (P.fluffy && bone('neck')) {
+      // a fluffy pony forelock and a bushier mane
+      const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(look.mane).multiplyScalar(1.15), roughness: 0.9 });
+      this.mats.push(mat);
+      const geo = new THREE.SphereGeometry(0.075, 8, 6);
+      for (let i = 0; i < 5; i++) {
+        const t = new THREE.Mesh(geo, mat);
+        t.position.set(0, 0.1 + i * 0.12, -0.13 + i * 0.01);
+        t.scale.set(0.8, 1.2, 1.1);
+        bone('neck')!.add(t);
+      }
+    }
+  }
+
+  /** Re-apply the body-type bone scales (the clips key bone scale every frame). */
+  private scaleBones(): void {
+    const P = this.prop;
+    if (P === PROPORTIONS.riding) return;
+    const body = this.bones.get('body')?.bone;
+    if (body) body.scale.x = P.width;
+    for (const b of this.legBones) if (b.name.toLowerCase().startsWith('u_')) b.scale.y = P.legs;
+    if (P.tail) this.turnBone('tail1', AX_X, -P.tail);
+  }
+
   // ---------------------------------------------------------------- tricks
   /** Play a trick on top of the idle pose: bow, spin, wave (a front hoof), nod. */
   doTrick(name: string): void {
@@ -556,6 +622,7 @@ export class GltfHorse implements HorseRig {
       } else this.current.timeScale = 1;
     }
     this.mixer.update(dt * scale);
+    this.scaleBones();
     if (scale > 0 && !this.trickName) this.fidget(dt * Math.min(scale, 1.5), gait === 'idle' && !this.graze);
     this.applyTrick(dt);
     if (gait !== 'idle' && this.current && this.onFootfall) {
