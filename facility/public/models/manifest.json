@@ -284,6 +284,60 @@
       "tris": 1700,
       "prop": true,
       "decor": true
+    },
+    "chicken": {
+      "file": "chicken.glb",
+      "animal": true,
+      "clipSeconds": {
+        "idle": 2.4,
+        "walk": 0.5,
+        "peck": 1.2
+      },
+      "strideMetres": {
+        "walk": 0.22
+      },
+      "height": 0.47
+    },
+    "goat": {
+      "file": "goat.glb",
+      "animal": true,
+      "clipSeconds": {
+        "idle": 3.0,
+        "walk": 0.9,
+        "hop": 0.9
+      },
+      "strideMetres": {
+        "walk": 0.62
+      },
+      "height": 1.0
+    },
+    "bunny": {
+      "file": "bunny.glb",
+      "animal": true,
+      "clipSeconds": {
+        "idle": 2.0,
+        "hop": 0.55
+      },
+      "strideMetres": {
+        "hop": 0.35
+      },
+      "height": 0.34
+    },
+    "duck": {
+      "file": "duck.glb",
+      "animal": true,
+      "clipSeconds": {
+        "idle": 3.0,
+        "walk": 0.55,
+        "swim": 3.0
+      },
+      "strideMetres": {
+        "walk": 0.18,
+        "swim": 0.3
+      },
+      "height": 0.38,
+      "waterline": 0.09,
+      "note": "swim: place the root about 0.09 m below the water surface"
     }
   }
 }

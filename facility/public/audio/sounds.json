@@ -131,5 +131,29 @@
     "file": "gallop_loop.mp3",
     "gain": 1.0,
     "loop": true
+  },
+  "cluck": {
+    "file": "cluck.mp3",
+    "gain": 1.0
+  },
+  "bleat": {
+    "file": "bleat.mp3",
+    "gain": 1.0
+  },
+  "quack": {
+    "file": "quack.mp3",
+    "gain": 1.0
+  },
+  "boing": {
+    "file": "boing.mp3",
+    "gain": 1.0
+  },
+  "rainbow": {
+    "file": "rainbow.mp3",
+    "gain": 1.0
+  },
+  "splash": {
+    "file": "splash.mp3",
+    "gain": 1.0
   }
 }
