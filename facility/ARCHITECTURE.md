@@ -466,3 +466,27 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
   - `render/decorInstancer.ts`: every placed decoration of a kind is drawn by a few InstancedMeshes (one per
     material); the per-decoration group stays empty for placement, picking, lamp markers and hiding.
   - Snow caps now apply after vertex colours, and characters use their own merged material set (no snow on heads).
+
+## Polish round 8: authored homes, animal life, rainbow v2, shiny coats, Farm Day
+
+* **Authored farm-friend homes**: `coop`, `goatpen`, `hutch`, `duckpond` are structure kinds in the asset loader, so
+  their GLBs replace the procedural homes (same path as other buildings: roof nodes fade, colour merge, paint).
+  Manifest extras are kept in `assets.structureMeta` and turned into a per-home `Layout` in `world/animals.ts`
+  (only when the GLB actually loaded; procedural defaults otherwise): coop / hutch `doorway` (foot of the ramp) and
+  house spot, goat `perches` ([x, z, topY]: goats climb and stand at that height, with the pronk), hutch log tunnel
+  (bunnies hop through it), pond `water` ellipse (swimming area, surface height) and `duckHouse` (ducks keep out of
+  that square while swimming, and sometimes waddle up to it). Eggs are laid in a little cluster beside the coop door.
+* **Animal life**: at dusk (19:45) hens and bunnies walk to the ramp, up into the house and disappear until 6:15;
+  ducks doze on the water (idle clip nearly frozen, head tipped, slow low bob). Summer nights: fireflies over ponds
+  and flower beds (one additive Points draw). Positions, headings and "in bed" are saved in `GameState.animals`
+  (by home id and index) and restored on load. Taps: bigger invisible hit spheres (0.75 m, goats 1 m) plus a
+  48 px nearest-animal / eggs fallback for touch (`AnimalView.pickNear`). Hens stay inside their run.
+* **Rainbow v2**: a thin (inner radius 0.92), pure-coloured, additive arc, depth-tested, standing square to the view
+  just in front of its centre, so nearer things hide it and its ends fade into the farm. (The farm camera almost
+  never shows the real horizon, so an arc out there could not be seen.)
+* **One celebration at a time**: happy toasts (`good` / `money`) queue and show ~1.9 s apart (max 4 waiting), never
+  while a sticker pop is up; sticker pops wait for a happy toast; confetti at most once every 3.5 s.
+* **Shiny clean coat**: a full brush (`lastBrush`) and a wash (`lastWash`) within a day set `shinyUntil` for 24 h:
+  glossy coat and mane (low roughness, stronger environment reflection), occasional sparkle glints, a toast.
+* **Farm Day** on the bedtime card: six big-number tiles (eggs, rides, lessons, shows, trick practices, money earned)
+  from today's counters (`trickPractice` is new).
