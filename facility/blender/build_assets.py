@@ -298,6 +298,7 @@ def bucket(x, y, z, mat="blue"):
 
 def rail_fence(pts, mat_post="white", mat_rail="white", h=1.3, rails=3, post_every=2.0, gaps=()):
     """Post-and-rail fence along a polyline (Blender XY), skipping gap segments."""
+    placed = []   # skip duplicate posts where segments meet (overlapping boxes render black)
     for a, b in zip(pts[:-1], pts[1:]):
         a, b = Vector(a), Vector(b)
         L = (b - a).length
@@ -306,6 +307,9 @@ def rail_fence(pts, mat_post="white", mat_rail="white", h=1.3, rails=3, post_eve
         ang = math.atan2(d.y, d.x)
         for i in range(n + 1):
             p = a + d * i
+            if any((p - q).length < 0.05 for q in placed):
+                continue
+            placed.append(p.copy())
             box((0.16, 0.16, h + 0.1), (p.x, p.y, (h + 0.1) / 2), mat_post, 0.04)
             ball(0.1, (p.x, p.y, h + 0.12), mat_post, 1)
         for i in range(n):
@@ -1257,6 +1261,205 @@ def horseshoe():
         ball(0.012, (math.cos(ang) * 0.14, -0.03, math.sin(ang) * 0.14 + 0.16), "black", 1)
 
 
+# =================================================================== FARM FRIENDS
+# Homes for the farm animals. Wall materials (barn_red/butter/sky) and roof_*
+# materials are what the game's "Paint your barn" recolours.
+
+def sunflower(x, y, h=1.1, lean=0.0):
+    cyl(0.025, h, (x, y, h / 2), "leaf3", 6, 0)
+    for s in (-1, 1):
+        ball(0.07, (x + s * 0.06, y, h * 0.5), "leaf", 1, scale=(1.4, 0.4, 0.7))
+    cyl(0.17, 0.05, (x, y - 0.03, h + 0.05), "yellow", 16, 0.01, rot=(math.radians(70 + lean), 0, 0))
+    cyl(0.08, 0.06, (x, y - 0.05, h + 0.05), "wood_dark", 12, 0.01, rot=(math.radians(70 + lean), 0, 0))
+
+
+def ramp(x, y0, y1, z_top, w=0.4, mat="wood_light"):
+    """Plank ramp from ground at y0 up to height z_top at y1 (y1 > y0 means it rises toward the back)."""
+    L = math.hypot(y1 - y0, z_top)
+    ang = math.atan2(z_top, y1 - y0)
+    box((w, L, 0.05), (x, (y0 + y1) / 2, z_top / 2 + 0.03), mat, 0.01, rot=(ang, 0, 0))
+    n = int(L / 0.18)
+    for i in range(1, n):
+        t = i / n
+        box((w, 0.04, 0.03), (x, y0 + (y1 - y0) * t, z_top * t + 0.07), "wood_dark", 0.005, rot=(ang, 0, 0))
+
+
+def heart(x, y, z, s=1.0, mat="pink"):
+    for sgn in (-1, 1):
+        ball(0.09 * s, (x + sgn * 0.06 * s, y, z + 0.08 * s), mat, 1, scale=(1, 0.3, 1))
+    box((0.13 * s, 0.04 * s, 0.13 * s), (x, y, z), mat, 0.02, rot=(0, math.radians(45), 0))
+
+
+def chicken_coop():
+    ground_pad(3.9, 3.9, "sand", 0.04)
+    e = 1.85
+    rail_fence([(-e, -e), (e, -e), (e, e), (-e, e), (-e, -e)], "white", "white", h=0.7, rails=2, post_every=0.95, gaps=[(0, -e)])
+    hx, hy, base = 0.3, 0.95, 0.45
+    for x in (hx - 0.85, hx + 0.85):
+        for y in (hy - 0.5, hy + 0.5):
+            box((0.12, 0.12, base), (x, y, base / 2), "wood_dark", 0.02)
+    box((1.95, 1.25, 0.08), (hx, hy, base + 0.04), "wood", 0.02)
+    box((1.9, 1.2, 1.0), (hx, hy, base + 0.58), "barn_red", 0.04, name="wall")
+    for x in (hx - 0.95, hx + 0.95):
+        for y in (hy - 0.6, hy + 0.6):
+            box((0.1, 0.1, 1.04), (x, y, base + 0.58), "trim", 0.02)
+    box((0.42, 0.05, 0.52), (hx - 0.45, hy - 0.61, base + 0.36), "black", 0.01)                 # pop hole
+    box((0.54, 0.07, 0.07), (hx - 0.45, hy - 0.63, base + 0.65), "trim", 0.01)
+    cyl(0.19, 0.04, (hx + 0.4, hy - 0.61, base + 0.68), "trim", 20, 0.01, rot=(math.radians(90), 0, 0))
+    cyl(0.15, 0.05, (hx + 0.4, hy - 0.62, base + 0.68), "glass", 20, 0.01, rot=(math.radians(90), 0, 0))
+    ramp(hx - 0.45, hy - 1.65, hy - 0.6, base + 0.08)
+    prism(1.9, 1.2, 0.55, (hx, hy, base + 1.08), "roof_green", 0.16, name="roof_main")
+    for s in (-1, 1):
+        gable(1.2, 0.1, 0.55, (hx + s * 0.95, hy, base + 1.08), "barn_red", name="roof_gable", rotz=True)
+    # nesting box on the side with its own little roof
+    box((0.5, 0.85, 0.45), (hx + 1.2, hy, base + 0.33), "barn_red", 0.03, name="wall")
+    box((0.62, 0.95, 0.06), (hx + 1.22, hy, base + 0.6), "roof_green", 0.02, rot=(0, math.radians(-18), 0), name="roof_nest")
+    # feeder, water dish, straw
+    cyl(0.12, 0.4, (-1.25, -0.55, 0.24), "metal", 14, 0.02)
+    cyl(0.26, 0.05, (-1.25, -0.55, 0.07), "metal", 18, 0.01)
+    cyl(0.12, 0.06, (-1.25, -0.55, 0.47), "roof_red", 14, 0.02, r2=0.05)
+    cyl(0.22, 0.08, (-1.2, 0.45, 0.08), "blue", 18, 0.02)
+    cyl(0.18, 0.02, (-1.2, 0.45, 0.12), "water", 18, 0)
+    for k in range(14):
+        ball(rng.uniform(0.08, 0.16), (rng.uniform(-1.6, 1.6), rng.uniform(-1.6, 0.2), 0.04), "hay", 1, scale=(1.6, 1.0, 0.18), jitter=0.2)
+    sunflower(1.55, -1.55, 1.1, 5)
+    sunflower(1.6, -1.15, 0.95, -8)
+    sunflower(-1.6, 1.6, 1.05, 0)
+
+
+def goat_pen():
+    ground_pad(5.9, 5.9, "sand", 0.04)
+    e = 2.85
+    rail_fence([(-e, -e), (e, -e), (e, e), (-e, e), (-e, -e)], "wood", "wood_light", h=1.1, rails=3, post_every=1.43, gaps=[(0, -e)])
+    sx, sy = -1.45, 1.75
+    box((2.2, 1.4, 1.6), (sx, sy, 0.84), "butter", 0.04, name="wall")
+    box((0.85, 0.05, 1.15), (sx + 0.2, sy - 0.71, 0.62), "black", 0.01)
+    box((1.0, 0.08, 0.1), (sx + 0.2, sy - 0.73, 1.24), "trim", 0.02)
+    for x in (sx - 1.1, sx + 1.1):
+        for y in (sy - 0.7, sy + 0.7):
+            box((0.12, 0.12, 1.64), (x, y, 0.84), "trim", 0.02)
+    prism(2.2, 1.4, 0.6, (sx, sy, 1.64), "roof_red", 0.22, name="roof_main")
+    for s in (-1, 1):
+        gable(1.4, 0.1, 0.6, (sx + s * 1.1, sy, 1.64), "butter", name="roof_gable", rotz=True)
+    # hay rack on the shed's side
+    box((0.12, 1.0, 0.9), (sx + 1.22, sy, 0.95), "wood_dark", 0.02)
+    for k in range(5):
+        box((0.04, 0.04, 0.8), (sx + 1.32, sy - 0.4 + k * 0.2, 0.95), "wood_dark", 0.005)
+    ball(0.4, (sx + 1.3, sy, 1.15), "hay", 1, scale=(0.4, 1.1, 0.6), jitter=0.15)
+    # goat playground: stacked hay bales, a cable-spool table with a ramp, a big rock
+    hay_bale_square(1.25, 1.8, 0.04)
+    hay_bale_square(1.25, 1.33, 0.04)
+    hay_bale_square(1.25, 1.56, 0.44)
+    cyl(0.55, 0.08, (1.4, -0.9, 0.6), "wood_light", 24, 0.02)
+    cyl(0.25, 0.52, (1.4, -0.9, 0.3), "wood_dark", 16, 0.02)
+    cyl(0.55, 0.06, (1.4, -0.9, 0.07), "wood_light", 24, 0.02)
+    ramp(1.4, -2.5, -1.42, 0.62, 0.32)
+    ball(0.55, (-1.55, -1.3, 0.12), "stone", 2, scale=(1.3, 1.0, 0.6), jitter=0.08)
+    ball(0.3, (-1.0, -1.65, 0.08), "stone", 1, scale=(1.2, 1.0, 0.6), jitter=0.1)
+    # trough and bucket
+    box((1.2, 0.4, 0.3), (0.0, 2.45, 0.2), "wood", 0.03)
+    box((1.1, 0.3, 0.05), (0.0, 2.45, 0.33), "hay", 0.01)
+    bucket(0.9, 2.5, 0.04, "blue")
+    for k in range(10):
+        ball(rng.uniform(0.08, 0.14), (rng.uniform(-2.4, 2.4), rng.uniform(-2.4, 2.4), 0.04), "hay", 1, scale=(1.6, 1.0, 0.18), jitter=0.2)
+
+
+def bunny_hutch():
+    ground_pad(3.9, 3.9, "grass_dark", 0.03)
+    e = 1.85
+    rail_fence([(-e, -e), (e, -e), (e, e), (-e, e), (-e, -e)], "white", "white", h=0.45, rails=2, post_every=0.93, gaps=[(0, -e)])
+    hy, base = 1.05, 0.45
+    for x in (-1.15, 1.15):
+        for y in (hy - 0.45, hy + 0.45):
+            box((0.1, 0.1, base), (x, y, base / 2), "wood_dark", 0.02)
+    box((2.45, 1.05, 0.08), (0, hy, base + 0.04), "wood", 0.02)
+    # sleeping room (left, closed) with a round door
+    box((1.2, 1.0, 0.85), (-0.6, hy, base + 0.5), "sky", 0.04, name="wall")
+    cyl(0.17, 0.05, (-0.55, hy - 0.5, base + 0.33), "black", 20, 0, rot=(math.radians(90), 0, 0))
+    cyl(0.21, 0.04, (-0.55, hy - 0.49, base + 0.33), "trim", 20, 0.01, rot=(math.radians(90), 0, 0))
+    heart(-0.55, hy - 0.52, base + 0.7, 0.8)
+    # run (right) with wire-mesh front and side
+    box((1.15, 0.06, 0.85), (0.6, hy + 0.47, base + 0.5), "wood_light", 0.02)
+    for x in (0.02, 1.18):
+        box((0.07, 0.07, 0.87), (x, hy - 0.48, base + 0.5), "wood_light", 0.01)
+    box((1.2, 0.08, 0.08), (0.6, hy - 0.48, base + 0.9), "wood_light", 0.01)
+    for k in range(11):
+        cyl(0.008, 0.82, (0.08 + k * 0.1, hy - 0.48, base + 0.5), "metal", 4, 0)
+    for k in range(9):
+        cyl(0.008, 0.82, (1.18, hy - 0.4 + k * 0.1, base + 0.5), "metal", 4, 0)
+    box((1.1, 0.9, 0.04), (0.6, hy, base + 0.1), "hay", 0.01)
+    cyl(0.04, 0.22, (1.12, hy - 0.2, base + 0.45), "glass", 10, 0.01)
+    box((2.7, 1.3, 0.08), (0, hy, base + 1.0), "roof_blue", 0.02, rot=(math.radians(-10), 0, 0), name="roof_main")
+    ramp(-0.55, hy - 1.35, hy - 0.5, base + 0.08, 0.34)
+    # carrot patch and a log tunnel
+    box((1.1, 0.7, 0.12), (1.05, -1.05, 0.08), "wood_dark", 0.02)
+    for i in range(4):
+        for j in range(2):
+            x, y = 0.68 + i * 0.25, -1.22 + j * 0.34
+            cyl(0.035, 0.05, (x, y, 0.16), "orange", 8, 0, r2=0.025)
+            for a in (-0.4, 0.0, 0.4):
+                box((0.02, 0.02, 0.14), (x + a * 0.05, y, 0.24), "leaf", 0.004, rot=(0, a, 0))
+    cyl(0.24, 0.95, (-1.0, -0.95, 0.25), "wood", 18, 0.03, rot=(0, math.radians(90), 0))
+    cyl(0.17, 0.97, (-1.0, -0.95, 0.25), "black", 18, 0, rot=(0, math.radians(90), 0))
+    for x, y in ((-1.5, 0.0), (1.55, 0.1), (0.2, -1.55)):
+        ball(0.12, (x, y, 0.08), "leaf", 1)
+        ball(0.06, (x, y, 0.2), rng.choice(["pink", "yellow", "purple"]), 1)
+
+
+def duck_pond():
+    rx, ry = 2.4, 2.0
+
+    def ellipse(sx, sy, z, mat, name, wob=0.06):
+        me = bpy.data.meshes.new(name); bm = bmesh.new()
+        bmesh.ops.create_circle(bm, cap_ends=True, segments=48, radius=1.0)
+        for v in bm.verts:
+            a = math.atan2(v.co.y, v.co.x)
+            k = 1 + wob * math.sin(a * 3 + 0.7)
+            v.co.x *= sx * k
+            v.co.y *= sy * k
+        bm.to_mesh(me); bm.free()
+        ob = _link(me, name); ob.location = (0, 0, z); _finish(ob, mat, 0)
+    ellipse(rx + 0.35, ry + 0.3, 0.03, "sand", "bank")
+    ellipse(rx, ry, 0.06, "water", "water")
+    for k in range(24):
+        a = k / 24 * math.tau
+        kk = 1 + 0.06 * math.sin(a * 3 + 0.7)
+        ball(rng.uniform(0.16, 0.26), (math.cos(a) * (rx + 0.2) * kk, math.sin(a) * (ry + 0.18) * kk, 0.06), "stone", 1, scale=(1, 1, 0.55), jitter=0.12)
+    for k in range(6):
+        a = rng.uniform(0, math.tau)
+        x, y = math.cos(a) * rx * 0.6, math.sin(a) * ry * 0.6
+        if x > 0.4 and y > 0.3:
+            continue
+        cyl(0.2, 0.02, (x, y, 0.075), "leaf2", 14, 0)
+        if k % 2 == 0:
+            ball(0.055, (x + 0.05, y, 0.11), "pink", 1)
+    for k in range(7):
+        a = rng.uniform(math.pi * 0.9, math.pi * 1.6)
+        x, y = math.cos(a) * (rx + 0.1), math.sin(a) * (ry + 0.1)
+        for j in range(3):
+            cyl(0.015, 0.75, (x + j * 0.05, y, 0.38), "leaf3", 5, 0, rot=(0.1 * j, 0, 0))
+        cyl(0.03, 0.16, (x, y, 0.72), "wood_dark", 6, 0)
+    # a floating duck house with a ramp into the water
+    dx, dy = 1.15, 0.85
+    for x in (dx - 0.35, dx + 0.35):
+        for y in (dy - 0.3, dy + 0.3):
+            cyl(0.04, 0.4, (x, y, 0.2), "wood_dark", 8, 0)
+    box((0.95, 0.8, 0.06), (dx, dy, 0.42), "wood", 0.02)
+    box((0.7, 0.55, 0.45), (dx, dy + 0.05, 0.68), "butter", 0.03, name="wall")
+    cyl(0.12, 0.04, (dx, dy - 0.23, 0.62), "black", 16, 0, rot=(math.radians(90), 0, 0))
+    prism(0.7, 0.55, 0.3, (dx, dy + 0.05, 0.9), "roof_red", 0.1, name="roof_main")
+    for s in (-1, 1):
+        gable(0.55, 0.06, 0.3, (dx + s * 0.35, dy + 0.05, 0.9), "butter", name="roof_gable", rotz=True)
+    ramp(dx, dy - 1.0, dy - 0.38, 0.4, 0.3)
+    # a little jetty from the front bank
+    for k in range(6):
+        box((0.7, 0.16, 0.05), (-0.9, -ry - 0.3 + k * 0.2, 0.16), "wood_light", 0.01)
+    for x in (-1.2, -0.6):
+        for y in (-ry - 0.25, -ry + 0.7):
+            cyl(0.04, 0.3, (x, y, 0.08), "wood_dark", 8, 0)
+
+
+
 DECOR += [("horse_trailer", horse_trailer), ("grandstand", grandstand), ("podium", podium), ("carrot", carrot),
           ("apple", apple), ("brush", brush), ("horseshoe", horseshoe)]
 
@@ -1264,6 +1467,15 @@ BUILDERS = [
     ("stable", stable, {"w": 4, "d": 3}), ("arena", arena, {"w": 10, "d": 6}), ("feedbarn", feedbarn, {"w": 4, "d": 3}),
     ("washbay", washbay, {"w": 3, "d": 3}), ("jumping", jumping, {"w": 12, "d": 8}), ("dressage", dressage, {"w": 12, "d": 7}),
     ("breeding", breeding, {"w": 5, "d": 4}),
+    ("coop", chicken_coop, {"w": 2, "d": 2, "friend": True, "doorway": [-0.15, 0.7],
+                            "note": "henhouse at x 0.3 z -0.95 (game coords), raised 0.45; doorway = foot of the ramp"}),
+    ("goatpen", goat_pen, {"w": 3, "d": 3, "friend": True,
+                           "perches": [[1.25, -1.56, 0.84], [1.25, -1.8, 0.44], [1.25, -1.33, 0.44], [1.4, 0.9, 0.64], [-1.55, 1.3, 0.45]],
+                           "note": "perches are [x, z, top y] in game coords for goats to climb; shed door at x -1.25 z -1.0"}),
+    ("hutch", bunny_hutch, {"w": 2, "d": 2, "friend": True, "doorway": [-0.55, 0.3],
+                            "note": "hutch raised 0.45 at z -1.05; doorway = foot of the ramp; log tunnel at x -1.0 z 0.95"}),
+    ("duckpond", duck_pond, {"w": 3, "d": 3, "friend": True, "water": {"y": 0.06, "rx": 2.4, "rz": 2.0, "cx": 0, "cz": 0},
+                             "duckHouse": [1.15, -0.85], "note": "keep ducks out of the duck house square (x 0.7..1.6, z -1.25..-0.45) when swimming"}),
     ("jump_vertical", lambda: jump_vertical(), {"prop": True}), ("jump_oxer", lambda: jump_oxer(), {"prop": True}),
     ("tree_oak", tree_oak, {"prop": True}), ("tree_round", tree_round, {"prop": True}), ("tree_pine", tree_pine, {"prop": True}),
     ("bush", bush, {"prop": True}), ("hedge", hedge, {"prop": True}), ("flowers", flowers, {"prop": True}),

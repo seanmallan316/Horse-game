@@ -338,6 +338,84 @@
       "height": 0.38,
       "waterline": 0.09,
       "note": "swim: place the root about 0.09 m below the water surface"
+    },
+    "coop": {
+      "file": "coop.glb",
+      "tris": 10452,
+      "w": 2,
+      "d": 2,
+      "friend": true,
+      "doorway": [
+        -0.15,
+        0.7
+      ],
+      "note": "henhouse at x 0.3 z -0.95 (game coords), raised 0.45; doorway = foot of the ramp"
+    },
+    "goatpen": {
+      "file": "goatpen.glb",
+      "tris": 12360,
+      "w": 3,
+      "d": 3,
+      "friend": true,
+      "perches": [
+        [
+          1.25,
+          -1.56,
+          0.84
+        ],
+        [
+          1.25,
+          -1.8,
+          0.44
+        ],
+        [
+          1.25,
+          -1.33,
+          0.44
+        ],
+        [
+          1.4,
+          0.9,
+          0.64
+        ],
+        [
+          -1.55,
+          1.3,
+          0.45
+        ]
+      ],
+      "note": "perches are [x, z, top y] in game coords for goats to climb; shed door at x -1.25 z -1.0"
+    },
+    "hutch": {
+      "file": "hutch.glb",
+      "tris": 11316,
+      "w": 2,
+      "d": 2,
+      "friend": true,
+      "doorway": [
+        -0.55,
+        0.3
+      ],
+      "note": "hutch raised 0.45 at z -1.05; doorway = foot of the ramp; log tunnel at x -1.0 z 0.95"
+    },
+    "duckpond": {
+      "file": "duckpond.glb",
+      "tris": 3376,
+      "w": 3,
+      "d": 3,
+      "friend": true,
+      "water": {
+        "y": 0.06,
+        "rx": 2.4,
+        "rz": 2.0,
+        "cx": 0,
+        "cz": 0
+      },
+      "duckHouse": [
+        1.15,
+        -0.85
+      ],
+      "note": "keep ducks out of the duck house square (x 0.7..1.6, z -1.25..-0.45) when swimming"
     }
   }
 }
