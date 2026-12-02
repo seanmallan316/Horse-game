@@ -521,3 +521,23 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
   version in place; run it after the Blender scripts re-export. The decoder is three's own copy in `public/draco/`
   (wasm + wrapper, JS fallback) loaded from the site, never from the internet; workers are disposed after loading.
   Uncompressed GLBs still load fine (the decoder is only used when a file needs it).
+
+## Fix pass: camera, phone bottom bar, realistic horse
+
+* **Camera** (`render/camera.ts`): two modes. The farm view is the original high, steep isometric-style overview
+  at every zoom (pitch 54° far to 48° nearest, closest distance 34 m, default 92 m; tall phone screens get a
+  wider vertical FOV and step back to fit the starter farm via `fitDistance`). Only explicit close-ups
+  (`beginCloseUp` / `endCloseUp`: care mini-game, ride mode, show day) may come close and look lower; ending one
+  returns to the overview where the player was. The full-moon moment and "find horse" no longer swoop down.
+* **Phone bottom bar**: at <=520 px the tools are a 6-column grid (two rows, sub-labels hidden); the jobs chip,
+  hint line, Biscuit and toasts are placed above the bar from its measured height (`--bar-h`, set by a
+  ResizeObserver in hud.ts), so nothing covers a tool button (checked at 360x780, 390x844, 412x915). Cards
+  (naming a horse, letters) now sit above open panels; sticker pops stay in the top hint slot.
+* **Realistic horse** (`horses/gltfHorse.ts`): detected by its `Head` bone. Toy bone names are aliased
+  (`REAL_BONES`), coat colour multiplies the `Coat` detail texture, `Hair` takes the mane colour, model scale 0.9
+  (ponies / drafts scale as a whole, draft feathers on the ankles). Gait clips are synced to ground speed via
+  strideMetres; ride mode at full stick plays `gallop` at 9.2 m/s. Missing clips fall back: play -> rear (rare,
+  4+ hearts), sleep -> graze pose held at 40% (standing doze), nuzzle -> head turn, shake -> body wobble.
+  Dress-up pieces (horn, flower crown, party hat, bow, blanket) and a simple saddle are built in code and
+  attached to the Head / Neck_02 / Bone_001 bones when the GLB has no acc_* / tack nodes. The procedural toy horse
+  (no-models fallback) is unchanged.

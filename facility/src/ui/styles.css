@@ -1014,3 +1014,7 @@ html.left-handed #toolbar .tool { direction: ltr; }
   .ui-layer:has(.biscuit) > #hint { display: none !important; }
   .biscuit { bottom: calc(var(--bar-h, 140px) + 62px) !important; }
 }
+/* the hint line never sits on the tool buttons (desktop too) */
+#hint { bottom: calc(var(--bar-h, 96px) + 6px); }
+/* phones: a sticker pop keeps to the hint slot at the top, never over the farm or Biscuit's arrow */
+@media (max-width: 900px) { .sticker-pop.alt { top: 128px; bottom: auto; } }

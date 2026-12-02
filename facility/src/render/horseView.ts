@@ -237,7 +237,7 @@ export class HorseView {
       }
     }
     // very happy horses (4+ hearts) sometimes buck and play
-    if (heartsOf(h) >= 4 && Math.random() < 0.45) this.start(v, 'play');
+    if (heartsOf(h) >= 4 && Math.random() < 0.2) this.start(v, 'play');
   }
 
   private start(v: HorseVis, m: 'shake' | 'play' | 'nuzzle'): void {

@@ -39,6 +39,8 @@ export interface HorseRig {
   setShiny(on: boolean): void;
   /** life moment now playing ('' = none): sleep and nuzzle hold until cleared, shake and play end by themselves */
   readonly moment: Moment | '';
+  /** full-speed riding: gallop instead of canter (rigs with a gallop clip) */
+  gallop?: boolean;
   setMoment(m: Moment | ''): void;
   update(dt: number, gait: Gait, scale: number): void;
   hoofWorld(leg: number, out: THREE.Vector3): THREE.Vector3;

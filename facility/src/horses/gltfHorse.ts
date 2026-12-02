@@ -184,6 +184,129 @@ interface MudState {
   total: number;
 }
 
+/** Realistic horse rig (Equinox Realms): the toy rig's logical bone names mapped to its bones. */
+const REAL_BONES: Record<string, string> = {
+  Head: 'head',
+  Neck_02: 'neck',
+  Root: 'body',
+  Tail_01: 'tail1',
+  Tail_02: 'tail2',
+  F_Thigh_02_L: 'u_lf',
+  F_Shin_L: 'l_lf',
+};
+/** the realistic horse is a full 16-hand horse: a touch smaller so it fits the stalls next to people */
+const REAL_SCALE = 0.9;
+/** gallop: ride mode at full speed (m/s) */
+export const GALLOP_SPEED = 9.2;
+
+/** Simple dress-up pieces for a rig without authored accessories, placed in model space (metres). */
+function buildAccessories(model: THREE.Object3D, mats: THREE.Material[]): Map<string, THREE.Object3D> {
+  const out = new Map<string, THREE.Object3D>();
+  const bones = new Map<string, THREE.Bone>();
+  model.updateMatrixWorld(true);
+  model.traverse((o) => {
+    if ((o as THREE.Bone).isBone) bones.set(o.name, o as THREE.Bone);
+  });
+  const inv = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  const at = (name: string): THREE.Vector3 | null => {
+    const b = bones.get(name);
+    return b ? b.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv) : null;
+  };
+  const mat = (color: string, opts: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial => {
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...opts });
+    mats.push(m);
+    return m;
+  };
+  const attach = (key: string, obj: THREE.Object3D, bone: string): void => {
+    const b = bones.get(bone);
+    if (!b) return;
+    obj.visible = false;
+    obj.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+    });
+    model.add(obj);
+    obj.updateMatrixWorld(true);
+    b.attach(obj);
+    out.set(key, obj);
+  };
+  const head = at('Head');
+  const neck = at('Neck_02');
+  const withers = at('Bone');
+  const hips = at('Bone_001');
+  if (head) {
+    // unicorn horn: on the forehead, leaning forward
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.36, 12), mat('#f7e9ff', { emissive: '#7a5a9a', emissiveIntensity: 0.25, roughness: 0.3 }));
+    horn.position.copy(head).add(new THREE.Vector3(0, 0.1, 0.2));
+    horn.rotation.x = 0.75;
+    attach('acc_horn', horn, 'Head');
+    // flower crown on the poll
+    const crown = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 6, 18), mat('#5aa84a'));
+    ring.rotation.x = Math.PI / 2;
+    crown.add(ring);
+    const petals = ['#ff7aa2', '#ffd34d', '#ffffff', '#b388ff', '#ff9a4d', '#7ad3ff'];
+    for (let i = 0; i < 6; i++) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), mat(petals[i], { emissive: petals[i], emissiveIntensity: 0.18 }));
+      const a = (i / 6) * Math.PI * 2;
+      f.position.set(Math.cos(a) * 0.13, 0.02, Math.sin(a) * 0.13);
+      crown.add(f);
+    }
+    crown.position.copy(head).add(new THREE.Vector3(0, 0.12, 0.02));
+    crown.rotation.x = -0.35;
+    attach('acc_flower_crown', crown, 'Head');
+    // party hat
+    const hat = new THREE.Group();
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 16), mat('#ff5c8a'));
+    cone.position.y = 0.14;
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), mat('#ffd34d'));
+    pom.position.y = 0.3;
+    hat.add(cone, pom);
+    hat.position.copy(head).add(new THREE.Vector3(0, 0.1, 0.0));
+    hat.rotation.x = -0.25;
+    attach('acc_party_hat', hat, 'Head');
+  }
+  if (neck) {
+    // a bow tied in the mane
+    const bow = new THREE.Group();
+    const bm = mat('#ff5c8a');
+    bm.userData.tint = 'bow';
+    for (const sx of [-1, 1]) {
+      const loop = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 10), bm);
+      loop.rotation.z = (sx * Math.PI) / 2;
+      loop.position.x = sx * 0.07;
+      bow.add(loop);
+    }
+    bow.add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), bm));
+    bow.position.copy(neck).add(new THREE.Vector3(0, 0.2, -0.08));
+    attach('acc_bow', bow, 'Neck_02');
+  }
+  if (withers && hips) {
+    // a warm blanket over the back (a half shell from withers to hips)
+    const len = Math.abs(withers.z - hips.z) + 0.4;
+    const geo = new THREE.CylinderGeometry(0.34, 0.34, len, 18, 1, true, -Math.PI / 2, Math.PI);
+    geo.rotateX(Math.PI / 2);
+    const rm = mat('#c8463c', { side: THREE.DoubleSide, roughness: 0.9 });
+    rm.userData.tint = 'rug';
+    const rug = new THREE.Mesh(geo, rm);
+    rug.position.set((withers.x + hips.x) / 2, (withers.y + hips.y) / 2 - 0.1, (withers.z + hips.z) / 2);
+    rug.scale.set(1, 0.75, 1);
+    attach('acc_blanket', rug, 'Bone_001');
+    // saddle for rides and training (a seat and a pad)
+    const tack = new THREE.Group();
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.62, 16, 1, true, -Math.PI / 2, Math.PI), mat('#f3ead7', { side: THREE.DoubleSide, roughness: 0.95 }));
+    pad.rotation.x = Math.PI / 2;
+    pad.scale.set(1, 1, 0.72);
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.46, 16, 1, true, -Math.PI / 2, Math.PI), mat('#6b3a1e', { side: THREE.DoubleSide, roughness: 0.55 }));
+    seat.rotation.x = Math.PI / 2;
+    seat.scale.set(1, 1, 0.78);
+    seat.position.y = 0.03;
+    tack.add(pad, seat);
+    tack.position.set(withers.x, withers.y - 0.08, withers.z - 0.38);
+    attach('tack', tack, 'Bone_001');
+  }
+  return out;
+}
+
 const _q1 = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _q3 = new THREE.Quaternion();
@@ -222,16 +345,24 @@ export class GltfHorse implements HorseRig {
   private bones = new Map<string, { bone: THREE.Bone; rest: THREE.Quaternion }>();
   private trickName = '';
   private legBones: THREE.Bone[] = [];
+  private ankles: THREE.Bone[] = [];
   private prop = PROPORTIONS.riding;
   private trickT = 0;
   moment: Moment | '' = '';
   private momentT = 0;
+  /** realistic (Equinox Realms) horse rig rather than the toy one */
+  private real = false;
+  /** ride mode at full speed: use the gallop clip */
+  gallop = false;
   private fid = { t: Math.random() * 10, swish: 0, swishAt: 2 + Math.random() * 4, turn: 0, turnDir: 1, turnAt: 3 + Math.random() * 5 };
 
   constructor(asset: CharacterAsset, look: HorseLook) {
     const model = cloneSkinned(asset.scene);
     this.model = model;
     this.root.add(model);
+    model.traverse((o) => {
+      if ((o as THREE.Bone).isBone && o.name === 'Head') this.real = true;
+    });
     this.stride = { ...DEFAULT_STRIDE, ...asset.strideMetres };
     this.unicorn = !!look.unicorn;
     model.traverse((o) => {
@@ -245,6 +376,8 @@ export class GltfHorse implements HorseRig {
       }
       if ((o as THREE.Bone).isBone && /^(u|l)_/.test(n)) this.legBones.push(o as THREE.Bone);
       if ((o as THREE.Bone).isBone && ['head', 'neck', 'tail1', 'tail2', 'body', 'u_lf', 'l_lf'].includes(n)) this.bones.set(n, { bone: o as THREE.Bone, rest: o.quaternion.clone() });
+      if (this.real && (o as THREE.Bone).isBone && REAL_BONES[o.name]) this.bones.set(REAL_BONES[o.name], { bone: o as THREE.Bone, rest: o.quaternion.clone() });
+      if (this.real && (o as THREE.Bone).isBone && /^[FB]_Ankle_/.test(o.name)) this.ankles.push(o as THREE.Bone);
       if (n.startsWith('mark_')) {
         if (n === 'mark_blaze') o.visible = !!look.blaze;
         else if (n === 'mark_star') o.visible = !!look.star && !look.blaze;
@@ -268,7 +401,7 @@ export class GltfHorse implements HorseRig {
             this.coatMat = c;
             this.bodyMesh = m as THREE.SkinnedMesh;
           }
-        } else if (name.startsWith('mane')) {
+        } else if (name.startsWith('mane') || name === 'hair') {
           this.maneMats.push(c);
           c.color.set(look.mane);
           if (this.unicorn) addRainbow(c);
@@ -285,16 +418,29 @@ export class GltfHorse implements HorseRig {
       });
       m.material = Array.isArray(m.material) ? list : list[0];
     });
+    // no authored accessories / tack (the realistic horse): simple pieces riding on its bones
+    if (this.real && !this.acc.size) {
+      const made = buildAccessories(model, this.mats);
+      for (const [k, o] of made) {
+        if (k === 'tack') this.tack = o;
+        else this.acc.set(k, o);
+        o.traverse((x) => {
+          const mm = (x as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+          const t = mm?.userData?.tint as string | undefined;
+          if (t) this.tint.set(t, mm!);
+        });
+      }
+    }
     if (this.tack) this.tack.visible = false;
     // muzzle, eyes and hooves share one draw call (tinted accessories keep their own materials)
-    mergeSkinned(model, (m) => /^acc_/i.test(m.name) || /^acc_/i.test(m.parent?.name ?? ''));
+    if (!this.real) mergeSkinned(model, (m) => /^acc_/i.test(m.name) || /^acc_/i.test(m.parent?.name ?? ''));
     const crown = this.acc.get('acc_flower_crown');
     if (crown) enlargeOnce(crown, 1.45);
     this.setOutfit(look.outfit);
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of asset.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
     // one-shot life moments hold their last frame until we crossfade back to idle
-    for (const n of ['shake', 'play']) {
+    for (const n of ['shake', 'play', 'rear']) {
       const a = this.actions.get(n);
       if (a) {
         a.setLoop(THREE.LoopOnce, 1);
@@ -313,13 +459,20 @@ export class GltfHorse implements HorseRig {
 
   /** length of a moment's clip (seconds) */
   private momentLen(m: Moment): number {
-    return this.actions.get(m)?.getClip().duration || MOMENT_SECONDS[m];
+    return this.actions.get(this.clipFor(m))?.getClip().duration || MOMENT_SECONDS[m];
+  }
+
+  /** clip that plays a moment on this rig ('' = none: use the bone fallback) */
+  private clipFor(m: Moment): string {
+    if (this.actions.has(m)) return m;
+    if (m === 'play' && this.actions.has('rear')) return 'rear';
+    return '';
   }
 
   /** bone-level stand-ins when the GLB has no clip for a moment */
   private momentFallback(): void {
     const m = this.moment;
-    if (!m || this.actions.has(m)) return;
+    if (!m || this.clipFor(m)) return;
     const t = this.momentT;
     const env = Math.sin(Math.min(1, t / MOMENT_SECONDS[m]) * Math.PI);
     if (m === 'shake') this.turnBone('body', AX_Z, Math.sin(t * 34) * 0.09 * env);
@@ -511,6 +664,12 @@ export class GltfHorse implements HorseRig {
   private applyBreed(look: HorseLook): void {
     const P = PROPORTIONS[typeOf(look)];
     this.prop = P;
+    if (this.real) {
+      // realistic rig: ponies smaller, drafts bigger (and wider), no per-bone stretching
+      this.model.scale.set(REAL_SCALE * P.size * (P.width > 1.15 ? 1.06 : 1), REAL_SCALE * P.size, REAL_SCALE * P.size);
+      this.applyExtras(look, P);
+      return;
+    }
     if (P === PROPORTIONS.riding) return;
     const body = this.bodyMesh;
     const lowest = (): number => {
@@ -525,8 +684,23 @@ export class GltfHorse implements HorseRig {
     this.model.scale.setScalar(P.size);
     const after = lowest();
     this.model.position.y = (before - after) * P.size;
+    this.applyExtras(look, P);
+  }
+
+  /** draft feathers and a fluffy pony mane */
+  private applyExtras(look: HorseLook, P: (typeof PROPORTIONS)[keyof typeof PROPORTIONS]): void {
     const bone = (n: string): THREE.Object3D | undefined => this.bones.get(n)?.bone;
-    if (P.feathers) {
+    if (P.feathers && this.real) {
+      const mat = new THREE.MeshStandardMaterial({ color: '#f1ebe0', roughness: 1 });
+      this.mats.push(mat);
+      const geo = new THREE.SphereGeometry(0.075, 8, 6);
+      for (const b of this.ankles) {
+        const t = new THREE.Mesh(geo, mat);
+        t.scale.set(1.3, 1.6, 1.3);
+        t.castShadow = true;
+        b.add(t);
+      }
+    } else if (P.feathers) {
       // feathery white tufts above each hoof
       const mat = new THREE.MeshStandardMaterial({ color: '#f1ebe0', roughness: 1 });
       this.mats.push(mat);
@@ -540,7 +714,7 @@ export class GltfHorse implements HorseRig {
         b.add(t);
       }
     }
-    if (P.fluffy && bone('neck')) {
+    if (P.fluffy && bone('neck') && !this.real) {
       // a fluffy pony forelock and a bushier mane
       const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(look.mane).multiplyScalar(1.15), roughness: 0.9 });
       this.mats.push(mat);
@@ -557,7 +731,7 @@ export class GltfHorse implements HorseRig {
   /** Re-apply the body-type bone scales (the clips key bone scale every frame). */
   private scaleBones(): void {
     const P = this.prop;
-    if (P === PROPORTIONS.riding) return;
+    if (P === PROPORTIONS.riding || this.real) return;
     const body = this.bones.get('body')?.bone;
     if (body) body.scale.x = P.width;
     for (const b of this.legBones) if (b.name.toLowerCase().startsWith('u_')) b.scale.y = P.legs;
@@ -666,9 +840,10 @@ export class GltfHorse implements HorseRig {
       this.momentT += dt * Math.max(scale, 0.25);
       if ((m === 'shake' || m === 'play') && this.momentT >= this.momentLen(m)) this.moment = '';
     }
-    const mClip = m && this.moment && this.actions.has(m) ? m : '';
-    const sleepless = m === 'sleep' && !mClip; // no clip: doze with the head low
-    const want = gait === 'idle' ? (mClip || ((this.graze || sleepless) && this.actions.has('graze') ? 'graze' : 'idle')) : gait;
+    const mClip = m && this.moment ? this.clipFor(m) : '';
+    const sleepless = m === 'sleep' && !mClip; // no clip: doze standing, head low (graze pose held)
+    const run = gait === 'canter' && this.gallop && this.actions.has('gallop') ? 'gallop' : gait;
+    const want = gait === 'idle' ? (mClip || ((this.graze || sleepless) && this.actions.has('graze') ? 'graze' : 'idle')) : run;
     if (want !== this.currentName || gait !== this.gaitNow) {
       this.gaitNow = gait;
       // lying down and getting up are slow; everything else blends quickly
@@ -679,8 +854,14 @@ export class GltfHorse implements HorseRig {
       if (gait !== 'idle') {
         const dur = this.current.getClip().duration || 1;
         // one clip cycle covers one stride: rate = ground speed / stride length * cycle length
-        this.current.timeScale = (SPEED[gait] / this.stride[gait]) * dur;
-      } else this.current.timeScale = sleepless ? 0.25 : 1;
+        const galloping = run === 'gallop';
+        const stride = galloping ? (this.stride as Record<string, number>).gallop ?? 6.67 : this.stride[gait];
+        this.current.timeScale = ((galloping ? GALLOP_SPEED : SPEED[gait]) / stride) * dur;
+      } else if (sleepless && this.currentName === 'graze') {
+        // hold the graze clip at ~40%: head low, dozing
+        this.current.time = this.current.getClip().duration * 0.4;
+        this.current.timeScale = 0;
+      } else this.current.timeScale = 1;
     }
     this.mixer.update(dt * Math.max(scale, m === 'sleep' ? 0.5 : 0));
     this.scaleBones();

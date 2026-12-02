@@ -1,3 +1,4 @@
+import { GALLOP_SPEED } from '../horses/gltfHorse';
 import { addBond, BOND_GAIN } from '../core/bond';
 import * as THREE from 'three';
 import type { Ctx } from '../core/context';
@@ -151,6 +152,8 @@ export class RideMode {
       this.rider = null;
     }
     const h = this.horse;
+    const hr = h && this.host.horseRig(h.id);
+    if (hr) hr.gallop = false;
     // a real ride (not just a peek) makes friends
     if (h && performance.now() - this.rideStart > 12000) addBond(this.host.ctx, h, BOND_GAIN.ride);
     const ctx = this.host.ctx;
@@ -372,8 +375,12 @@ export class RideMode {
     if (left) turn = -1;
     if (right) turn = 1;
     const gait: Gait = fwd > 0.72 ? 'canter' : fwd > 0.4 ? 'trot' : fwd > 0.12 ? 'walk' : 'idle';
+    // stick (or keys) all the way: a real gallop on horses that have the clip
+    const rig = this.host.horseRig(h.id);
+    const gallop = fwd > 0.93 && !!rig && 'gallop' in rig;
+    if (rig && 'gallop' in rig) rig.gallop = gallop && this.v > CANTER_SPEED * 0.9;
     // ground speed eases towards the gait's true speed so the hooves stay planted
-    const target = SPEEDS[gait];
+    const target = gallop ? GALLOP_SPEED : SPEEDS[gait];
     this.v += Math.sign(target - this.v) * Math.min(Math.abs(target - this.v), dt * (target > this.v ? 4 : 7));
     h.gait = this.v < 0.15 ? (gait === 'idle' ? 'idle' : 'walk') : gait === 'idle' ? 'walk' : gait;
     if (this.v < 0.05 && gait === 'idle') h.gait = 'idle';
