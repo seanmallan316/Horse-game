@@ -205,6 +205,13 @@ export interface GameState {
   mode?: 'little' | 'empty';
   /** one-time money gift when funds run low early on */
   giftGiven?: boolean;
+  /** sticker id -> day earned */
+  stickers?: Record<string, number>;
+  /** lifetime counters for stickers (pets, jumps, treats...) */
+  counters?: Record<string, number>;
+  /** what happened today, for the bedtime story */
+  today?: Record<string, number>;
+  lastStoryDay?: number;
   seed: number;
 }
 
@@ -215,4 +222,5 @@ export interface Settings {
   volume: number; // 0..1
   music: number; // 0..1
   muted: boolean;
+  readAloud: boolean;
 }

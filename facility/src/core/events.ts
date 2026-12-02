@@ -30,6 +30,8 @@ export interface GameEvents {
   competition: CompetitionResult;
   marketChanged: void;
   staffChanged: void;
+  sticker: string;
+  foalBorn: number;
   /** play a sound effect, optionally positioned in the world */
   sfx: { name: string; x?: number; z?: number };
   celebrate: { x: number; z: number; big?: boolean };

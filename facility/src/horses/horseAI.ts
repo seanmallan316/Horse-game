@@ -5,7 +5,7 @@ import { bestSkill, isPregnant, structureById, trainerAt } from '../core/query';
 import type { Gait, Horse, HorseStats, Structure, Surface, Vec2, VenueKind } from '../core/types';
 import { localToWorld, rotY, worldToGrid } from '../grid/grid';
 import { pathRouteBetween } from '../grid/navigation';
-import { DEFS, isVenue, PADDOCK_CAPACITY, PADDOCK_HALF, stallLayout, WASH_SPOTS } from '../structures/defs';
+import { DEFS, isVenue, PADDOCK_CAPACITY, PADDOCK_ROAM, stallLayout, WASH_SPOTS } from '../structures/defs';
 import { figureFor, figurePoint, jumpPhase, MODE_INFO, modesFor, nearestS } from './venues';
 import { S } from '../ui/strings';
 
@@ -321,7 +321,7 @@ function updateTraining(ctx: Ctx, h: Horse, simSec: number, simMin: number): voi
 }
 
 function fieldPoint(ctx: Ctx, field: Structure): Vec2 {
-  const r = (): number => (ctx.rand() * 2 - 1) * PADDOCK_HALF;
+  const r = (): number => (ctx.rand() * 2 - 1) * PADDOCK_ROAM;
   return localToWorld(field, r(), r());
 }
 

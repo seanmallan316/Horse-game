@@ -31,7 +31,7 @@ export function clearSave(): void {
   }
 }
 
-export const DEFAULT_SETTINGS: Settings = { quality: 'ultra', volume: 0.7, music: 0.45, muted: false };
+export const DEFAULT_SETTINGS: Settings = { quality: 'ultra', volume: 0.7, music: 0.45, muted: false, readAloud: false };
 
 export function loadSettings(): Settings {
   try {
@@ -43,6 +43,7 @@ export function loadSettings(): Settings {
       volume: typeof s.volume === 'number' ? Math.min(1, Math.max(0, s.volume)) : DEFAULT_SETTINGS.volume,
       music: typeof s.music === 'number' ? Math.min(1, Math.max(0, s.music)) : DEFAULT_SETTINGS.music,
       muted: !!s.muted,
+      readAloud: !!s.readAloud,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

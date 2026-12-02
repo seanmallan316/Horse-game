@@ -733,7 +733,7 @@ function readDebug(): { fps: boolean; fixedRes: boolean } {
     if (q.has('debug')) out.fps = true;
     if (q.has('fixedres')) out.fixedRes = true;
     const raw = localStorage.getItem('meadowbrook.debug');
-    if (raw) Object.assign(out, JSON.parse(raw));
+    if (raw) out.fixedRes = !!(JSON.parse(raw) as { fixedRes?: boolean }).fixedRes; // the FPS readout needs ?debug in the URL
   } catch {
     /* ignore */
   }

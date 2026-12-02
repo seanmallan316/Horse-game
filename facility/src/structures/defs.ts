@@ -196,4 +196,6 @@ export const WASH_SPOTS: Vec2[] = [
 
 /** Paddock interior half extent (metres). */
 export const PADDOCK_HALF = 5.2;
+/** where grazing horses may roam: keeps their heads ~1.3 m inside the rails */
+export const PADDOCK_ROAM = 4.2;
 export const PADDOCK_CAPACITY = 6;
