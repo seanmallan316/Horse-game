@@ -155,5 +155,26 @@
   "splash": {
     "file": "splash.mp3",
     "gain": 1.0
+  },
+  "camera_click": {
+    "file": "camera_click.mp3",
+    "gain": 1.0
+  },
+  "horse_shake": {
+    "file": "horse_shake.mp3",
+    "gain": 1.0
+  },
+  "heart_pop": {
+    "file": "heart_pop.mp3",
+    "gain": 1.0
+  },
+  "page_turn": {
+    "file": "page_turn.mp3",
+    "gain": 1.0
+  },
+  "sleep_breath": {
+    "file": "sleep_breath.mp3",
+    "gain": 1.0,
+    "loop": true
   }
 }
