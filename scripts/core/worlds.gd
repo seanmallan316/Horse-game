@@ -87,7 +87,8 @@ func pois(id: String) -> Array:
 	used.append(Vector2.ZERO)
 	var st: Vector2 = plan.stable if plan else Vector2(14, -6)
 	list.append({"id": id + ":stable", "type": "stable", "name": "Stable", "p": st})
-	list.append({"id": id + ":wrangler", "type": "npc", "name": ["Old Maren", "Tobias Fenn", "Ishka", "Bronwen"][idx % 4], "p": st + Vector2(-9, 9)})
+	var inward := -st.normalized() if st.length() > 1.0 else Vector2(0, 1)
+	list.append({"id": id + ":wrangler", "type": "npc", "name": ["Old Maren", "Tobias Fenn", "Ishka", "Bronwen"][idx % 4], "p": st + inward * 9.5 + inward.orthogonal() * 4.0})
 	if idx == 0:
 		var cp: Vector2 = place_near.call(Vector2(-330, -300), 60.0)
 		list.append({"id": "sanctum", "type": "circle", "name": "The Quiet Circle", "p": cp})

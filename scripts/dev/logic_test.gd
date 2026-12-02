@@ -18,8 +18,8 @@ func _ready() -> void:
 	check(Horses.owned().size() == 1 and Horses.active().name == "Bramble", "new game starts with Bramble")
 
 	# race reward table
-	var races := Races.races_for("verdant_steppe")
-	check(races.size() == 4, "steppe has 4 races (%d)" % races.size())
+	var races := Races.races_for("bloom_heart_city")
+	check(races.size() == 4, "Bloom Heart City has 4 races (%d)" % races.size())
 	for r in races:
 		check(r.points.size() >= 3 and r.length > 300.0, "%s course generated: %d points, %.0f m" % [r.name, r.points.size(), r.length])
 	var before := Horses.owned().size()
@@ -58,14 +58,43 @@ func _ready() -> void:
 		patterns[int(t.look.get("pattern", 0))] = true
 	check(patterns.size() >= 10, "at least 10 different coat patterns used (%d)" % patterns.size())
 
-	# lore, key and gate
-	Worlds.current = "verdant_steppe"
-	check(not Worlds.gate_requirements("verdant_steppe").open, "gate starts closed")
+	# world goals: 2 wins open the next world, in the designer's order
+	check(WorldDefs.all().map(func(d): return d.name) == ["Bloom Heart City", "Snowville", "Dry Sandy Town", "Rainy Hills"], "four worlds, named as written")
+	check(not Worlds.is_unlocked("snowville"), "Snowville starts locked")
+	Worlds.current = "bloom_heart_city"
 	for i in 3:
-		Lore.read_stone("verdant_steppe", i)
-	check(SaveData.realm("verdant_steppe").key, "3 lore stones form the Ancient Key")
+		Lore.read_stone("bloom_heart_city", i)
+	check(SaveData.realm("bloom_heart_city").key, "3 lore stones still form the Ancient Key")
 	Races.grant_rewards(races[1], 1, 6, 70.0)
-	check(Worlds.gate_requirements("verdant_steppe").open, "key + 2 wins opens the gate (%d wins)" % Worlds.wins_in("verdant_steppe"))
+	check(Worlds.gate_requirements("bloom_heart_city").open, "2 wins open the gate (%d wins)" % Worlds.wins_in("bloom_heart_city"))
+	check(Worlds.check_goal("bloom_heart_city") == "snowville" and Worlds.is_unlocked("snowville"), "winning 2 races opens Snowville")
+	print("GOAL ", Worlds.goal_text("snowville"))
+	check(not Horses.owns_template("prismara"), "Prismara is not given at the start")
+	var earned := [false]
+	Worlds.prismara_earned.connect(func(): earned[0] = true)
+	for r in Races.races_for("rainy_hills").slice(0, 2):
+		Races.grant_rewards(r, 1, 6, 60.0)
+	Worlds.check_goal("rainy_hills")
+	check(earned[0] and SaveData.state.get("prismara_pending", false), "finishing Rainy Hills earns Prismara")
+	# old saves: realm ids map onto the new worlds
+	var old := {"realm": "pine_highlands", "pos": [1, 2, 3], "realms": {"verdant_steppe": {"unlocked": true, "fragments": [1], "lore": [0], "pois": ["verdant_steppe:ruin0"],
+		"race_best": {"verdant_steppe:race0": 1}, "race_times": {}, "key": true}}, "leaderboard": {"verdant_steppe:race0": []},
+		"horses": [{"origin": "ember_canyons"}]}
+	SaveData._migrate_realms(old)
+	check(old.realm == "snowville" and old.realms.has("bloom_heart_city") and old.realms.bloom_heart_city.race_best.has("bloom_heart_city:race0") and old.horses[0].origin == "dry_sandy_town", "old realm ids migrate")
+	# every town has houses, streets and a safe spawn
+	for d in WorldDefs.all():
+		var plan := TownPlan.for_def(d)
+		WorldGen.configure(d)
+		check(plan.lots.size() > 25, "%s town has %d houses" % [d.name, plan.lots.size()])
+		check(WorldGen.rideable(plan.spawn.x, plan.spawn.y), "%s spawn is on open street" % d.name)
+		for r in Races.races_for(d.id):
+			var bad := 0
+			for pt in r.points:
+				if WorldGen.town.cell(pt.x, pt.z) == TownPlan.BUILDING:
+					bad += 1
+			check(bad == 0, "%s: %s avoids houses" % [d.name, r.name])
+	WorldGen.configure(WorldDefs.get_def("bloom_heart_city"))
 
 	# full completion -> awakening -> Aurelith
 	check(not SaveData.state.crystal.awakened, "circle not awake before completion")
@@ -80,7 +109,7 @@ func _ready() -> void:
 			Races.grant_rewards(r, 1, 6, 60.0)
 		check(Worlds.realm_complete(realm), "%s complete" % realm)
 	check(SaveData.state.crystal.awakened, "completing every realm awakens the circle")
-	check(Worlds.total_shards() == 9, "9 shards found")
+	check(Worlds.total_shards() == 12, "12 shards found")
 	var crystal := Lore.claim_crystal_horse()
 	check(crystal.get("trait", "") == "Skyborn" and SaveData.state.crystal.owned, "Aurelith claimed and can fly")
 	check(Lore.claim_crystal_horse().is_empty(), "Aurelith can only be claimed once")

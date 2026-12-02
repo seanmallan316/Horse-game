@@ -83,7 +83,7 @@ func _build(k: Vector2i, collide: bool) -> void:
 
 	var mf := WorldGen.mountain_factor(ox + 32.0, oz + 32.0)
 	var clear_spawn := func(x: float, z: float) -> bool:
-		if WorldGen.in_town(x, z, 18.0):
+		if WorldGen.in_town(x, z, 18.0) or WorldGen.no_grass(x, z):
 			return false
 		return x * x + z * z > 30.0 * 30.0
 
@@ -183,6 +183,30 @@ func _build(k: Vector2i, collide: bool) -> void:
 				body.position = Vector3(x, y + 3.0, z)
 				root.add_child(body)
 
+	# saguaro cacti dotted over the desert
+	var cacti: float = _def.get("cacti", 0.0)
+	if cacti > 0.0:
+		var cn := int(floor(cacti * rng.randf_range(0.0, 2.4) * (1.0 - mf)))
+		for i in cn:
+			var x := ox + rng.randf() * CHUNK
+			var z := oz + rng.randf() * CHUNK
+			if not clear_spawn.call(x, z):
+				continue
+			var y := WorldGen.height(x, z)
+			var s := rng.randf_range(0.7, 1.3)
+			_add(per_variant, "cactus:0", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, y - 0.1, z)))
+			obst.append([Vector3(x, y, z), 0.5 * s, y + 4.0 * s])
+			if collide:
+				var body := StaticBody3D.new()
+				var cs := CollisionShape3D.new()
+				var cyl := CylinderShape3D.new()
+				cyl.radius = 0.4 * s
+				cyl.height = 3.5 * s
+				cs.shape = cyl
+				body.add_child(cs)
+				body.position = Vector3(x, y + 1.75 * s, z)
+				root.add_child(body)
+
 	for key in per_variant.keys():
 		var parts: PackedStringArray = key.split(":")
 		var typ := parts[0]
@@ -207,6 +231,8 @@ func _build(k: Vector2i, collide: bool) -> void:
 			"tree":
 				root.add_child(_mmi(tree_parts[vi][0], foliage_mat, xf, true))
 				root.add_child(_mmi(tree_parts[vi][1], foliage_mat, xf, true))
+			"cactus":
+				root.add_child(_mmi(TownKit.prop_mesh("cactus"), null, xf, true))
 			"pine":
 				root.add_child(_mmi(pine_parts[vi][0], foliage_mat, xf, true))
 				root.add_child(_mmi(pine_parts[vi][1], foliage_mat, xf, true))
