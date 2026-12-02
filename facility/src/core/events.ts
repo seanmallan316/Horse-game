@@ -7,6 +7,8 @@ export interface ToastMsg {
 
 export interface CompetitionResult {
   horseName: string;
+  horseId: number;
+  disciplineId: 'dressage' | 'jumping' | 'xc';
   discipline: string;
   tier: string;
   placing: number;

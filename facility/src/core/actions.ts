@@ -10,6 +10,9 @@ import { horseValue } from '../horses/horseData';
 import { sendHome, sendToPasture, stallPose, startTraining, structureById } from '../horses/horseAI';
 import { dayOf } from '../sim/clock';
 import { S } from '../ui/strings';
+import { bump, checkStickers } from './progress';
+
+export { checkStickers };
 
 export const fmtMoney = (n: number): string => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 
@@ -21,6 +24,10 @@ export function addLog(ctx: Ctx, text: string, amount: number): void {
 
 export function changeFunds(ctx: Ctx, delta: number, text?: string): void {
   ctx.state.funds += delta;
+  if (delta > 0) {
+    const t = (ctx.state.today ??= {});
+    t.earned = (t.earned ?? 0) + delta;
+  }
   if (text) addLog(ctx, text, delta);
   ctx.bus.emit('funds', ctx.state.funds);
   if (!ctx.state.gameOver && ctx.state.funds < GAME_OVER_FUNDS) {
@@ -198,6 +205,8 @@ export function buyHorse(ctx: Ctx, marketIndex: number): boolean {
   }
   const nh = addHorse(ctx, spec, slot, null);
   ctx.bus.emit('celebrate', { x: nh.x, z: nh.z, big: true });
+  ctx.bus.emit('sfx', { name: 'trailer' });
+  bump(ctx, 'bought');
   ctx.bus.emit('sfx', { name: 'neigh', x: nh.x, z: nh.z });
   ctx.state.market.splice(marketIndex, 1);
   changeFunds(ctx, -spec.price, `Bought ${spec.name}`);
@@ -341,4 +350,32 @@ export function fireStaff(ctx: Ctx, id: number): void {
   ctx.state.staff = ctx.state.staff.filter((x) => x !== s);
   ctx.bus.emit('toast', { text: S.toast.bye(s.name), kind: 'info' });
   ctx.bus.emit('staffChanged', undefined);
+}
+
+export function renameHorse(ctx: Ctx, id: number, name: string): void {
+  const h = ctx.state.horses.find((x) => x.id === id);
+  const clean = name.replace(/[<>]/g, '').trim().slice(0, 22);
+  if (!h || !clean) return;
+  h.name = clean;
+  ctx.bus.emit('horsesChanged', undefined);
+}
+
+/** Care mini-game results (petting, brushing, treats). */
+export function careHorse(ctx: Ctx, id: number, kind: 'pet' | 'brush' | 'treat'): void {
+  const h = ctx.state.horses.find((x) => x.id === id);
+  if (!h) return;
+  if (kind === 'pet') {
+    h.morale = clamp(h.morale + 12, 0, 100);
+    bump(ctx, 'pets');
+  } else if (kind === 'brush') {
+    h.morale = clamp(h.morale + 8, 0, 100);
+    const s = structureById(ctx, h.stableId);
+    if (s?.clean) s.clean[h.stall] = clamp(s.clean[h.stall] + 40, 0, 100);
+    bump(ctx, 'brushes');
+  } else {
+    h.hunger = clamp(h.hunger - 12, 0, 100);
+    h.morale = clamp(h.morale + 2, 0, 100);
+    bump(ctx, 'treats');
+  }
+  ctx.bus.emit('horseUpdated', h);
 }

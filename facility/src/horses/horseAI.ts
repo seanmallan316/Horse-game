@@ -8,6 +8,7 @@ import { pathRouteBetween } from '../grid/navigation';
 import { DEFS, isVenue, PADDOCK_CAPACITY, PADDOCK_ROAM, stallLayout, WASH_SPOTS } from '../structures/defs';
 import { figureFor, figurePoint, jumpPhase, MODE_INFO, modesFor, nearestS } from './venues';
 import { S } from '../ui/strings';
+import { bump } from '../core/progress';
 
 export { structureById };
 export { lungeCenterLocal, LUNGE_RADIUS } from './venues';
@@ -285,7 +286,9 @@ function updateTraining(ctx: Ctx, h: Horse, simSec: number, simMin: number): voi
   h.x = wp.x;
   h.z = wp.z;
   turnTowards(h, Math.atan2(wa.x - wp.x, wa.z - wp.z), 10 * simSec + 0.1);
+  const prevJump = h.jumpT;
   h.jumpT = f.jumps.length ? jumpPhase(f, h.trainAngle, dir) : 0;
+  if (prevJump > 0.5 && h.jumpT === 0) bump(ctx, 'jumps');
 
   // training effects
   const coach = trainer ? 1 + 0.12 * trainer.skill : 1;
@@ -390,6 +393,7 @@ function updateGrazing(ctx: Ctx, h: Horse, simSec: number, simMin: number): void
     const r = ctx.rand();
     if (r < 0.12) {
       h.rollT = 0.001;
+      bump(ctx, 'rolls');
     } else {
       h.route = [fieldPoint(ctx, field)];
       h.routeIdx = 0;
@@ -440,6 +444,9 @@ export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number):
         const venue = structureById(ctx, h.arenaId);
         if (venue && isVenue(venue.kind)) h.trainMode = modesFor(venue.kind, false)[1] === 'loop' ? 'course' : 'loop';
         h.sessions++;
+        bump(ctx, 'sessions');
+        const vk = structureById(ctx, h.arenaId)?.kind;
+        if (ctx.state.weather.rain > 0.3 && vk !== 'dressage') bump(ctx, 'rainRides');
         ctx.bus.emit('horseUpdated', h);
       }
       break;

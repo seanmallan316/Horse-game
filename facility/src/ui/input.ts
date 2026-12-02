@@ -18,6 +18,7 @@ export interface InputHost {
   gridOverlay: THREE.Object3D;
   pickHorse(ray: THREE.Raycaster): number;
   selectHorse(id: number): void;
+  tapHorse(id: number): void;
   structureGroup(id: number): THREE.Object3D | undefined;
   onToolChanged(t: ToolId): void;
   onHint(html: string | null): void;
@@ -213,7 +214,7 @@ export class InputController {
     if (e.button !== 0 || this.moved) return;
     if (this.tool === 'select') {
       this.toNdc(e.clientX, e.clientY);
-      this.host.selectHorse(this.host.pickHorse(this.ray));
+      this.host.tapHorse(this.host.pickHorse(this.ray));
       return;
     }
     if (isBuildTool(this.tool)) {

@@ -18,10 +18,12 @@ import { DEFS } from '../structures/defs';
 import { WEATHER_LABEL } from '../weather/weather';
 import { esc, ICONS, iconLabel } from './icons';
 import { S } from './strings';
+import { canSpeak } from './speech';
+import { STICKERS } from '../core/progress';
 
-export type PanelId = 'market' | 'roster' | 'staff' | 'shows' | 'breeding' | 'facility' | 'ledger' | 'settings';
+export type PanelId = 'market' | 'roster' | 'staff' | 'shows' | 'breeding' | 'facility' | 'ledger' | 'settings' | 'stickers';
 
-export const PANEL_TITLES: Record<PanelId, string> = S.panels;
+export const PANEL_TITLES: Record<PanelId, string> = { ...S.panels, stickers: S.stickers.title };
 export const PANEL_ICONS: Record<PanelId, string> = {
   market: 'market',
   roster: 'horse',
@@ -31,6 +33,7 @@ export const PANEL_ICONS: Record<PanelId, string> = {
   facility: 'star',
   ledger: 'ledger',
   settings: 'gear',
+  stickers: 'star',
 };
 
 /** Transient UI selections that panels render from. */
@@ -150,13 +153,14 @@ export function renderRoster(ctx: Ctx, ui: UIState): string {
     const own = !h.boarder;
     const baby = h.growDays > 0;
     html += `<div class="card ${h.id === ui.selectedHorse ? 'selected' : ''} ${h.boarder ? 'is-boarder' : ''}" data-horse="${h.id}">
-      <div class="card-top">${swatch(h)}<div><h3>${esc(h.name)} ${badges(ctx, h)}</h3><div class="meta">${colorName(h)} ${sexWord(h, baby)}${baby ? '' : ` · ${S.years(h.age)}`} · ${R.sessions(h.sessions)}${h.wins ? ` · ${R.wins(h.wins)}` : ''}</div></div>
+      <div class="card-top">${swatch(h)}<div><h3><button class="name-btn" data-act="rename" data-id="${h.id}" title="${S.naming.rename}" ${h.boarder ? 'disabled' : ''}>${esc(h.name)}</button> ${badges(ctx, h)}</h3><div class="meta">${colorName(h)} ${sexWord(h, baby)}${baby ? '' : ` · ${S.years(h.age)}`} · ${R.sessions(h.sessions)}${h.wins ? ` · ${R.wins(h.wins)}` : ''}</div></div>
       <span class="status ${cls}" data-status="${h.id}">${label}</span></div>
       ${h.boarder ? `<div class="owner">${R.visitor(esc(h.boarder.owner), fmtMoney(h.boarder.fee), round(h.boarder.satisfaction))}</div>` : ''}
       ${statGrid(h.stats, h.potential)}
       <div class="care-grid four">${careBlock('energy', h.energy, `e${h.id}`)}${careBlock('tummy', 100 - h.hunger, `h${h.id}`)}${careBlock('happy', h.morale, `m${h.id}`)}${careBlock('legs', 100 - h.fatigue, `f${h.id}`)}</div>
       <div class="meta clean-row">${ICONS.broom} ${S.care.clean} <b data-m="c${h.id}">${clean === undefined ? '-' : round(clean)}</b>%</div>
       <div class="actions">
+        <button class="btn gold" data-act="care" data-id="${h.id}" ${h.task === 'resting' || h.task === 'grazing' ? '' : 'disabled'}>${ICONS.heart}${S.cuddle.button}</button>
         <button class="btn" data-act="feed" data-id="${h.id}" title="${fmtMoney(EXTRA_FEED_COST)}">${ICONS.carrot}${R.feed}</button>
         <button class="btn" data-act="rest" data-id="${h.id}">${ICONS.moon}${R.rest}</button>
         <button class="btn primary" data-act="train" data-id="${h.id}" ${trainBlocker(ctx, h) ? 'disabled' : ''}>${ICONS.bolt}${R.train}</button>
@@ -443,6 +447,7 @@ export function renderSettings(s: Settings, ctx: Ctx): string {
     <div class="actions"><label class="switch" style="margin-left:0"><input type="checkbox" data-act="mute" ${s.muted ? '' : 'checked'}/><span class="knob"></span>${T.soundOn}</label>
     <input type="range" class="vol" style="width:140px;margin-left:auto" min="0" max="100" value="${round(s.volume * 100)}" data-act="volume"/></div>
     <div class="actions"><span class="il">${ICONS.music}<span>${T.music}</span></span><input type="range" class="vol" style="width:140px;margin-left:auto" min="0" max="100" value="${round(s.music * 100)}" data-act="music"/></div></div>
+    ${canSpeak() ? `<div class="card"><div class="actions" style="margin-top:0"><label class="switch" style="margin-left:0"><input type="checkbox" data-act="readaloud" ${s.readAloud ? 'checked' : ''}/><span class="knob"></span>${S.speak.setting}</label></div><p class="panel-note" style="margin-top:6px">${S.speak.settingNote}</p></div>` : ''}
     <div class="card"><h4 class="section-title" style="margin-top:0">${T.game}</h4>
     <div class="actions"><button class="btn primary" data-act="save">${ICONS.save}${T.save}</button><button class="btn" data-act="guide">${ICONS.star}${T.guide}</button><button class="btn danger" data-act="newgame">${T.newGame}</button></div>
     <p class="panel-note" style="margin-top:6px">${T.autosave}</p></div>
@@ -451,4 +456,17 @@ export function renderSettings(s: Settings, ctx: Ctx): string {
     Scroll or pinch: zoom · <span class="kbd">Q</span> <span class="kbd">E</span>: turn the view<br/>
     <span class="kbd">R</span>: turn a building · <span class="kbd">Esc</span>: stop building<br/>
     <span class="kbd">Space</span>: pause · <span class="kbd">1</span> <span class="kbd">2</span>: normal / fast</div>`;
+}
+
+// ------------------------------------------------------------------ sticker book
+export function renderStickers(ctx: Ctx): string {
+  const got = ctx.state.stickers ?? {};
+  const n = STICKERS.filter((d) => got[d.id] !== undefined).length;
+  let html = `<div class="card album-head"><b>${S.stickers.count(n, STICKERS.length)}</b><div class="bar care"><i style="width:${(n / STICKERS.length) * 100}%"></i></div></div><div class="album">`;
+  for (const d of STICKERS) {
+    const have = got[d.id] !== undefined;
+    html += `<div class="album-slot ${have ? 'have' : ''}" title="${esc(d.how)}"><div class="sticker" style="--bg:${have ? d.bg : '#eee6d4'}">${have ? ICONS[d.icon] ?? ICONS.star : '<span class="q">?</span>'}</div>
+      <b>${have ? esc(d.name) : S.stickers.locked}</b><span class="meta">${esc(d.how)}</span></div>`;
+  }
+  return html + '</div>';
 }

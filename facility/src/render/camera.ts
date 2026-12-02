@@ -11,7 +11,7 @@ export class CameraRig {
   private pitch = THREE.MathUtils.degToRad(48);
   distance = 92;
   private goalDistance = 92;
-  readonly minDist = 14;
+  minDist = 14;
   readonly maxDist = 135;
 
   constructor(aspect: number) {
@@ -30,7 +30,18 @@ export class CameraRig {
     this.goalDistance = THREE.MathUtils.clamp(this.goalDistance * factor, this.minDist, this.maxDist);
   }
 
-  setZoom(d: number): void {
+  /** Rotate (animated) to the given yaw via the shortest way round. */
+  rotateTo(yaw: number): void {
+    let d = yaw - this.goalYaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.goalYaw += d;
+  }
+
+  setZoom(d: number, _smooth = false): void {
+    if (_smooth) {
+      this.goalDistance = THREE.MathUtils.clamp(d, this.minDist, this.maxDist);
+      return;
+    }
     this.goalDistance = this.distance = THREE.MathUtils.clamp(d, this.minDist, this.maxDist);
   }
 
@@ -71,7 +82,7 @@ export class CameraRig {
 
   private apply(): void {
     // tilt towards the horizon when zoomed in for a more cinematic close-up
-    const z = THREE.MathUtils.clamp((this.distance - this.minDist) / (70 - this.minDist), 0, 1);
+    const z = THREE.MathUtils.clamp((this.distance - 14) / (70 - 14), 0, 1);
     this.pitch = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(30, 48, z));
     const cp = Math.cos(this.pitch);
     this.camera.position.set(

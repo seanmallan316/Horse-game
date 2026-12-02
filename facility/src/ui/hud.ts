@@ -25,6 +25,9 @@ import { WEATHER_LABEL } from '../weather/weather';
 import { CREST, esc, GUIDE_PICS, ICONS } from './icons';
 import { S } from './strings';
 import { nextStep } from './nextStep';
+import { canSpeak, speak } from './speech';
+import { STICKERS } from '../core/progress';
+import { renameHorse } from '../core/actions';
 import {
   PANEL_ICONS,
   PANEL_TITLES,
@@ -38,6 +41,7 @@ import {
   renderSettings,
   renderShows,
   renderStaff,
+  renderStickers,
   starsHtml,
   type PanelId,
   type UIState,
@@ -61,6 +65,8 @@ export interface UIHost {
   blip(kind: 'build' | 'cash' | 'error' | 'click'): void;
   sfx(name: string): void;
   setMusic(v: number): void;
+  setReadAloud(v: boolean): void;
+  openCare(id: number): void;
 }
 
 const BUILD_HINT = (k: StructureKind): string => S.hints.build(DEFS[k].name);
@@ -92,6 +98,10 @@ export class HUD {
   private tool: ToolId = 'select';
   private panelChanged = false;
   private lastGoal = '';
+  /** optional hook (show-day scene) run before the results modal */
+  beforeResult: ((r: CompetitionResult, done: () => void) => void) | null = null;
+  /** set when the show scene already played the cheers */
+  quietResult = false;
   readonly ui: UIState = { selectedHorse: 0, discipline: 'jumping', tier: 'local', showTab: 'enter', mare: 0, sire: 0 };
 
   constructor(container: HTMLElement, private host: UIHost) {
@@ -135,7 +145,9 @@ export class HUD {
     });
     bus.on('log', () => this.markDirty(['ledger']));
     bus.on('newDay', () => this.markDirty(['shows', 'ledger', 'market', 'staff', 'breeding', 'facility']));
-    bus.on('competition', (r) => this.showCompetition(r));
+    bus.on('competition', (r) => (this.beforeResult ? this.beforeResult(r, () => this.showCompetition(r)) : this.showCompetition(r)));
+    bus.on('sticker', (id) => this.stickerPop(id));
+    bus.on('foalBorn', (id) => this.namePopup(id, true));
     bus.on('gameOver', () => this.showGameOver());
     bus.on('speed', () => this.updateSpeedButtons());
     bus.on('weather', () => {
@@ -273,6 +285,7 @@ export class HUD {
       mgmt('staff', ICONS.staff, T.staff.name, T.staff.sub),
       mgmt('shows', ICONS.trophy, T.shows.name, T.shows.sub),
       mgmt('breeding', ICONS.breeding, T.breeding.name, T.breeding.sub),
+      mgmt('stickers', ICONS.star, S.stickers.button, S.stickers.sub),
       mgmt('ledger', ICONS.ledger, T.ledger.name, T.ledger.sub),
     ].join('');
     this.root.appendChild(bar);
@@ -354,11 +367,15 @@ export class HUD {
     const p = this.div('');
     p.id = 'panel';
     p.classList.add('hidden');
-    p.innerHTML = `<div class="panel-head wood"><h2></h2><button class="close" aria-label="Close">&times;</button></div><div class="panel-body"></div>`;
+    p.innerHTML = `<div class="panel-head wood"><h2></h2>${canSpeak() ? `<button class="close speak" data-speak="panel" title="${S.speak.button}">${ICONS.sound}</button>` : ''}<button class="close" data-close="1" aria-label="Close">&times;</button></div><div class="panel-body"></div>`;
     this.root.appendChild(p);
     this.el.panel = p;
     this.panelBody = p.querySelector('.panel-body') as HTMLElement;
-    (p.querySelector('.close') as HTMLElement).addEventListener('click', () => this.togglePanel(null));
+    (p.querySelector('[data-close]') as HTMLElement).addEventListener('click', () => this.togglePanel(null));
+    p.querySelector('[data-speak]')?.addEventListener('click', () => {
+      const body = this.panelBody.innerText.slice(0, 700);
+      speak(`${PANEL_TITLES[this.panel ?? 'roster']}. ${body}`);
+    });
     this.panelBody.addEventListener('click', (e) => this.onPanelClick(e));
     this.panelBody.addEventListener('change', (e) => this.onPanelChange(e));
     this.panelBody.addEventListener('input', (e) => {
@@ -412,6 +429,7 @@ export class HUD {
       facility: () => renderFacility(ctx),
       ledger: () => renderLedger(ctx),
       settings: () => renderSettings(this.host.settings, ctx),
+      stickers: () => renderStickers(ctx),
     };
     this.panelBody.innerHTML = html[this.panel]();
     this.panelBody.scrollTop = scroll;
@@ -433,6 +451,8 @@ export class HUD {
         if (buyHorse(ctx, id)) {
           this.host.blip('cash');
           this.openPanel('roster');
+          const nh = ctx.state.horses[ctx.state.horses.length - 1];
+          if (nh) this.namePopup(nh.id, false);
           return;
         }
         this.host.blip('error');
@@ -449,6 +469,15 @@ export class HUD {
       case 'train':
         trainHorse(ctx, id);
         this.host.selectHorse(id);
+        break;
+      case 'care':
+        this.host.openCare(id);
+        return;
+      case 'rename':
+        this.namePopup(id, false);
+        return;
+      case 'readaloud':
+        this.host.setReadAloud(!this.host.settings.readAloud);
         break;
       case 'focus':
         this.host.focusHorse(id);
@@ -518,6 +547,7 @@ export class HUD {
 
   private onPanelChange(e: Event): void {
     const t = e.target as HTMLInputElement;
+    if (t.dataset.act === 'readaloud') this.host.setReadAloud(t.checked);
     if (t.dataset.act === 'schedule') toggleSchedule(this.host.ctx, Number(t.dataset.id));
     if (t.dataset.act === 'venue') setVenuePref(this.host.ctx, Number(t.dataset.id), t.value as VenuePref);
     if (t.dataset.act === 'mute') {
@@ -538,6 +568,14 @@ export class HUD {
   toast(text: string, kind: 'info' | 'good' | 'bad' | 'money' = 'info'): void {
     const t = this.div(`toast ${kind}`);
     t.textContent = text;
+    if (canSpeak()) {
+      const b = document.createElement('button');
+      b.className = 'toast-speak';
+      b.innerHTML = ICONS.sound;
+      b.title = S.speak.button;
+      b.addEventListener('click', () => speak(text));
+      t.appendChild(b);
+    }
     this.el.toasts.prepend(t);
     while (this.el.toasts.children.length > 5) this.el.toasts.lastElementChild!.remove();
     setTimeout(() => t.classList.add('out'), 4200);
@@ -578,18 +616,27 @@ export class HUD {
       wrap.innerHTML = `<div class="modal guide-card pop">
         <div class="guide-pic-wrap">${GUIDE_PICS[st.pic]}</div>
         <div class="guide-step">${G.steps.map((_, i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</div>
-        <h2>${step + 1}. ${st.title}</h2><p>${st.text}</p>
+        <h2>${step + 1}. ${st.title}</h2><p>${st.text}</p>${canSpeak() ? `<button class="btn small speak-btn" data-act="guide-speak">${ICONS.sound}${S.speak.button}</button>` : ''}
         <div class="foot"><button class="btn" data-act="guide-skip">${G.skip}</button><button class="btn primary big" data-act="guide-next">${last ? G.done : G.next}</button></div>
       </div>`;
     };
+    const say = (): void => {
+      if (this.host.settings.readAloud) speak(`${G.steps[step].title}. ${G.steps[step].text}`);
+    };
     render();
+    say();
     wrap.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
       if (!b) return;
       this.host.blip('click');
+      if (b.dataset.act === 'guide-speak') {
+        speak(`${G.steps[step].title}. ${G.steps[step].text}`);
+        return;
+      }
       if (b.dataset.act === 'guide-next' && step < G.steps.length - 1) {
         step++;
         render();
+        say();
         return;
       }
       wrap.remove();
@@ -610,8 +657,13 @@ export class HUD {
       ? `<p class="big-text">${S.shows.resultWin(esc(r.horseName), ordinal(r.placing), fmtMoney(r.prize))}</p>`
       : `<p class="big-text">${S.shows.resultLose(esc(r.horseName), ordinal(r.placing))}</p>`;
     this.host.blip(win ? 'cash' : 'click');
+    if (win && !this.quietResult) {
+      this.host.sfx('cheer');
+      setTimeout(() => this.host.sfx('fanfare'), 300);
+    }
     this.modal(`${r.tier}: ${r.discipline}`, `${win ? `<div class="result-cup">${ICONS.trophy}</div>` : ''}${head}<table class="placings">${rows}</table>`, [{ label: S.shows.back, cls: 'primary big' }]);
     if (win) this.confetti();
+    this.quietResult = false;
     this.markDirty(['shows', 'roster']);
   }
 
@@ -661,6 +713,74 @@ export class HUD {
     this.tag.classList.remove('hidden');
     this.tag.style.left = `${x}px`;
     this.tag.style.top = `${y}px`;
+  }
+
+  /** Cute naming popup (buying a horse, a new foal, or renaming from the horse card). */
+  namePopup(id: number, foal: boolean): void {
+    const ctx = this.host.ctx;
+    const h = ctx.state.horses.find((x) => x.id === id);
+    if (!h) return;
+    const N = S.naming;
+    const wrap = this.div('modal-wrap');
+    wrap.innerHTML = `<div class="modal name-card"><div class="panel-head wood"><h2>${ICONS.horse}<span>${foal ? N.foalTitle : N.title}</span></h2></div>
+      <div class="content"><p class="big-text">${N.text}</p>
+      <div class="name-row"><input class="name-input" maxlength="22" value="${esc(h.name)}" aria-label="${N.title}"/>
+      <button class="btn gold big" data-n="dice">${DICE}${N.dice}</button></div>
+      <div class="foot"><button class="btn primary big" data-n="ok">${ICONS.heart}${N.ok}</button></div></div></div>`;
+    this.root.appendChild(wrap);
+    const input = wrap.querySelector('.name-input') as HTMLInputElement;
+    setTimeout(() => input.select(), 50);
+    if (this.host.settings.readAloud) speak(`${foal ? N.foalTitle : N.title} ${N.text}`);
+    const finish = (): void => {
+      renameHorse(ctx, id, input.value);
+      wrap.remove();
+      this.host.blip('cash');
+      this.markDirty(['roster', 'breeding']);
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') finish();
+    });
+    wrap.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-n]');
+      if (!b) return;
+      if (b.dataset.n === 'dice') {
+        const taken = new Set(ctx.state.horses.map((x) => x.name));
+        const free = N.names.filter((n) => !taken.has(n));
+        input.value = (free.length ? free : N.names)[Math.floor(Math.random() * (free.length || N.names.length))];
+        input.classList.remove('wiggle');
+        void input.offsetWidth;
+        input.classList.add('wiggle');
+        this.host.blip('click');
+      } else finish();
+    });
+  }
+
+  /** "New sticker!" pop with confetti (doesn't block play). */
+  stickerPop(id: string): void {
+    const def = STICKERS.find((s) => s.id === id);
+    if (!def) return;
+    const el = this.div('sticker-pop');
+    el.innerHTML = `<div class="sticker big" style="--bg:${def.bg}">${ICONS[def.icon] ?? ICONS.star}</div><div><span class="lbl">${S.stickers.newOne}</span><b>${def.name}</b><span class="meta">${def.how}</span></div>`;
+    this.root.appendChild(el);
+    this.confetti();
+    this.host.sfx('star');
+    if (this.host.settings.readAloud) speak(`${S.stickers.newOne} ${def.name}!`);
+    setTimeout(() => el.classList.add('out'), 3800);
+    setTimeout(() => el.remove(), 4400);
+    this.markDirty(['stickers']);
+  }
+
+  /** Gentle bedtime summary. */
+  storyCard(title: string, lines: string[], tomorrow: string, onClose: () => void): void {
+    const T = S.story;
+    const body = `<div class="story-moon">${ICONS.moon}</div><p class="big-text"><b>${T.intro}</b></p><ul class="story-list">${lines.map((l) => `<li>${ICONS.star}<span>${l}</span></li>`).join('')}</ul>
+      <p class="story-tomorrow"><b>${T.tomorrow}</b> ${tomorrow}</p>${canSpeak() ? `<button class="btn small speak-btn" data-story="speak">${ICONS.sound}${S.speak.button}</button>` : ''}`;
+    const w = this.modal(title, body, [{ label: T.night, cls: 'primary big', onClick: onClose }]);
+    w.classList.add('story');
+    const text = `${title}. ${T.intro} ${lines.join(' ')} ${T.tomorrow} ${tomorrow}`;
+    w.querySelector('[data-story]')?.addEventListener('click', () => speak(text));
+    if (this.host.settings.readAloud) speak(text);
   }
 
   /** Speech bubble at a screen position (pets). */
@@ -726,7 +846,9 @@ export class HUD {
       const html = `${ICONS[ns.icon] ?? ''}<span><b>${S.next.title}</b> ${ns.text}</span>`;
       if (html !== this.lastGoal) {
         this.lastGoal = html;
-        this.el.goal.innerHTML = html;
+        this.el.goal.innerHTML = html + (canSpeak() ? `<button class="goal-speak" title="${S.speak.button}">${ICONS.sound}</button>` : '');
+        this.el.goal.querySelector('.goal-speak')?.addEventListener('click', () => speak(`${S.next.title} ${ns.text}`));
+        if (this.host.settings.readAloud && this.lastGoal !== '') speak(`${S.next.title} ${ns.text}`);
         this.el.goal.classList.remove('pop');
         void this.el.goal.offsetWidth;
         this.el.goal.classList.add('pop');
@@ -737,3 +859,5 @@ export class HUD {
     if (this.dirtyPanel) this.renderPanel();
   }
 }
+
+const DICE = `<svg class="ico" width="26" height="26" viewBox="0 0 32 32" stroke="#4a2f1d" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="5" width="22" height="22" rx="5" fill="#fff"/><g fill="#4a2f1d" stroke="none"><circle cx="11" cy="11" r="2.2"/><circle cx="21" cy="11" r="2.2"/><circle cx="16" cy="16" r="2.2"/><circle cx="11" cy="21" r="2.2"/><circle cx="21" cy="21" r="2.2"/></g></svg>`;

@@ -6,6 +6,7 @@ import { isPregnant } from '../core/query';
 import type { Discipline, Horse, HorseStats, Tier } from '../core/types';
 import { dayOf, isWeekend } from './clock';
 import { S } from '../ui/strings';
+import { bump, checkStickers } from '../core/progress';
 
 const RIVALS = [
   'Silver Lining', 'Brigadier', 'Ruby Tuesday', 'Highland Fling', 'Pepperpot', 'Moonraker', 'Bluebell Lane',
@@ -95,15 +96,17 @@ export function enterCompetition(ctx: Ctx, id: number, discipline: Discipline = 
   if (prize) changeFunds(ctx, prize, `Prize: ${h.name} ${ordinal(placing)}, ${T.name} ${D.name}`);
   if (placing <= 3) {
     ctx.bus.emit('celebrate', { x: h.x, z: h.z, big: true });
-    ctx.bus.emit('sfx', { name: 'cheer' });
-    ctx.bus.emit('sfx', { name: 'fanfare' });
     if (prize) setTimeout(() => ctx.bus.emit('sfx', { name: 'coin' }), 1200);
   }
+  if (placing <= 3) bump(ctx, 'ribbons');
   if (placing <= 3) ctx.state.trophies.unshift({ day, horse: h.name, discipline, tier, placing, prize });
   if (ctx.state.trophies.length > 80) ctx.state.trophies.length = 80;
   setReputation(ctx, rep + repGain);
+  checkStickers(ctx);
   const result: CompetitionResult = {
     horseName: h.name,
+    horseId: h.id,
+    disciplineId: discipline,
     discipline: D.name,
     tier: T.name,
     placing,

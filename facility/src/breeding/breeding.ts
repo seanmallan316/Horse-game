@@ -8,6 +8,7 @@ import { priceFor } from '../horses/horseData';
 import { dayOf } from '../sim/clock';
 import { inherit, phenotype } from './genetics';
 import { S } from '../ui/strings';
+import { bump } from '../core/progress';
 
 const SUFFIX = ['Promise', 'Legacy', 'Dream', 'Spark', 'Echo', 'Gift', 'Hope', 'Star', 'Comet', 'Melody', 'Rising', 'Charm'];
 
@@ -120,6 +121,8 @@ export function dailyBreeding(ctx: Ctx): void {
     st.pregnancies = st.pregnancies.filter((x) => x !== p);
     ctx.bus.emit('celebrate', { x: foal.x, z: foal.z, big: true });
     ctx.bus.emit('sfx', { name: 'foal', x: foal.x, z: foal.z });
+    bump(ctx, 'foals');
+    ctx.bus.emit('foalBorn', foal.id);
     ctx.bus.emit('toast', { text: S.toast.born(mare.name, foal.name, phenotype(spec.genes!).color.toLowerCase(), spec.sex === 'mare' ? S.sex.filly : S.sex.colt), kind: 'good' });
   }
 }

@@ -22,6 +22,11 @@ import { Decals } from './render/decals';
 import { Critters } from './world/critters';
 import { WorldDecor } from './world/decor';
 import { StartScreen } from './ui/startScreen';
+import { CareGame } from './ui/careGame';
+import { ShowScene } from './render/showScene';
+import { nextStep } from './ui/nextStep';
+import { Trailer } from './world/trailer';
+import { assets } from './assets/assets';
 import { buildLittleFarm } from './core/starter';
 import { GroundCover } from './world/groundCover';
 import { cellOf, footprintSize, gridToWorld, localToWorld } from './grid/grid';
@@ -74,6 +79,10 @@ export class Game {
   private critters: Critters;
   private decor: WorldDecor;
   private ground!: GroundCover;
+  private care!: CareGame;
+  private show!: ShowScene;
+  private trailer!: Trailer;
+  private lastHour = 0;
   private downAt = { x: 0, y: 0 };
   private hover: { kind: 'horse' | 'staff' | 'structure'; id: number } | null = null;
   private hoverAt: { x: number; y: number } | null = null;
@@ -174,6 +183,36 @@ export class Game {
       this.debugEl.className = 'debug-fps';
       container.appendChild(this.debugEl);
     }
+    this.care = new CareGame({
+      ctx: this.ctx,
+      rig: this.rig,
+      canvas: this.renderer.domElement,
+      root: () => container.querySelector('.ui-layer') as HTMLElement,
+      setSpeed: (sp) => this.setSpeed(sp),
+      setCareHorse: (id) => (this.horses.careId = id),
+      munch: (id, treat) => {
+        this.horses.munch(id);
+        this.showTreat(id, treat);
+      },
+      horseScale: (id) => this.horses.scaleOf(id),
+      sfx: (n, x, z) => this.sfx(n, x, z),
+      confetti: () => this.hud.confetti(),
+      sparkle: (x, y, z, big) => this.sparkles.emit(x, y, z, big ? 24 : 8, 'sparkle', big ? 1.3 : 0.8),
+    });
+    this.show = new ShowScene({
+      ctx: this.ctx,
+      scene: this.scene,
+      rig: this.rig,
+      uiRoot: () => container.querySelector('.ui-layer') as HTMLElement,
+      setSpeed: (sp) => this.setSpeed(sp),
+      sfx: (n, x, z) => this.sfx(n, x, z),
+      sparkle: (x, y, z) => this.sparkles.emit(x, y, z, 18, 'sparkle', 1.2),
+      dust: (x, z) => this.dust.emit(x, 0.1, z, 12, 'sand', 1.2),
+    });
+    this.trailer = new Trailer(this.scene);
+    this.ctx.bus.on('sfx', (e) => {
+      if (e.name === 'trailer') this.trailer.drive('in');
+    });
     this.ground = new GroundCover(this.ctx, this.preset.groundCover);
     this.scene.add(this.ground.group);
     this.decor = new WorldDecor();
@@ -294,6 +333,12 @@ export class Game {
       setWeather: (k) => setWeather(this.ctx, k),
       blip: (k) => this.audio.blip(k),
       sfx: (n) => this.sfx(n),
+      setReadAloud: (v) => {
+        this.settings.readAloud = v;
+        (window as unknown as { __readAloud?: boolean }).__readAloud = v;
+        saveSettings(this.settings);
+      },
+      openCare: (id) => this.openCare(id),
       setMusic: (v) => {
         this.settings.music = v;
         this.audio.setMusic(v);
@@ -309,6 +354,7 @@ export class Game {
       gridOverlay: this.gridOverlay,
       pickHorse: (ray) => this.horses.pick(ray),
       selectHorse: (id) => this.selectHorse(id),
+      tapHorse: (id) => this.tapHorse(id),
       structureGroup: (id) => this.structures.structureGroup(id),
       onToolChanged: (t: ToolId) => this.hud.setToolActive(t),
       onHint: (html) => this.hud.setHint(html, this.input.tool),
@@ -320,6 +366,7 @@ export class Game {
 
     this.audio.setVolume(this.settings.volume);
     this.audio.setMusic(this.settings.music);
+    (window as unknown as { __readAloud?: boolean }).__readAloud = this.settings.readAloud;
     this.audio.setMuted(this.settings.muted);
     window.addEventListener('resize', () => this.resize());
     // never lose progress: save when the tab is hidden and every two minutes of play
@@ -373,6 +420,15 @@ export class Game {
       });
     }
     this.hud.updateSpeedButtons();
+    this.hud.beforeResult = (r, done) => {
+      this.trailer.drive('out');
+      if (this.show.play(r, () => {
+        this.hud.quietResult = true;
+        done();
+      }))
+        return;
+      done();
+    };
     // expose for automated testing / debugging
     (window as unknown as { __game: Game }).__game = this;
   }
@@ -406,6 +462,25 @@ export class Game {
     if (this.ctx.state.gameOver) s = 0;
     this.ctx.state.speed = s;
     this.ctx.bus.emit('speed', s);
+  }
+
+  /** Tapping a horse that is at home or in the field opens the care mini-games. */
+  tapHorse(id: number): void {
+    const h = this.ctx.state.horses.find((x) => x.id === id);
+    if (h && (h.task === 'resting' || h.task === 'grazing') && !this.care.active) {
+      this.hud.togglePanel(null);
+      this.care.open(h);
+      return;
+    }
+    this.selectHorse(id);
+  }
+
+  openCare(id: number): void {
+    const h = this.ctx.state.horses.find((x) => x.id === id);
+    if (h && (h.task === 'resting' || h.task === 'grazing')) {
+      this.hud.togglePanel(null);
+      this.care.open(h);
+    }
   }
 
   selectHorse(id: number): void {
@@ -527,6 +602,54 @@ export class Game {
     const info = this.renderer.info.render;
     this.debugEl!.textContent = `${fps.toFixed(0)} fps · ${((1000 * this.debugAcc.t) / this.debugAcc.n).toFixed(1)} ms · x${this.pixelRatio.toFixed(2)} · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris`;
     this.debugAcc = { t: 0, n: 0 };
+  }
+
+  /** At 21:00 a gentle summary of the day (once per day), then night carries on. */
+  private bedtimeStory(): void {
+    const st = this.ctx.state;
+    const hour = (st.minutes % 1440) / 60;
+    const crossed = this.lastHour < 21 && hour >= 21;
+    this.lastHour = hour;
+    const day = Math.floor(st.minutes / 1440) + 1;
+    if (!crossed || st.lastStoryDay === day || st.speed === 0 || this.care.active || st.gameOver) return;
+    st.lastStoryDay = day;
+    const t = st.today ?? {};
+    const T = S.story;
+    const lines: string[] = [];
+    if (t.jumps) lines.push(T.jumps(t.jumps));
+    if (t.sessions) lines.push(T.lessons(t.sessions));
+    if (t.ribbons) lines.push(T.ribbons(t.ribbons));
+    if (t.foals) lines.push(T.foals(t.foals));
+    if (t.bought) lines.push(T.bought(t.bought));
+    if (t.treats) lines.push(T.treats(t.treats));
+    else if (t.pets) lines.push(T.pets(t.pets));
+    if (t.earned) lines.push(T.earned(`$${Math.round(t.earned).toLocaleString('en-US')}`));
+    if (!lines.length) lines.push(T.calm);
+    const prevSpeed = st.speed;
+    this.setSpeed(0);
+    const tip = nextStep(this.ctx, actions.checkConnectivity(this.ctx)).text;
+    this.hud.storyCard(T.title(day), lines, tip, () => this.setSpeed(prevSpeed || 1));
+  }
+
+  /** A 3D carrot or apple pops up at the horse's mouth and shrinks away as it's eaten. */
+  private showTreat(id: number, kind: string): void {
+    const src = assets.prop(kind);
+    const h = this.ctx.state.horses.find((x) => x.id === id);
+    if (!src || !h) return;
+    const o = src.clone(true);
+    const fwd = 1.2;
+    o.position.set(h.x + Math.sin(h.heading) * fwd, 1.25, h.z + Math.cos(h.heading) * fwd);
+    o.rotation.set(0.4, h.heading, Math.PI / 2.4);
+    this.scene.add(o);
+    const t0 = performance.now();
+    const tick = (): void => {
+      const k = (performance.now() - t0) / 1400;
+      const s = k < 0.15 ? (k / 0.15) * 0.9 : 0.9 * (1 - (k - 0.15) / 0.85);
+      o.scale.setScalar(Math.max(0.001, s * (kind === 'carrot' ? 0.6 : 1)));
+      if (k < 1) requestAnimationFrame(tick);
+      else this.scene.remove(o);
+    };
+    tick();
   }
 
   private updateHover(dt: number): void {
@@ -675,6 +798,8 @@ export class Game {
     this.audio.daylight = 1 - this.lighting.nightFactor;
     this.audio.update(realDt, st.speed > 0);
     this.veg.update(this.time, Math.min(1.4, this.audio.wind + w.rain * 0.4));
+    this.trailer.update(realDt);
+    this.bedtimeStory();
     this.decor.update(realDt, this.audio.wind + w.rain * 0.4, 1 - this.lighting.nightFactor);
 
     // ---- VFX polish

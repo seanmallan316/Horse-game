@@ -15,6 +15,7 @@ import { updateRating } from './rating';
 import { separate } from './separation';
 import { changeFunds } from '../core/actions';
 import { S } from '../ui/strings';
+import { bump, checkStickers, newDayProgress } from '../core/progress';
 
 /**
  * Drives all logic systems with sim-time dt. Rendering never mutates state;
@@ -98,6 +99,8 @@ export class Simulation {
     }
 
     updateRating(ctx, simMin);
+    if (Math.floor(st.minutes / 30) !== Math.floor((st.minutes - simMin) / 30)) checkStickers(ctx);
+    if (hour >= 21.5 && st.weather.rain < 0.3 && !(st.counters?.nightOwl)) bump(ctx, 'nightOwl');
     // one-time helping hand if money gets low early on
     if (!st.giftGiven && st.funds < 3000 && day <= 30 && !st.gameOver) {
       st.giftGiven = true;
@@ -128,6 +131,7 @@ export class Simulation {
       st.staffMarket = staffCandidates(mulberry32(st.seed + week * 104729), week);
       ctx.bus.emit('staffChanged', undefined);
     }
+    newDayProgress(ctx);
     ctx.bus.emit('newDay', day);
     saveGame(st);
   }

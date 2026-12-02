@@ -44,8 +44,8 @@ export class StaffModel implements PersonRig {
   private amp = 0;
   private mats: THREE.Material[] = [];
 
-  constructor(role: StaffRole, seed: number) {
-    const o = OUTFITS[role];
+  constructor(role: StaffRole, seed: number, shirt?: string) {
+    const o = { ...OUTFITS[role], ...(shirt ? { top: shirt } : {}) };
     const skinTones = ['#e0b08c', '#c99772', '#a8754f', '#7a4f33', '#f0c8a8'];
     const m = (c: string, r = 0.75): THREE.MeshStandardMaterial => {
       const mat = new THREE.MeshStandardMaterial({ color: c, roughness: r });
@@ -152,8 +152,8 @@ export class GltfPerson implements PersonRig {
   private bucket: THREE.Object3D | null = null;
   private brush: THREE.Object3D | null = null;
 
-  constructor(asset: CharacterAsset, role: StaffRole, seed: number) {
-    const o = OUTFITS[role];
+  constructor(asset: CharacterAsset, role: StaffRole, seed: number, shirt?: string) {
+    const o = { ...OUTFITS[role], ...(shirt ? { top: shirt } : {}) };
     const model = cloneSkinned(asset.scene);
     this.root.add(model);
     model.traverse((n) => {
@@ -218,6 +218,6 @@ export class GltfPerson implements PersonRig {
 }
 
 /** Authored person if available, else the procedural one. */
-export function createPersonRig(role: StaffRole, seed: number): PersonRig {
-  return assets.person ? new GltfPerson(assets.person, role, seed) : new StaffModel(role, seed);
+export function createPersonRig(role: StaffRole, seed: number, shirt?: string): PersonRig {
+  return assets.person ? new GltfPerson(assets.person, role, seed, shirt) : new StaffModel(role, seed, shirt);
 }

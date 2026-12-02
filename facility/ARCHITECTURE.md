@@ -268,3 +268,32 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
   plays with a 2-4 s gap, its own volume slider, and ducks under cheers/fanfares. Game events emit
   `sfx` on the bus (feed -> chew+snort, buy -> neigh, foal -> foal, build, coin, show win -> cheer +
   fanfare, wash, jump, star). Synthesized UI clicks are kept.
+
+## Polish round 2: things kids love to do
+
+* **Care mini-games** (`ui/careGame.ts`): tap a horse at home or in the field (or the Cuddle button on
+  its card). The farm pauses, a stabled horse steps onto the walkway, the camera eases to a close-up
+  (rig `minDist` lowered to 6.5) and three big modes are offered: **Pet** (stroke the horse; hearts,
+  snort sample), **Brush** (DOM mud blobs projected from horse-local points; rub them away),
+  **Treats** (drag a carrot/apple onto the mouth; chew sample, `graze`/munch animation and a
+  shrinking 3D carrot/apple prop). No fail state; each mode ends with praise + confetti. Effects go
+  through `careHorse()` (morale, tummy, stall cleanliness) and count towards stickers.
+* **Progress & stickers** (`core/progress.ts`): lifetime `counters` and per-day `today` maps in the
+  save; `bump()` is called from logic (lessons, jumps, rides in the rain, rolls, foals, ribbons, treats,
+  pets...). 24 stickers with conditions in `checkStickers()`; new ones emit `sticker` (pop + confetti +
+  chime). Album panel "Stickers".
+* **Read aloud** (`ui/speech.ts`): speechSynthesis with a friendly English voice at rate 0.95; speaker
+  buttons on the Next hint, panel header, toasts, guide, story card and care screen; Settings toggle
+  auto-reads hints, guides, stories and praise. Hidden when unsupported.
+* **Naming**: popup with a text box and a "Pick for me" dice of kid-friendly names when buying, when a
+  foal is born (`foalBorn` event) and from the horse card (tap the name).
+* **Show day** (`render/showScene.ts`): when a horse competes, ~11 s skippable scene before the results:
+  letterbox, crowd of person.glb clones in random shirts bobbing along the fence, grandstand and bunting,
+  a copy of the horse performing on the matching venue's figure (dressage serpentine / jump course with
+  real jumps / gallop), then the podium with a spinning trophy or rosette, fanfare. The horse trailer
+  (`world/trailer.ts`) drives up the entrance road when a horse is bought and away when one leaves for a show.
+* **Bedtime story**: at 21:00 once per day, a summary card of `today` (jumps, lessons, ribbons, foals,
+  treats, money earned) with a "Tomorrow:" tip from the Next helper; the farm pauses until closed.
+* **Fixes**: grazing horses roam only within 4.2 m of the field centre (heads stay ~1.3 m inside the rails)
+  and are clamped there after separation; simple pairwise separation for free horses and walking staff
+  (`sim/separation.ts`); the FPS readout only appears with `?debug` in the URL.

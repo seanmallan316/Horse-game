@@ -109,6 +109,13 @@ export class HorseView {
   /** take-off (land=false) and landing (land=true, clear=whether the rails stayed up) */
   onJump: ((x: number, z: number, land: boolean, clear: boolean, h: Horse) => void) | null = null;
   hoveredId = 0;
+  /** horse in the care mini-game: animates even while the farm is paused */
+  careId = 0;
+  private munchUntil = new Map<number, number>();
+
+  munch(id: number): void {
+    this.munchUntil.set(id, performance.now() + 1600);
+  }
   private tmp = new THREE.Vector3();
 
   constructor(private ctx: Ctx) {
@@ -172,7 +179,8 @@ export class HorseView {
       const rollK = roll > 0 ? Math.sin(roll * Math.PI) : 0;
       v.model.root.position.set(h.x, 0.02 + lift - rollK * 0.55, h.z);
       v.model.root.rotation.y = h.heading;
-      v.model.graze = h.task === 'grazing' && h.gait === 'idle' && roll === 0;
+      const munching = (this.munchUntil.get(h.id) ?? 0) > performance.now();
+      v.model.graze = munching || (h.task === 'grazing' && h.gait === 'idle' && roll === 0);
       if (h.jumpT > 0 && v.lastJump === 0) this.onJump?.(h.x, h.z, false, true, h);
       if (h.jumpT === 0 && v.lastJump > 0.55) {
         // landed: rails stay up more often for nimble horses
@@ -205,7 +213,8 @@ export class HorseView {
         });
       }
       v.model.setTack(h.task === 'toArena' || h.task === 'training');
-      v.model.update(dt, h.gait, simScale);
+      v.model.update(dt, h.gait, h.id === this.careId ? 1 : simScale);
+      if (h.id === this.careId) v.model.setTack(false);
 
       const lunging = h.task === 'training' && h.trainMode === 'lunge' && h.routeIdx >= h.route.length && structureById(this.ctx, h.arenaId)?.kind === 'arena';
       v.trainer.visible = lunging;
@@ -243,6 +252,10 @@ export class HorseView {
     const roots = [...this.vis.values()].map((v) => v.model.root);
     const hits = ray.intersectObjects(roots, true);
     return hits.length ? (hits[0].object.userData.horseId as number) ?? 0 : 0;
+  }
+
+  scaleOf(id: number): number {
+    return this.vis.get(id)?.model.root.scale.x ?? 1;
   }
 
   positionOf(id: number): THREE.Vector3 | null {
