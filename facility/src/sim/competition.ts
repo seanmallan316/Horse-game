@@ -7,6 +7,7 @@ import type { Discipline, Horse, HorseStats, Tier } from '../core/types';
 import { dayOf, isWeekend } from './clock';
 import { S } from '../ui/strings';
 import { bump, checkStickers } from '../core/progress';
+import { wornCount } from '../horses/wardrobe';
 
 const RIVALS = [
   'Silver Lining', 'Brigadier', 'Ruby Tuesday', 'Highland Fling', 'Pepperpot', 'Moonraker', 'Bluebell Lane',
@@ -76,7 +77,11 @@ export function enterCompetition(ctx: Ctx, id: number, discipline: Discipline = 
   const T = TIERS[tier];
   const D = DISCIPLINES[discipline];
   changeFunds(ctx, -T.fee, `${T.name} ${D.name} entry: ${h.name}`);
-  const myScore = performanceScore(h, discipline) + gaussian(ctx.rand) * 5;
+  // pretty outfits give a tiny confidence boost and a chance at the Best Dressed rosette
+  const worn = wornCount(h);
+  const myScore = performanceScore(h, discipline) + gaussian(ctx.rand) * 5 + worn * 0.6;
+  const bestDressed = worn > 0 && ctx.rand() < Math.min(0.8, 0.3 + worn * 0.15);
+  const bestDressedPrize = bestDressed ? Math.round(T.fee * 0.8 / 50) * 50 + 150 : 0;
   const rep = ctx.state.reputation;
   const rivalBase = T.rival + rep * 0.15;
   const names = RIVALS.slice().sort(() => ctx.rand() - 0.5).slice(0, 7);
@@ -99,6 +104,11 @@ export function enterCompetition(ctx: Ctx, id: number, discipline: Discipline = 
     if (prize) setTimeout(() => ctx.bus.emit('sfx', { name: 'coin' }), 1200);
   }
   if (placing <= 3) bump(ctx, 'ribbons');
+  if (bestDressed) {
+    changeFunds(ctx, bestDressedPrize, `Best Dressed: ${h.name}`);
+    h.morale = clamp(h.morale + 4, 0, 100);
+    bump(ctx, 'bestDressed');
+  }
   if (placing <= 3) ctx.state.trophies.unshift({ day, horse: h.name, discipline, tier, placing, prize });
   if (ctx.state.trophies.length > 80) ctx.state.trophies.length = 80;
   setReputation(ctx, rep + repGain);
@@ -113,6 +123,8 @@ export function enterCompetition(ctx: Ctx, id: number, discipline: Discipline = 
     field: field.map((f) => ({ ...f, score: Math.round(f.score * 10) / 10 })),
     prize,
     repGain,
+    bestDressed,
+    bestDressedPrize,
   };
   ctx.bus.emit('competition', result);
   ctx.bus.emit('horseUpdated', h);

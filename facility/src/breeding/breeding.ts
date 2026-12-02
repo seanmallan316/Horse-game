@@ -72,6 +72,8 @@ export function makeFoal(ctx: Ctx, mare: HorseSpec, sire: HorseSpec): { spec: Ho
     star: !blaze && r() < both(mare.star, sire.star) + 0.1,
     socks: r() < both(mare.socks, sire.socks),
     sex: r() < 0.5 ? 'mare' : 'stallion',
+    // a unicorn parent gives a small chance of a baby unicorn
+    unicorn: (mare.unicorn || sire.unicorn) && r() < (mare.unicorn && sire.unicorn ? 0.3 : 0.12),
     age: 0,
     price: priceFor(potential),
     stats: {
@@ -123,6 +125,7 @@ export function dailyBreeding(ctx: Ctx): void {
     ctx.bus.emit('sfx', { name: 'foal', x: foal.x, z: foal.z });
     bump(ctx, 'foals');
     ctx.bus.emit('foalBorn', foal.id);
+    if (foal.unicorn) ctx.bus.emit('toast', { text: S.unicorn.foal(foal.name), kind: 'good' });
     ctx.bus.emit('toast', { text: S.toast.born(mare.name, foal.name, phenotype(spec.genes!).color.toLowerCase(), spec.sex === 'mare' ? S.sex.filly : S.sex.colt), kind: 'good' });
   }
 }

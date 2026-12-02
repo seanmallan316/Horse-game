@@ -22,9 +22,49 @@ export interface ShowHost {
   sfx(name: string, x?: number, z?: number): void;
   sparkle(x: number, y: number, z: number): void;
   dust(x: number, z: number): void;
+  /** gentler camera and fewer effects */
+  calm(): boolean;
 }
 
 const SHIRTS = ['#ff7aa2', '#42a5f5', '#ffc53d', '#8bd46a', '#b388ff', '#ff8a3d', '#4dd0e1', '#e85d4a'];
+/** a friendly, diverse range of skin tones and hair colours */
+const SKINS = ['#f6d3b8', '#eab894', '#d39a6f', '#b77b52', '#8d5a3a', '#6a412a', '#4a2c1d'];
+const HAIRS = ['#1d1410', '#3b2516', '#6b4226', '#a8652e', '#d8b26a', '#f0dca0', '#8a3b1c', '#c9c4bd'];
+const PARTS: string[][] = [[], ['hat'], ['cap'], ['ponytail'], ['cap', 'ponytail'], ['ponytail'], []];
+const BALLOONS = ['#ff5c8a', '#ffd23d', '#4db6ff', '#7ee07a', '#c58bff', '#ff9a3d'];
+
+/** Flag on a pole and a bunch of balloons on strings (procedural, a few draw calls). */
+function makeFlag(col: string): THREE.Group {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.2, 6), new THREE.MeshStandardMaterial({ color: '#f4efe4', roughness: 0.6 }));
+  pole.position.y = 1.6;
+  const geo = new THREE.PlaneGeometry(0.9, 0.55, 6, 1).translate(0.45, 0, 0);
+  const flag = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.7, side: THREE.DoubleSide }));
+  flag.position.y = 2.9;
+  flag.name = 'flag';
+  g.add(pole, flag);
+  return g;
+}
+
+function makeBalloons(seed: number): THREE.Group {
+  const g = new THREE.Group();
+  const sphere = new THREE.SphereGeometry(0.26, 12, 10);
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + seed;
+    const b = new THREE.Mesh(sphere, new THREE.MeshStandardMaterial({ color: BALLOONS[(i + seed) % BALLOONS.length], roughness: 0.25, metalness: 0.05 }));
+    b.scale.set(1, 1.18, 1);
+    b.position.set(Math.cos(a) * 0.32, 2.3 + (i % 2) * 0.35, Math.sin(a) * 0.32);
+    g.add(b);
+    pts.push(new THREE.Vector3(0, 0.9, 0), b.position.clone().add(new THREE.Vector3(0, -0.3, 0)));
+  }
+  g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#ffffff' })));
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.9, 6), new THREE.MeshStandardMaterial({ color: '#b98a55' }));
+  post.position.y = 0.45;
+  g.add(post);
+  g.name = 'balloons';
+  return g;
+}
 const PREF: Record<CompetitionResult['disciplineId'], VenueKind[]> = {
   dressage: ['dressage', 'arena', 'jumping'],
   jumping: ['jumping', 'arena', 'dressage'],
@@ -42,6 +82,8 @@ export class ShowScene {
   private prize: THREE.Object3D | null = null;
   private overlay: HTMLElement | null = null;
   private raf = 0;
+  private flags: THREE.Mesh[] = [];
+  private balloons: THREE.Object3D[] = [];
 
   constructor(private host: ShowHost) {}
 
@@ -74,12 +116,19 @@ export class ShowScene {
     const camLocalZ = toCam.x * Math.sin(a) + toCam.y * Math.cos(a);
     const far = camLocalZ > 0 ? -1 : 1; // local z sign of the far side
     const face = rotY(venue.rot) + (far > 0 ? Math.PI : 0); // look towards the ring centre
-    const n = 12;
+    const n = 16;
     for (let i = 0; i < n; i++) {
       const lx = -half.x + 2 + ((half.x * 2 - 4) * i) / (n - 1) + (Math.random() - 0.5) * 0.6;
       if (far > 0 && kind !== 'dressage' && Math.abs(lx + 1) < 2.2) continue; // keep the gate clear
-      const p = W(lx, far * (half.z + 1.3 + Math.random() * 0.8));
-      const rp = createPersonRig('groom', i * 7 + 3, SHIRTS[i % SHIRTS.length]);
+      const kid = Math.random() < 0.3;
+      const p = W(lx, far * (half.z + (kid ? 1.0 : 1.4) + Math.random() * 0.7));
+      const rp = createPersonRig('groom', i * 7 + 3, SHIRTS[(i * 3 + Math.floor(Math.random() * 8)) % SHIRTS.length], {
+        skin: SKINS[Math.floor(Math.random() * SKINS.length)],
+        hair: HAIRS[Math.floor(Math.random() * HAIRS.length)],
+        parts: PARTS[Math.floor(Math.random() * PARTS.length)],
+        wave: Math.random() < 0.45,
+        kid,
+      });
       rp.root.position.copy(p);
       rp.root.rotation.y = face;
       this.group.add(rp.root);
@@ -92,6 +141,20 @@ export class ShowScene {
       o.rotation.y = face; // its front (+Z) faces the ring
       this.group.add(o);
     }
+    // flags along the far rail and balloon bunches at the corners
+    for (let i = 0; i < 4; i++) {
+      const f = makeFlag(SHIRTS[(i * 2 + 1) % SHIRTS.length]);
+      f.position.copy(W(-half.x + 1 + ((half.x * 2 - 2) * i) / 3, far * (half.z + 3.1)));
+      f.rotation.y = face + Math.PI / 2;
+      this.group.add(f);
+      this.flags.push(f.getObjectByName('flag') as THREE.Mesh);
+    }
+    for (const sx of [-1, 1]) {
+      const b = makeBalloons(sx > 0 ? 2 : 0);
+      b.position.copy(W(sx * (half.x + 0.8), far * (half.z + 0.6)));
+      this.group.add(b);
+      this.balloons.push(b);
+    }
     const bunt = assets.prop('bunting');
     for (const lx of [-half.x + 3, 0.5 + half.x / 2]) {
       if (!bunt) break;
@@ -103,7 +166,7 @@ export class ShowScene {
 
     // the performing horse (a visual copy; the real one stays at home)
     this.horse = assets.horse ? new GltfHorse(assets.horse, h) : new HorseModel(h);
-    this.horse.setTack(true);
+    this.horse.setTack(!h.outfit?.blanket);
     this.group.add(this.horse.root);
     const mode = kind === 'jumping' ? (r.disciplineId === 'dressage' ? 'flatwork' : 'course') : kind === 'dressage' ? 'serpentine' : 'loop';
     const fig = figureFor(kind, mode, 0);
@@ -119,6 +182,7 @@ export class ShowScene {
     this.overlay = ov;
 
     let t = 0;
+    const calm = this.host.calm();
     let s = 0;
     let lastJump = 0;
     let podium = false;
@@ -142,9 +206,16 @@ export class ShowScene {
     rig.minDist = 9;
     // look straight across the ring from the near side, framing the horse and the crowd behind it
     const lookAt = W(0, far * 2);
-    rig.follow = () => (this.horse ? { x: (this.horse.root.position.x + lookAt.x) / 2, z: (this.horse.root.position.z + lookAt.z) / 2 } : null);
     rig.rotateTo(face);
-    rig.setZoom(27, true);
+    if (calm) {
+      // calm motion: one steady wide shot of the whole ring
+      rig.follow = null;
+      rig.focus(lookAt.x, lookAt.z);
+      rig.setZoom(34, true);
+    } else {
+      rig.follow = () => (this.horse ? { x: (this.horse.root.position.x + lookAt.x) / 2, z: (this.horse.root.position.z + lookAt.z) / 2 } : null);
+      rig.setZoom(27, true);
+    }
     let lastT = performance.now();
     const loop = (): void => {
       this.raf = requestAnimationFrame(loop);
@@ -209,7 +280,23 @@ export class ShowScene {
       }
       for (const c of this.crowd) {
         c.rig.update(dt, false, false);
-        c.rig.root.position.y = c.base.y + Math.abs(Math.sin(t * 6 + c.phase)) * 0.18;
+        c.rig.root.position.y = c.base.y + Math.abs(Math.sin(t * 6 + c.phase)) * (calm ? 0.05 : 0.18);
+      }
+      for (const f of this.flags) {
+        const pos = f.geometry.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          pos.setZ(i, Math.sin(t * 6 - x * 5) * 0.08 * x);
+        }
+        pos.needsUpdate = true;
+      }
+      this.balloons.forEach((b, i) => {
+        b.rotation.z = Math.sin(t * 1.3 + i) * 0.06;
+        b.rotation.x = Math.cos(t * 1.1 + i) * 0.05;
+      });
+      if (h.unicorn && this.horse && Math.random() < (calm ? 0.15 : 0.5)) {
+        const hp = this.horse.root.position;
+        this.host.sparkle(hp.x + (Math.random() - 0.5) * 1.4, 0.6 + Math.random() * 1.4, hp.z + (Math.random() - 0.5) * 1.4);
       }
     };
     this.raf = requestAnimationFrame(loop);
@@ -221,6 +308,8 @@ export class ShowScene {
     for (const c of this.crowd) c.rig.dispose();
     this.horse?.dispose();
     this.crowd = [];
+    this.flags = [];
+    this.balloons = [];
     this.horse = null;
     this.prize = null;
     this.group = new THREE.Group();

@@ -590,3 +590,54 @@ button { font: inherit; cursor: pointer; color: inherit; }
 @keyframes bars { from { height: 0; } }
 .ui-layer.showing > #toolbar, .ui-layer.showing > #goal, .ui-layer.showing > #hint, .ui-layer.showing > #panel, .ui-layer.showing > #banners, .ui-layer.showing > #topbar { display: none !important; }
 @media (max-width: 760px) { .care-mode { width: 92px; min-height: 88px; font-size: 16px; } .care-top h2 { font-size: 17px; } .care-hint { font-size: 14px; } .care-praise b { font-size: 40px; } }
+
+/* ---------------------------------------------------------------- round 3: wardrobe */
+.treat { padding: 0; font: inherit; color: inherit; }
+.care-mode.dress .ico { width: 48px; height: 48px; }
+.wardrobe { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); width: 300px; max-height: calc(100% - 330px); min-height: 200px; overflow-y: auto; padding: 12px; background: #fff8e7; border: 3px solid var(--ink); border-radius: 24px; box-shadow: var(--shadow); z-index: 2; }
+.wardrobe.hidden { display: none; }
+.wr-items { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wr-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 92px; padding: 8px 6px; border-radius: 18px; border: 2.5px solid var(--ink); background: #fff; font: inherit; color: var(--ink); font-size: 15px; cursor: pointer; box-shadow: var(--shadow-sm); transition: transform 0.15s, background 0.15s; }
+.wr-item .ico { width: 44px; height: 44px; }
+.wr-item.on { background: var(--sun-2); transform: translateY(-3px); }
+.wr-item:active:not(:disabled) { transform: scale(0.94); }
+.wr-item .tick { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; border-radius: 50%; background: var(--grass-2); border: 2.5px solid var(--ink); font-style: normal; font-size: 16px; line-height: 23px; text-align: center; display: none; }
+.wr-item.on .tick { display: block; animation: pop-in 0.35s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.wr-item.locked { background: #efe6d4; cursor: not-allowed; }
+.wr-item.locked > .ico { filter: grayscale(1); opacity: 0.45; }
+.wr-item small { display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--ink-soft); text-align: center; line-height: 1.1; }
+.wr-item small .ico { width: 16px; height: 16px; flex: none; }
+.wr-colours { margin-top: 12px; padding-top: 10px; border-top: 2.5px dashed #f1e1bf; }
+.wr-colours b { display: block; font-size: 15px; margin-bottom: 6px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.wr-swatch { width: 38px; height: 38px; border-radius: 50%; border: 3px solid var(--ink); background: var(--c); cursor: pointer; box-shadow: var(--shadow-sm); padding: 0; }
+.wr-swatch.on { outline: 4px solid var(--sun); outline-offset: 2px; transform: scale(1.08); }
+.wr-tip { margin: 10px 2px 0; font-size: 13px; color: var(--ink-soft); }
+.badge.magic, .tag-magic { background: linear-gradient(90deg, #ffd1f0, #d8ccff, #c9f2ff); border: 2px solid var(--ink); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.card.unicorn { background: linear-gradient(160deg, #fff, #fdf0ff 40%, #eef6ff); box-shadow: 0 0 0 3px #e7c9ff, var(--shadow-sm); }
+.best-dressed { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 8px 12px; background: linear-gradient(90deg, #ffe3f1, #efe2ff); border: 2.5px solid var(--ink); border-radius: 16px; }
+.best-dressed .ico { width: 40px; height: 40px; flex: none; }
+@media (max-width: 760px) { .wardrobe { width: 220px; right: 8px; max-height: calc(100% - 300px); } .wr-items { grid-template-columns: 1fr; } .wr-item { min-height: 70px; flex-direction: row; gap: 8px; } }
+
+/* ---------------------------------------------------------------- round 3: keyboard + accessibility */
+button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible, .switch input:focus-visible + .knob {
+  outline: 3px solid #1f6fff; outline-offset: 3px; box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.85);
+}
+.care-stage:focus-visible { outline: 4px dashed #1f6fff; outline-offset: -12px; box-shadow: none; }
+/* meters never rely on colour alone: low = stripes + warning dot, middle = dots */
+.bar.care.low > i { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0 4px, transparent 4px 9px), linear-gradient(180deg, #ffb3a6, var(--barn)); }
+.bar.care.mid > i { background-image: radial-gradient(circle, rgba(255, 255, 255, 0.6) 1.4px, transparent 1.6px), linear-gradient(180deg, var(--sun-2), var(--sun)); background-size: 7px 7px, auto; }
+.stat:has(.bar.care.low) .row b::after { content: ' !'; color: var(--barn); font-weight: 900; }
+/* tiny "pop" when any button is pressed */
+.tap-pop { animation: tap-pop 0.28s cubic-bezier(0.3, 1.8, 0.5, 1); }
+@keyframes tap-pop { 0% { transform: scale(0.9); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+/* calm motion: no wobbling, bouncing or drifting; quick plain fades instead */
+.calm .banner.danger, .calm .bar.care.low > i, .calm #goal .ico, .calm .start-bg, .calm .logo-shoe, .calm .story-moon .ico, .calm .treat, .calm .drift { animation: none !important; }
+.calm .tap-pop { animation: none; }
+.calm .btn:active:not(:disabled), .calm .tool:active, .calm .tb-btn:active, .calm .care-mode:active, .calm .wr-item:active { transform: none; }
+.calm .care-mode.on, .calm .wr-item.on { transform: none; }
+.calm .confetti { animation-timing-function: linear !important; }
+
+/* a card opening on top hides a sticker pop that is already showing (it comes back afterwards) */
+.ui-layer:has(.modal-wrap) .sticker-pop { display: none; }

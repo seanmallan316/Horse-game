@@ -278,12 +278,19 @@ export class InputController {
   }
 
   private onKey(e: KeyboardEvent, down: boolean): void {
-    const tag = (e.target as HTMLElement)?.tagName;
+    const el = e.target as HTMLElement;
+    const tag = el?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    // Space / Enter on a focused button presses that button, nothing else
+    if ((e.key === ' ' || e.key === 'Enter') && (tag === 'BUTTON' || tag === 'SELECT' || el?.getAttribute?.('role') === 'button')) return;
     const k = e.key.toLowerCase();
-    if (down) this.keys.add(k);
-    else this.keys.delete(k);
-    if (!down) return;
+    if (!down) {
+      this.keys.delete(k);
+      return;
+    }
+    // the care / dress-up screen has its own keys
+    if (document.querySelector('.ui-layer.caring')) return;
+    this.keys.add(k);
     this.host.onUserGesture();
     switch (k) {
       case 'q':

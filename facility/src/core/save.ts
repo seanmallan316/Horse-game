@@ -31,12 +31,20 @@ export function clearSave(): void {
   }
 }
 
-export const DEFAULT_SETTINGS: Settings = { quality: 'ultra', volume: 0.7, music: 0.45, muted: false, readAloud: false };
+const prefersCalm = (): boolean => {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+};
+
+export const DEFAULT_SETTINGS: Settings = { quality: 'ultra', volume: 0.7, music: 0.45, muted: false, readAloud: false, calmMotion: false };
 
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) return { ...DEFAULT_SETTINGS, calmMotion: prefersCalm() };
     const s = JSON.parse(raw) as Partial<Settings>;
     return {
       quality: s.quality === 'performance' ? 'performance' : 'ultra',
@@ -44,6 +52,7 @@ export function loadSettings(): Settings {
       music: typeof s.music === 'number' ? Math.min(1, Math.max(0, s.music)) : DEFAULT_SETTINGS.music,
       muted: !!s.muted,
       readAloud: !!s.readAloud,
+      calmMotion: typeof s.calmMotion === 'boolean' ? s.calmMotion : prefersCalm(),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

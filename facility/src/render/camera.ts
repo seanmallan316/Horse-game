@@ -23,6 +23,8 @@ export class CameraRig {
   follow: (() => { x: number; z: number } | null) | null = null;
   /** Height of the followed point (close-ups look at a horse's body, not its hooves). */
   lift = 0;
+  /** calm motion: no long swoops; turns and zooms happen at once */
+  calm = false;
 
   rotate(steps: number): void {
     this.goalYaw += (steps * Math.PI) / 2;
@@ -78,9 +80,17 @@ export class CameraRig {
     }
     this.goalTarget.y = this.lift;
     const k = 1 - Math.exp(-dt * 9);
-    this.yaw += (this.goalYaw - this.yaw) * (1 - Math.exp(-dt * 7));
-    this.distance += (this.goalDistance - this.distance) * k;
-    this.target.lerp(this.goalTarget, k);
+    if (this.calm) {
+      this.yaw = this.goalYaw;
+      this.distance = this.goalDistance;
+      // big jumps (going to a horse or a show) cut straight there; small moves stay smooth
+      if (this.target.distanceTo(this.goalTarget) > 6) this.target.copy(this.goalTarget);
+      else this.target.lerp(this.goalTarget, Math.min(1, dt * 14));
+    } else {
+      this.yaw += (this.goalYaw - this.yaw) * (1 - Math.exp(-dt * 7));
+      this.distance += (this.goalDistance - this.distance) * k;
+      this.target.lerp(this.goalTarget, k);
+    }
     this.apply();
   }
 

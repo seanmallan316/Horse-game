@@ -66,7 +66,8 @@ export interface UIHost {
   sfx(name: string): void;
   setMusic(v: number): void;
   setReadAloud(v: boolean): void;
-  openCare(id: number): void;
+  setCalm(v: boolean): void;
+  openCare(id: number, mode?: 'pet' | 'dress'): void;
 }
 
 const BUILD_HINT = (k: StructureKind): string => S.hints.build(DEFS[k].name);
@@ -127,9 +128,19 @@ export class HUD {
 
     const bus = host.ctx.bus;
     bus.on('toast', (t) => this.toast(t.text, t.kind));
-    this.root.addEventListener('pointerdown', (e) => {
-      if ((e.target as HTMLElement).closest('.btn, .pick, .seg button, .tb-btn, .chip-btn, .pal-item, .close')) host.blip('click');
+    // every button clicks (mouse, touch or keyboard) and gives a tiny pop
+    this.root.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button, .pick, [role="button"], .switch');
+      if (!b || (b as HTMLButtonElement).disabled) return;
+      host.blip('click');
+      if (host.settings.calmMotion || b.classList.contains('care-stage')) return;
+      const tf = getComputedStyle(b).transform;
+      if (tf !== 'none' && !b.classList.contains('tap-pop')) return;
+      b.classList.remove('tap-pop');
+      void b.offsetWidth;
+      b.classList.add('tap-pop');
     });
+    window.addEventListener('keydown', (e) => this.onEscape(e));
     bus.on('funds', () => this.updateFunds());
     bus.on('connectivity', (w) => {
       this.warnings = w;
@@ -211,10 +222,7 @@ export class HUD {
     this.el.save.addEventListener('click', () => this.host.saveNow());
     this.el.settings.addEventListener('click', () => this.togglePanel('settings'));
     this.el.ratingchip.addEventListener('click', () => this.togglePanel('facility'));
-    this.el.weather.addEventListener('click', () => {
-      this.host.blip('click');
-      this.host.cycleWeather();
-    });
+    this.el.weather.addEventListener('click', () => this.host.cycleWeather());
     this.updateMute();
     this.updateSpeedButtons();
   }
@@ -295,20 +303,17 @@ export class HUD {
     this.root.appendChild(bar);
     bar.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) =>
       b.addEventListener('click', () => {
-        this.host.blip('click');
         this.palette.classList.add('hidden');
         this.host.setTool(b.dataset.tool as ToolId);
       }),
     );
     bar.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach((b) =>
       b.addEventListener('click', () => {
-        this.host.blip('click');
         this.togglePanel(b.dataset.panel as PanelId);
       }),
     );
     this.el.build = bar.querySelector('[data-k="build"]') as HTMLElement;
     this.el.build.addEventListener('click', () => {
-      this.host.blip('click');
       this.renderPalette();
       this.palette.classList.toggle('hidden');
     });
@@ -319,7 +324,6 @@ export class HUD {
     this.palette.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-build]');
       if (!b || b.disabled) return;
-      this.host.blip('click');
       this.palette.classList.add('hidden');
       this.host.setTool(b.dataset.build as ToolId);
     });
@@ -477,6 +481,9 @@ export class HUD {
       case 'care':
         this.host.openCare(id);
         return;
+      case 'dress':
+        this.host.openCare(id, 'dress');
+        return;
       case 'rename':
         this.namePopup(id, false);
         return;
@@ -545,13 +552,13 @@ export class HUD {
       default:
         return;
     }
-    this.host.blip('click');
     this.dirtyPanel = true;
   }
 
   private onPanelChange(e: Event): void {
     const t = e.target as HTMLInputElement;
     if (t.dataset.act === 'readaloud') this.host.setReadAloud(t.checked);
+    if (t.dataset.act === 'calm') this.host.setCalm(t.checked);
     if (t.dataset.act === 'schedule') toggleSchedule(this.host.ctx, Number(t.dataset.id));
     if (t.dataset.act === 'venue') setVenuePref(this.host.ctx, Number(t.dataset.id), t.value as VenuePref);
     if (t.dataset.act === 'mute') {
@@ -586,6 +593,29 @@ export class HUD {
     setTimeout(() => t.remove(), 4800);
   }
 
+  /** Esc: skip the show, press the main button of the top card, or close the open panel. */
+  private onEscape(e: KeyboardEvent): void {
+    if (e.key !== 'Escape' || this.root.classList.contains('caring')) return;
+    const skip = this.root.querySelector<HTMLElement>('.show-skip');
+    if (skip) {
+      skip.click();
+      return;
+    }
+    const wraps = this.root.querySelectorAll<HTMLElement>('.modal-wrap');
+    const top = wraps[wraps.length - 1];
+    if (top) {
+      (top.querySelector<HTMLElement>('[data-act="guide-skip"]') ?? top.querySelector<HTMLElement>('.foot .btn:last-child'))?.click();
+      return;
+    }
+    if (this.panel) {
+      const from = this.panel;
+      this.togglePanel(null);
+      this.root.querySelector<HTMLElement>(`[data-panel="${from}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    this.palette.classList.add('hidden');
+  }
+
   // ---------------------------------------------------------------- modals
   modal(title: string, body: string, buttons: { label: string; cls?: string; onClick?: () => void }[]): HTMLElement {
     const wrap = this.div('modal-wrap');
@@ -602,6 +632,9 @@ export class HUD {
       foot.appendChild(btn);
     }
     this.root.appendChild(wrap);
+    wrap.setAttribute('role', 'dialog');
+    // keyboard players land on the main button
+    setTimeout(() => (foot.lastElementChild as HTMLElement | null)?.focus({ preventScroll: true }), 60);
     return wrap;
   }
 
@@ -632,7 +665,6 @@ export class HUD {
     wrap.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
       if (!b) return;
-      this.host.blip('click');
       if (b.dataset.act === 'guide-speak') {
         speak(`${G.steps[step].title}. ${G.steps[step].text}`);
         return;
@@ -665,8 +697,12 @@ export class HUD {
       this.host.sfx('cheer');
       setTimeout(() => this.host.sfx('fanfare'), 300);
     }
-    this.modal(`${r.tier}: ${r.discipline}`, `${win ? `<div class="result-cup">${ICONS.trophy}</div>` : ''}${head}<table class="placings">${rows}</table>`, [{ label: S.shows.back, cls: 'primary big' }]);
-    if (win) this.confetti();
+    const dressed = r.bestDressed
+      ? `<div class="best-dressed">${ICONS.bow}<div><b>${S.show.bestDressed}</b><br/>${S.show.bestDressedLine(esc(r.horseName), fmtMoney(r.bestDressedPrize ?? 0))}</div></div>`
+      : '';
+    this.modal(`${r.tier}: ${r.discipline}`, `${win ? `<div class="result-cup">${ICONS.trophy}</div>` : ''}${head}${dressed}<table class="placings">${rows}</table>`, [{ label: S.shows.back, cls: 'primary big' }]);
+    if (win || r.bestDressed) this.confetti();
+    if (r.bestDressed && !win) this.host.sfx('star');
     this.quietResult = false;
     this.markDirty(['shows', 'roster']);
   }
@@ -743,7 +779,7 @@ export class HUD {
     };
     input.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Enter') finish();
+      if (e.key === 'Enter' || e.key === 'Escape') finish();
     });
     wrap.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-n]');
@@ -791,10 +827,16 @@ export class HUD {
     this.confetti();
     this.host.sfx('star');
     if (this.host.settings.readAloud) speak(`${S.stickers.newOne} ${def.name}!`);
-    setTimeout(() => el.classList.add('out'), 3800);
+    let hiddenByCard = false;
+    setTimeout(() => {
+      hiddenByCard = getComputedStyle(el).display === 'none';
+      el.classList.add('out');
+    }, 3800);
     setTimeout(() => {
       el.remove();
       this.stickerShowing = false;
+      // a card covered it: show it again once the card is closed
+      if (hiddenByCard) this.stickerQueue.unshift(def.id);
       this.pumpStickers();
     }, 4400);
   }
@@ -841,14 +883,15 @@ export class HUD {
   /** Confetti shower for show wins. */
   confetti(): void {
     const cols = ['#ff5c8a', '#ffc53d', '#42a5f5', '#8bd46a', '#b388ff', '#ff8a3d'];
-    for (let i = 0; i < 90; i++) {
+    const calm = !!this.host.settings.calmMotion;
+    for (let i = 0; i < (calm ? 14 : 90); i++) {
       const c = this.div('confetti');
       c.style.left = `${Math.random() * 100}vw`;
       c.style.background = cols[i % cols.length];
       c.style.animationDuration = `${1.8 + Math.random() * 1.6}s`;
       c.style.animationDelay = `${Math.random() * 0.6}s`;
-      c.style.setProperty('--rot', `${Math.random() * 720 - 360}deg`);
-      c.style.setProperty('--drift', `${(Math.random() - 0.5) * 120}px`);
+      c.style.setProperty('--rot', calm ? '0deg' : `${Math.random() * 720 - 360}deg`);
+      c.style.setProperty('--drift', calm ? '0px' : `${(Math.random() - 0.5) * 120}px`);
       this.root.appendChild(c);
       setTimeout(() => c.remove(), 4200);
     }

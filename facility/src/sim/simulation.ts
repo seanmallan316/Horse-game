@@ -3,7 +3,8 @@ import type { Ctx } from '../core/context';
 import { clamp, mulberry32 } from '../core/rng';
 import { saveGame } from '../core/save';
 import { maybeTurnOut, startTraining, updateHorse } from '../horses/horseAI';
-import { randomHorse } from '../horses/horseData';
+import { isFullMoon, randomHorse, unicornSpec } from '../horses/horseData';
+import { announceUnlocks } from '../horses/wardrobe';
 import { dailyBreeding } from '../breeding/breeding';
 import { updateStaff } from '../staff/staffAI';
 import { staffCandidates } from '../staff/staffData';
@@ -50,10 +51,17 @@ export class Simulation {
     updateWeather(ctx, simMin);
     const pasture = (st.pastureHealth - 50) / 50;
     for (const h of st.horses) {
+      const happyBefore = h.morale;
       updateHorse(ctx, h, simSec, simMin);
       maybeTurnOut(ctx, h, simMin);
       // good pasture turnout lifts spirits, parched paddocks wear them down
       h.morale = clamp(h.morale + pasture * 0.004 * simMin, 0, 100);
+      // a happy little nicker when a horse gets really happy
+      if (happyBefore < 80 && h.morale >= 80 && (h.nickerAt ?? -1e9) < st.minutes - 240) {
+        h.nickerAt = st.minutes;
+        ctx.bus.emit('sfx', { name: 'nicker', x: h.x, z: h.z });
+        ctx.bus.emit('hearts', h.id);
+      }
     }
     for (const s of st.staff) updateStaff(ctx, s, simSec, simMin);
     separate(ctx, simSec);
@@ -99,7 +107,15 @@ export class Simulation {
     }
 
     updateRating(ctx, simMin);
-    if (Math.floor(st.minutes / 30) !== Math.floor((st.minutes - simMin) / 30)) checkStickers(ctx);
+    if (Math.floor(st.minutes / 30) !== Math.floor((st.minutes - simMin) / 30)) {
+      checkStickers(ctx);
+      announceUnlocks(ctx);
+    }
+    // full moon: a sparkly visitor comes to the Horse Shop in the evening
+    if (isFullMoon(day)) {
+      if (prevHour < 19 && hour >= 19) ctx.bus.emit('toast', { text: S.unicorn.fullMoon, kind: 'good' });
+      if (prevHour < 20.5 && hour >= 20.5) this.offerUnicorn(day);
+    }
     if (hour >= 21.5 && st.weather.rain < 0.3 && !(st.counters?.nightOwl)) bump(ctx, 'nightOwl');
     // one-time helping hand if money gets low early on
     if (!st.giftGiven && st.funds < 3000 && day <= 30 && !st.gameOver) {
@@ -109,6 +125,15 @@ export class Simulation {
       ctx.bus.emit('sfx', { name: 'coin' });
     }
     if (day !== prevDay) this.onNewDay(day);
+  }
+
+  private offerUnicorn(day: number): void {
+    const st = this.ctx.state;
+    if (st.market.some((h) => h.unicorn)) return;
+    st.market.push(unicornSpec(mulberry32(st.seed + day * 31337)));
+    this.ctx.bus.emit('marketChanged', undefined);
+    this.ctx.bus.emit('toast', { text: S.unicorn.visit, kind: 'good' });
+    this.ctx.bus.emit('sfx', { name: 'star' });
   }
 
   private onNewDay(day: number): void {
@@ -123,6 +148,8 @@ export class Simulation {
       st.marketWeek = week;
       const rand = mulberry32(st.seed + week * 7919);
       st.market = [0, 1, 2].map(() => randomHorse(rand, st.reputation));
+      // a 3-star farm sometimes gets a unicorn in the shop
+      if (st.rating >= 3 && rand() < 0.5) st.market.push(unicornSpec(rand));
       ctx.bus.emit('marketChanged', undefined);
       ctx.bus.emit('toast', { text: S.toast.newHorses, kind: 'info' });
     }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Outfit } from '../core/types';
 import type { Gait } from '../core/types';
 import { CANTER_SPEED, TROT_SPEED, WALK_SPEED } from '../core/constants';
 import { dappleTexture } from '../render/textures';
@@ -11,6 +12,8 @@ export interface HorseLook {
   blaze: boolean;
   star?: boolean;
   pattern?: 'solid' | 'dapple';
+  unicorn?: boolean;
+  outfit?: Outfit;
 }
 
 /** Common interface for the procedural and the authored (GLB) horse. */
@@ -21,6 +24,8 @@ export interface HorseRig {
   /** head down eating grass */
   graze: boolean;
   setTack(visible: boolean): void;
+  /** dress-up wardrobe items (and their colours) */
+  setOutfit(o: Outfit | undefined): void;
   update(dt: number, gait: Gait, scale: number): void;
   hoofWorld(leg: number, out: THREE.Vector3): THREE.Vector3;
   dispose(): void;
@@ -220,6 +225,39 @@ export class HorseModel implements HorseRig {
     for (const m of [padMesh, saddle, girth]) (m.material as THREE.Material).side = THREE.DoubleSide;
     this.tack.visible = false;
     this.body.add(this.tack);
+
+    // simple fallback wardrobe (the authored horse.glb has nicer ones)
+    const bowMat = this.mat(new THREE.MeshStandardMaterial({ color: '#ff5c9a', roughness: 0.5 }));
+    const rugMat = this.mat(new THREE.MeshStandardMaterial({ color: '#3d9bff', roughness: 0.8, side: THREE.DoubleSide }));
+    const blanket = add(this.body, drape(0.4, 1.15, 2.6, 'rug'), rugMat, 0, 1.2, -0.05);
+    blanket.scale.set(0.83, 1, 1);
+    const bow = add(this.tail, geo('bow', () => new THREE.SphereGeometry(0.09, 8, 6)), bowMat, 0, 0, 0);
+    bow.scale.set(1.8, 0.8, 0.8);
+    const crown = add(this.head, geo('crown', () => new THREE.TorusGeometry(0.15, 0.035, 6, 14).rotateX(Math.PI / 2)), this.mat(new THREE.MeshStandardMaterial({ color: '#ff9ccf', roughness: 0.6 })), 0, 0.12, -0.05);
+    const hat = add(this.head, geo('hat', () => new THREE.ConeGeometry(0.1, 0.28, 10)), this.mat(new THREE.MeshStandardMaterial({ color: '#4dc0f2', roughness: 0.5 })), 0, 0.28, -0.06);
+    this.extras = { blanket, bow, crown, hat, rugMat, bowMat };
+    for (const o of [blanket, bow, crown, hat]) o.visible = false;
+    if (look.unicorn) {
+      const horn = add(this.head, geo('horn', () => new THREE.ConeGeometry(0.045, 0.36, 10)), this.mat(new THREE.MeshStandardMaterial({ color: '#f7e7b0', roughness: 0.3, metalness: 0.4 })), 0, 0.22, 0.12);
+      horn.rotation.x = 0.5;
+    }
+    this.setOutfit(look.outfit);
+  }
+
+  private extras: { blanket: THREE.Mesh; bow: THREE.Mesh; crown: THREE.Mesh; hat: THREE.Mesh; rugMat: THREE.MeshStandardMaterial; bowMat: THREE.MeshStandardMaterial } | null = null;
+  private outfit: Outfit = {};
+  private tackOn = false;
+
+  setOutfit(o: Outfit | undefined): void {
+    this.outfit = { ...(o ?? {}) };
+    const e = this.extras;
+    if (!e) return;
+    e.crown.visible = !!this.outfit.crown;
+    e.hat.visible = !!this.outfit.hat;
+    e.bow.visible = !!this.outfit.bow;
+    if (this.outfit.bow) e.bowMat.color.set(this.outfit.bow);
+    if (this.outfit.blanket) e.rugMat.color.set(this.outfit.blanket);
+    this.setTack(this.tackOn);
   }
 
   private mat<T extends THREE.Material>(m: T): T {
@@ -228,7 +266,9 @@ export class HorseModel implements HorseRig {
   }
 
   setTack(visible: boolean): void {
-    this.tack.visible = visible;
+    this.tackOn = visible;
+    this.tack.visible = visible || !!this.outfit.tack;
+    if (this.extras) this.extras.blanket.visible = !!this.outfit.blanket && !this.tack.visible;
   }
 
   /** dt: real seconds, scale: sim speed multiplier (0 = paused). */

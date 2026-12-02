@@ -14,6 +14,10 @@ interface Pet {
   wait: number;
   bounce: number;
   speed: number;
+  /** visiting a barn: walk the route in, stay a while, walk it back out */
+  route: { x: number; z: number }[] | null;
+  routeIdx: number;
+  visit: 'none' | 'in' | 'stay' | 'out';
 }
 
 interface Flyer {
@@ -41,6 +45,10 @@ export class WorldDecor {
   private trophyShelf = new THREE.Group();
   private time = 0;
   private rand = mulberry32(4242);
+  /** route from a point to a spot inside one of the barns (null when there is no barn) */
+  barnRoute: ((x: number, z: number) => { x: number; z: number }[] | null) | null = null;
+  /** a pet has wandered into a barn */
+  onVisit: ((kind: 'dog' | 'cat', x: number, z: number) => void) | null = null;
 
   constructor() {
     const lamps: THREE.Object3D[] = [];
@@ -106,7 +114,7 @@ export class WorldDecor {
       obj.position.set(kind === 'dog' ? -2 : 2, 0, H + 6);
       obj.traverse((n) => (n.userData.pet = kind));
       this.group.add(obj);
-      this.pets.push({ kind, obj, inner, target: new THREE.Vector2(obj.position.x, obj.position.z), wait: 1, bounce: 0, speed: kind === 'dog' ? 1.6 : 0.9 });
+      this.pets.push({ kind, obj, inner, target: new THREE.Vector2(obj.position.x, obj.position.z), wait: 1, bounce: 0, speed: kind === 'dog' ? 1.6 : 0.9, route: null, routeIdx: 0, visit: 'none' });
     }
 
     // fluttering butterflies and circling birds (authored models, CPU-animated, only a few)
@@ -159,8 +167,49 @@ export class WorldDecor {
       if (p.wait > 0) {
         p.wait -= dt;
         if (p.wait <= 0) {
-          // wander around the entrance area and the picnic spot (outside the build grid)
-          p.target.set((this.rand() - 0.5) * 40, H + 2.5 + this.rand() * 12);
+          if (p.visit === 'stay' && p.route) {
+            // time to go home: walk the same way back out
+            p.route = p.route.slice().reverse();
+            p.route.push({ x: (this.rand() - 0.5) * 20, z: H + 4 + this.rand() * 6 });
+            p.routeIdx = 0;
+            p.visit = 'out';
+          } else if (p.visit === 'none' && this.barnRoute && this.rand() < 0.3) {
+            // now and then the farm cat or dog pops into a barn to say hello to the horses
+            const r = this.barnRoute(pos.x, pos.z);
+            if (r && r.length) {
+              p.route = r;
+              p.routeIdx = 0;
+              p.visit = 'in';
+            }
+          }
+          if (p.visit === 'none') {
+            // wander around the entrance area and the picnic spot (outside the build grid)
+            p.target.set((this.rand() - 0.5) * 40, H + 2.5 + this.rand() * 12);
+          }
+        }
+      } else if (p.route && (p.visit === 'in' || p.visit === 'out')) {
+        const wp = p.route[p.routeIdx];
+        const dx = wp.x - pos.x;
+        const dz = wp.z - pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.25) {
+          p.routeIdx++;
+          if (p.routeIdx >= p.route.length) {
+            if (p.visit === 'in') {
+              p.visit = 'stay';
+              p.wait = 8 + this.rand() * 10;
+              this.onVisit?.(p.kind, pos.x, pos.z);
+            } else {
+              p.visit = 'none';
+              p.route = null;
+              p.wait = 2 + this.rand() * 4;
+            }
+          }
+        } else {
+          const step = Math.min(d, p.speed * dt);
+          pos.x += (dx / d) * step;
+          pos.z += (dz / d) * step;
+          p.obj.rotation.y = Math.atan2(dx, dz);
         }
       } else {
         const dx = p.target.x - pos.x;
@@ -174,7 +223,7 @@ export class WorldDecor {
           p.obj.rotation.y = Math.atan2(dx, dz);
         }
       }
-      const moving = p.wait <= 0;
+      const moving = p.wait <= 0 && p.visit !== 'stay';
       pos.y = heightAt(pos.x, pos.z) + (moving ? Math.abs(Math.sin(this.time * (p.kind === 'dog' ? 11 : 8))) * 0.05 : 0);
       if (p.bounce > 0) {
         p.bounce = Math.max(0, p.bounce - dt * 1.6);

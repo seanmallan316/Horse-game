@@ -210,7 +210,7 @@ export function buyHorse(ctx: Ctx, marketIndex: number): boolean {
   ctx.bus.emit('sfx', { name: 'neigh', x: nh.x, z: nh.z });
   ctx.state.market.splice(marketIndex, 1);
   changeFunds(ctx, -spec.price, `Bought ${spec.name}`);
-  ctx.bus.emit('toast', { text: S.toast.arrived(spec.name), kind: 'good' });
+  ctx.bus.emit('toast', { text: spec.unicorn ? S.unicorn.arrived(spec.name) : S.toast.arrived(spec.name), kind: 'good' });
   ctx.bus.emit('marketChanged', undefined);
   return true;
 }
@@ -250,17 +250,21 @@ export function restHorse(ctx: Ctx, id: number): void {
   sendHome(ctx, h);
   h.restBoost = 240;
   ctx.bus.emit('toast', { text: S.toast.nap(h.name), kind: 'info' });
+  ctx.bus.emit('sfx', { name: 'snort', x: h.x, z: h.z });
   ctx.bus.emit('horseUpdated', h);
 }
 
 export function trainHorse(ctx: Ctx, id: number): void {
   const h = ctx.state.horses.find((x) => x.id === id);
-  if (h && startTraining(ctx, h, true)) ctx.bus.emit('toast', { text: S.toast.offToTrain(h.name), kind: 'info' });
+  if (h && startTraining(ctx, h, true)) {
+    ctx.bus.emit('toast', { text: S.toast.offToTrain(h.name), kind: 'info' });
+    ctx.bus.emit('sfx', { name: 'neigh', x: h.x, z: h.z });
+  }
 }
 
 export function pastureHorse(ctx: Ctx, id: number): void {
   const h = ctx.state.horses.find((x) => x.id === id);
-  if (h) sendToPasture(ctx, h, true);
+  if (h && sendToPasture(ctx, h, true)) ctx.bus.emit('sfx', { name: 'nicker', x: h.x, z: h.z });
 }
 
 export function toggleSchedule(ctx: Ctx, id: number): void {
@@ -310,6 +314,7 @@ export function retireHorse(ctx: Ctx, id: number): void {
   h.retired = true;
   h.scheduled = false;
   ctx.bus.emit('toast', { text: S.toast.retired(h.name), kind: 'info' });
+  ctx.bus.emit('sfx', { name: 'nicker', x: h.x, z: h.z });
   ctx.bus.emit('horsesChanged', undefined);
 }
 
@@ -318,6 +323,7 @@ export function returnBoarder(ctx: Ctx, id: number): void {
   if (!h?.boarder) return;
   ctx.state.horses = ctx.state.horses.filter((x) => x !== h);
   ctx.bus.emit('toast', { text: S.toast.wentHome(h.name, h.boarder.owner), kind: 'info' });
+  ctx.bus.emit('sfx', { name: 'neigh', x: h.x, z: h.z });
   ctx.bus.emit('horsesChanged', undefined);
 }
 
@@ -340,6 +346,7 @@ export function hireStaff(ctx: Ctx, index: number): boolean {
   ctx.state.staffMarket.splice(index, 1);
   changeFunds(ctx, -fee, `Hired ${spec.name} (signing fee)`);
   ctx.bus.emit('toast', { text: S.toast.hired(spec.name), kind: 'good' });
+  ctx.bus.emit('celebrate', { x: ctx.state.staff[ctx.state.staff.length - 1].x, z: ctx.state.staff[ctx.state.staff.length - 1].z });
   ctx.bus.emit('staffChanged', undefined);
   return true;
 }

@@ -10,6 +10,15 @@ export interface PersonRig {
   dispose(): void;
 }
 
+/** Extra looks for crowds (show day): hair, skin, which hat/ponytail parts, waving, child size. */
+export interface PersonLook {
+  hair?: string;
+  skin?: string;
+  parts?: string[];
+  wave?: boolean;
+  kid?: boolean;
+}
+
 interface Outfit {
   top: string;
   legs: string;
@@ -138,6 +147,8 @@ export class StaffModel implements PersonRig {
   }
 }
 
+const WAVE_Q = new THREE.Quaternion();
+const WAVE_AXIS = new THREE.Vector3(0, 0, 1);
 const HAIR = ['#2b1d14', '#6b4226', '#c9a25a', '#1a1412', '#8a3b1c'];
 const SKIN = ['#e0b08c', '#c99772', '#a8754f', '#7a4f33', '#f0c8a8'];
 
@@ -151,8 +162,11 @@ export class GltfPerson implements PersonRig {
   private mats: THREE.Material[] = [];
   private bucket: THREE.Object3D | null = null;
   private brush: THREE.Object3D | null = null;
+  private arms: { bone: THREE.Object3D; rest: THREE.Quaternion; side: number }[] = [];
+  private wave = false;
+  private waveT = Math.random() * 10;
 
-  constructor(asset: CharacterAsset, role: StaffRole, seed: number, shirt?: string) {
+  constructor(asset: CharacterAsset, role: StaffRole, seed: number, shirt?: string, look: PersonLook = {}) {
     const o = { ...OUTFITS[role], ...(shirt ? { top: shirt } : {}) };
     const model = cloneSkinned(asset.scene);
     this.root.add(model);
@@ -160,7 +174,8 @@ export class GltfPerson implements PersonRig {
       // outfit variants: everything hidden by default, then shown per role
       const nm = n.name.toLowerCase();
       const ROLE_PARTS: Record<StaffRole, string[]> = { groom: ['hat'], trainer: ['cap'], vet: ['vet_coat', 'ponytail'] };
-      if (['hat', 'cap', 'vet_coat', 'ponytail'].includes(nm)) n.visible = ROLE_PARTS[role].includes(nm);
+      if (['hat', 'cap', 'vet_coat', 'ponytail'].includes(nm)) n.visible = (look.parts ?? ROLE_PARTS[role]).includes(nm);
+      if (nm === 'uarm_l' || nm === 'uarm_r') this.arms.push({ bone: n, rest: n.quaternion.clone(), side: nm === 'uarm_l' ? 1 : -1 });
       if (nm === 'prop_bucket') {
         this.bucket = n;
         n.visible = false;
@@ -178,8 +193,8 @@ export class GltfPerson implements PersonRig {
         const name = mat.name.toLowerCase();
         if (name.startsWith('shirt')) c.color.set(o.top);
         else if (name.startsWith('pants')) c.color.set(o.legs);
-        else if (name.startsWith('skin')) c.color.set(SKIN[seed % SKIN.length]);
-        else if (name.startsWith('hair')) c.color.set(HAIR[(seed * 7) % HAIR.length]);
+        else if (name.startsWith('skin')) c.color.set(look.skin ?? SKIN[seed % SKIN.length]);
+        else if (name.startsWith('hair')) c.color.set(look.hair ?? HAIR[(seed * 7) % HAIR.length]);
         else if (name.startsWith('hat')) c.color.set(o.hat);
         this.mats.push(c);
         return c;
@@ -189,7 +204,8 @@ export class GltfPerson implements PersonRig {
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of asset.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
     this.play('idle');
-    this.root.scale.setScalar(0.96 + (seed % 5) * 0.02);
+    this.wave = !!look.wave;
+    this.root.scale.setScalar(look.kid ? 0.65 : 0.96 + (seed % 5) * 0.02);
   }
 
   private play(name: string): void {
@@ -208,7 +224,18 @@ export class GltfPerson implements PersonRig {
     this.play(carry ? 'carry' : walking ? 'walk' : brushing ? 'brush' : 'idle');
     if (this.bucket) this.bucket.visible = carry;
     if (this.brush) this.brush.visible = brushing;
+    for (const a of this.arms) a.bone.quaternion.copy(a.rest);
     this.mixer.update(dt);
+    if (this.wave && !walking) {
+      // cheer: one arm (or both) up, waving side to side
+      this.waveT += dt;
+      for (const a of this.arms) {
+        if (a.side > 0 && Math.sin(this.waveT * 0.7) < 0.3) continue;
+        const ang = (2.5 + Math.sin(this.waveT * 7 + a.side) * 0.28) * a.side;
+        WAVE_Q.setFromAxisAngle(WAVE_AXIS, ang);
+        a.bone.quaternion.premultiply(WAVE_Q);
+      }
+    }
   }
 
   dispose(): void {
@@ -218,6 +245,9 @@ export class GltfPerson implements PersonRig {
 }
 
 /** Authored person if available, else the procedural one. */
-export function createPersonRig(role: StaffRole, seed: number, shirt?: string): PersonRig {
-  return assets.person ? new GltfPerson(assets.person, role, seed, shirt) : new StaffModel(role, seed, shirt);
+export function createPersonRig(role: StaffRole, seed: number, shirt?: string, look?: PersonLook): PersonRig {
+  if (assets.person) return new GltfPerson(assets.person, role, seed, shirt, look);
+  const m = new StaffModel(role, seed, shirt);
+  if (look?.kid) m.root.scale.setScalar(0.65);
+  return m;
 }

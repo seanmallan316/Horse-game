@@ -15,6 +15,9 @@ export interface CompetitionResult {
   field: { name: string; score: number; mine: boolean }[];
   prize: number;
   repGain: number;
+  /** won the Best Dressed rosette (wearing wardrobe items) */
+  bestDressed?: boolean;
+  bestDressedPrize?: number;
 }
 
 export interface GameEvents {
@@ -31,6 +34,8 @@ export interface GameEvents {
   speed: number;
   competition: CompetitionResult;
   marketChanged: void;
+  /** little hearts float up from a horse */
+  hearts: number;
   staffChanged: void;
   sticker: string;
   foalBorn: number;

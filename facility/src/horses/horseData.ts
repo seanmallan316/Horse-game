@@ -106,5 +106,35 @@ export function horseValue(h: HorseSpec & { wins?: number }): number {
 }
 
 export function colorName(h: HorseSpec): string {
+  if (h.unicorn) return 'Pearly';
   return h.genes ? phenotype(h.genes).color : 'Bay';
+}
+
+const UNICORN_NAMES = ['Sparkle', 'Moonbeam', 'Stardust', 'Twinkle', 'Rainbow Dream', 'Silver Wish', 'Glimmer'];
+export const UNICORN_PRICE = 40_000;
+
+/** A rare, gentle unicorn for the Horse Shop. */
+export function unicornSpec(rand: () => number): HorseSpec {
+  const r = (lo: number, hi: number): number => Math.round(lo + rand() * (hi - lo));
+  return {
+    name: UNICORN_NAMES[Math.floor(rand() * UNICORN_NAMES.length)],
+    breed: 'Unicorn',
+    coat: '#f7f3fb',
+    mane: '#ffffff',
+    pattern: 'solid',
+    genes: 'Ee Aa Gg nn',
+    socks: false,
+    blaze: false,
+    star: false,
+    sex: rand() < 0.5 ? 'mare' : 'stallion',
+    age: r(4, 7),
+    price: UNICORN_PRICE,
+    stats: { stamina: r(60, 74), speed: r(62, 76), agility: r(66, 80), temperament: r(86, 96) },
+    unicorn: true,
+  };
+}
+
+/** Every tenth night is a full moon (day 5, 15, 25...). */
+export function isFullMoon(day: number): boolean {
+  return day % 10 === 5;
 }

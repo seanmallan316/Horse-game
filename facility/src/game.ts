@@ -11,6 +11,7 @@ import type { GameState, Settings, ToolId } from './core/types';
 import { GridIndex } from './grid/grid';
 import { CameraRig } from './render/camera';
 import { HorseView } from './render/horseView';
+import { HeartPuffs } from './render/hearts';
 import { DustSystem } from './render/particles';
 import { createRenderer, qualityPreset, type QualityPreset } from './render/renderer';
 import { StructureView } from './render/structureView';
@@ -31,7 +32,8 @@ import { buildLittleFarm } from './core/starter';
 import { GroundCover } from './world/groundCover';
 import { cellOf, footprintSize, gridToWorld, localToWorld } from './grid/grid';
 import { TILE } from './core/constants';
-import { DEFS } from './structures/defs';
+import { DEFS, stallLayout } from './structures/defs';
+import { navigate } from './grid/navigation';
 import { esc, ICONS } from './ui/icons';
 import { taskLabel } from './ui/panels';
 import { VENUE_HALF } from './structures/defs';
@@ -103,7 +105,10 @@ export class Game {
   private debugEl: HTMLElement | null = null;
   private debugAcc = { t: 0, n: 0 };
   private sparkles: DustSystem;
+  private hearts = new HeartPuffs();
   private lampLights: THREE.PointLight[] = [];
+  private barnLights: THREE.PointLight[] = [];
+  private barnTimer = 0;
   private lampTimer = 0;
   private rippleAcc = 0;
   private tmpV = new THREE.Vector3();
@@ -152,6 +157,7 @@ export class Game {
     this.dust = new DustSystem(this.preset.particles);
     this.scene.add(this.dust.points);
     this.horses.onFootfall = (f) => this.onFootfall(f);
+    this.horses.onSparkle = (x, y, z) => this.sparkles?.emit(x, y, z, this.settings.calmMotion ? 1 : 2, 'sparkle', 0.55);
     this.staffView = new StaffView(this.ctx);
     this.scene.add(this.staffView.root);
     this.rain = new RainFx(this.preset.rain);
@@ -197,8 +203,14 @@ export class Game {
       horseScale: (id) => this.horses.scaleOf(id),
       sfx: (n, x, z) => this.sfx(n, x, z),
       confetti: () => this.hud.confetti(),
-      sparkle: (x, y, z, big) => this.sparkles.emit(x, y, z, big ? 24 : 8, 'sparkle', big ? 1.3 : 0.8),
+      sparkle: (x, y, z, big) => this.sparkles.emit(x, y, z, Math.round((big ? 24 : 8) * this.fx()), 'sparkle', big ? 1.3 : 0.8),
+      flecks: (x, y, z) => {
+        this.dust.emit(x, y, z, 2, 'dirt', 0.45);
+        if (Math.random() < 0.5) this.dust.emit(x, y, z, 1, 'water', 0.5);
+      },
       structureGroup: (id) => this.structures.structureGroup(id),
+      horseRig: (id) => this.horses.rigOf(id),
+      calm: () => !!this.settings.calmMotion,
     });
     this.show = new ShowScene({
       ctx: this.ctx,
@@ -207,8 +219,9 @@ export class Game {
       uiRoot: () => container.querySelector('.ui-layer') as HTMLElement,
       setSpeed: (sp) => this.setSpeed(sp),
       sfx: (n, x, z) => this.sfx(n, x, z),
-      sparkle: (x, y, z) => this.sparkles.emit(x, y, z, 18, 'sparkle', 1.2),
+      sparkle: (x, y, z) => this.sparkles.emit(x, y, z, Math.max(2, Math.round(18 * this.fx())), 'sparkle', 1.2),
       dust: (x, z) => this.dust.emit(x, 0.1, z, 12, 'sand', 1.2),
+      calm: () => !!this.settings.calmMotion,
     });
     this.trailer = new Trailer(this.scene);
     this.ctx.bus.on('sfx', (e) => {
@@ -217,6 +230,18 @@ export class Game {
     this.ground = new GroundCover(this.ctx, this.preset.groundCover);
     this.scene.add(this.ground.group);
     this.decor = new WorldDecor();
+    this.decor.barnRoute = (x, z) => {
+      const barns = this.ctx.state.structures.filter((b) => b.kind === 'stable' || b.kind === 'breeding');
+      if (!barns.length || this.care.active) return null;
+      const b = barns[Math.floor(Math.random() * barns.length)];
+      const lay = stallLayout(b.kind)!;
+      const k = Math.floor(Math.random() * lay.x.length);
+      return navigate(this.ctx, { x, z }, undefined, b, { x: lay.x[k] + (Math.random() - 0.5) * 0.8, z: lay.walkZ });
+    };
+    this.decor.onVisit = (kind, x, z) => {
+      this.sfx(kind === 'dog' ? 'woof' : 'meow', x, z);
+      this.hearts.emit(x, 1.0, z, 2);
+    };
     this.scene.add(this.decor.group);
     this.decor.setTrophies(this.ctx.state.trophies);
     this.ctx.bus.on('competition', () => this.decor.setTrophies(this.ctx.state.trophies));
@@ -267,12 +292,24 @@ export class Game {
     });
     this.sparkles = new DustSystem(Math.round(this.preset.particles * 0.6), true);
     this.scene.add(this.sparkles.points);
+    this.scene.add(this.hearts.group);
     for (let i = 0; i < this.preset.lampLights; i++) {
       const l = new THREE.PointLight('#ffc070', 0, 9, 2);
       this.lampLights.push(l);
       this.scene.add(l);
     }
+    // warm lights inside the nearest barns while the roofs are cut away, so dark horses show up
+    for (let i = 0; i < (this.settings.quality === 'ultra' ? 3 : 2); i++) {
+      const l = new THREE.PointLight('#ffd9a0', 0, 10, 1.6);
+      l.position.set(0, -50, 0);
+      this.barnLights.push(l);
+      this.scene.add(l);
+    }
     this.ctx.bus.on('sfx', (e) => this.sfx(e.name, e.x, e.z));
+    this.ctx.bus.on('hearts', (id) => {
+      const p = this.horses.positionOf(id);
+      if (p) this.hearts.emit(p.x, 2.0, p.z);
+    });
     this.ctx.bus.on('celebrate', (c) => this.sparkles.emit(c.x, 1.6, c.z, c.big ? 40 : 14, 'sparkle', c.big ? 1.6 : 1));
     this.ctx.bus.on('pathsChanged', () => this.placePuddles());
     this.ctx.bus.on('structuresChanged', () => this.placePuddles());
@@ -339,7 +376,12 @@ export class Game {
         (window as unknown as { __readAloud?: boolean }).__readAloud = v;
         saveSettings(this.settings);
       },
-      openCare: (id) => this.openCare(id),
+      openCare: (id, mode) => this.openCare(id, mode),
+      setCalm: (v) => {
+        this.settings.calmMotion = v;
+        this.applyCalm();
+        saveSettings(this.settings);
+      },
       setMusic: (v) => {
         this.settings.music = v;
         this.audio.setMusic(v);
@@ -369,6 +411,7 @@ export class Game {
     this.audio.setMusic(this.settings.music);
     (window as unknown as { __readAloud?: boolean }).__readAloud = this.settings.readAloud;
     this.audio.setMuted(this.settings.muted);
+    this.applyCalm();
     window.addEventListener('resize', () => this.resize());
     // never lose progress: save when the tab is hidden and every two minutes of play
     document.addEventListener('visibilitychange', () => {
@@ -436,6 +479,17 @@ export class Game {
 
   private skipSave = false;
 
+  /** 1 normally, smaller with calm motion (fewer sparkles). */
+  private fx(): number {
+    return this.settings.calmMotion ? 0.35 : 1;
+  }
+
+  private applyCalm(): void {
+    const v = !!this.settings.calmMotion;
+    this.rig.calm = v;
+    document.documentElement.classList.toggle('calm', v);
+  }
+
   /** Begin a brand-new farm (state is fresh): ready-made little farm or an empty field. */
   private startFarm(mode: 'little' | 'empty'): void {
     if (mode === 'little') {
@@ -476,11 +530,11 @@ export class Game {
     this.selectHorse(id);
   }
 
-  openCare(id: number): void {
+  openCare(id: number, mode: 'pet' | 'dress' = 'pet'): void {
     const h = this.ctx.state.horses.find((x) => x.id === id);
     if (h && (h.task === 'resting' || h.task === 'grazing')) {
       this.hud.togglePanel(null);
-      this.care.open(h);
+      this.care.open(h, mode);
     }
   }
 
@@ -725,6 +779,11 @@ export class Game {
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
       pan = (dx * right.x + dz * right.z) / 30;
     }
+    // a soft, higher "nicker" made from the neigh sample
+    if (name === 'nicker') {
+      this.audio.play('neigh', { distance, pan, gain: 0.4, pitch: 1.32 });
+      return;
+    }
     if (this.audio.play(name, { distance, pan })) return;
     const fallback: Record<string, 'build' | 'cash' | 'click'> = { build: 'build', coin: 'cash', cheer: 'cash', fanfare: 'cash', star: 'cash' };
     if (fallback[name]) this.audio.blip(fallback[name]);
@@ -777,6 +836,7 @@ export class Game {
     }
     this.dust.update(st.speed === 0 ? 0 : realDt * Math.min(st.speed, 2));
     this.sparkles.update(realDt);
+    this.hearts.update(realDt);
 
     const w = st.weather;
     this.lighting.update(hourOf(st.minutes), this.rig.target, this.rig.distance, w.cloud, w.rain);
@@ -836,11 +896,24 @@ export class Game {
       const lamps = this.structures.lampPositions().sort((a, b) => a.distanceToSquared(this.rig.target) - b.distanceToSquared(this.rig.target));
       this.lampLights.forEach((l, i) => {
         const p = lamps[i];
-        l.visible = !!p;
+        // keep the light count fixed (no shader rebuilds): unused lights just go dark
+        l.userData.on = !!p;
         if (p) l.position.copy(p).add(new THREE.Vector3(0, -0.2, 0));
       });
     }
-    for (const l of this.lampLights) l.intensity = night * 7;
+    for (const l of this.lampLights) l.intensity = l.userData.on === false ? 0 : night * 7;
+    this.barnTimer -= realDt;
+    if (this.barnLights.length && this.barnTimer <= 0) {
+      this.barnTimer = 0.5;
+      const spots = this.structures.barnSpots().sort((a, b) => a.distanceToSquared(this.rig.target) - b.distanceToSquared(this.rig.target));
+      this.barnLights.forEach((l, i) => {
+        const p = spots[i];
+        l.userData.on = !!p;
+        if (p) l.position.copy(p);
+      });
+    }
+    const cut = this.structures.cutaway;
+    for (const l of this.barnLights) l.intensity = l.userData.on ? cut * (2.2 + night * 5) : 0;
     this.terrain.uniforms.uTime.value = this.time;
 
     this.hud.update(realDt, this.lighting.nightFactor);

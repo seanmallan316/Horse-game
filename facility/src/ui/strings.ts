@@ -424,7 +424,31 @@ export const S = {
   show: {
     skip: 'Skip',
     here: (n: string) => `${n} is in the ring!`,
+    bestDressed: 'Best Dressed!',
+    bestDressedLine: (n: string, m: string) => `The judges loved ${n}'s outfit! Best Dressed rosette and ${m} extra.`,
   },
+  wardrobe: {
+    button: 'Dress up',
+    title: (n: string) => `Dress up ${n}`,
+    hint: 'Tap a thing to put it on. Tap again to take it off.',
+    colour: 'Pick a colour',
+    turn: 'Spin',
+    items: { tack: 'Saddle', bow: 'Tail bow', crown: 'Flower crown', blanket: 'Blanket', hat: 'Party hat' } as Record<string, string>,
+    lockStickers: (n: number) => `Get ${plural(n, 'sticker')}`,
+    lockStars: (n: number) => `Get a ${n}-star farm`,
+    newItem: (item: string) => `New in the wardrobe: ${item}!`,
+    lovely: (n: string) => `${n} looks lovely!`,
+    showTip: 'Horses wearing pretty things can win Best Dressed at shows!',
+  },
+  unicorn: {
+    tag: 'Magic!',
+    arrived: (n: string) => `${n} the unicorn has come to live at Meadowbrook! Magic!`,
+    visit: 'A sparkly visitor is in the Horse Shop!',
+    fullMoon: 'Full moon tonight! Something magical might visit the Horse Shop...',
+    note: 'A rare unicorn. Very gentle and very magical.',
+    foal: (n: string) => `${n} is a baby unicorn! Magic!`,
+  },
+  calm: { setting: 'Calm motion', note: 'Gentler camera moves, less confetti and sparkles.' },
 
   // ---------------------------------------------------------------- "what next?" helper
   next: {

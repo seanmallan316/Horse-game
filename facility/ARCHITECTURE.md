@@ -302,3 +302,39 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
   (`sim/separation.ts`); the FPS readout only appears with `?debug` in the URL.
 * **horse.glb accessories**: nodes named `acc_*` (horn, flower crown, bow, blanket, party hat) are hidden on
   every instance in `GltfHorse`, like the `mark_*` markings and `tack`; a dress-up wardrobe can toggle them later.
+
+## Polish round 3: dress-up, unicorns, mud, crowds, cosy barns, juice, accessibility
+
+* **Wardrobe** (`horses/wardrobe.ts` logic, Dress up mode in `ui/careGame.ts`): saddle, tail bow, flower crown,
+  blanket and party hat map to horse.glb nodes (`tack`, `acc_*`). Bow and blanket take a colour swatch (tints the
+  per-horse clone of the `Bow` / `Rug` material). Saved per horse in `Horse.outfit`; `lookSig()` lets the horse view
+  re-apply looks cheaply, show-day copies are built from the same data. The saddle and blanket replace each other
+  (they share the back). Unlocks: crown at 3 stickers, blanket at a 2-star farm, party hat at 8 stickers, with a
+  one-time "New in the wardrobe" toast (`announceUnlocks`). At shows every pretty item adds a little to the score
+  and a chance at the Best Dressed rosette (extra prize, `best_dressed` sticker).
+* **Unicorns**: `HorseSpec.unicorn`. `GltfHorse` shows `acc_horn`, a pearly coat with a shifting pastel sheen
+  (`addPearl`, shared `horseFx.uTime`) and a pastel rainbow mane/tail (`addRainbow`, object-space hue, no UVs);
+  the horse view emits soft sparkles around them. One visits the Horse Shop on full-moon evenings (every 10th day,
+  `isFullMoon`) and sometimes with the weekly horses on a 3-star farm; foals of a unicorn are unicorns 12% of the
+  time (30% if both parents are).
+* **Mud on the coat**: brushing clones the body geometry once and adds a per-vertex `aMud` attribute; the Coat
+  shader shapes it with object-space noise into blotches. Pointer rays hit the skinned mesh (three's skinned
+  raycast), the hit's barycentric bind-space point erases mud in a radius; flecks of dirt and water fly off.
+  Keyboard (Enter on the horse) scrubs the muddiest spot. The procedural horse keeps the old screen-space blobs.
+* **Show crowd**: person clones get skin tones and hair colours from a diverse palette, random hat / cap /
+  ponytail, some wave (bone offsets on top of the idle clip), 30% are children (scale 0.65); flags flutter on
+  poles (vertex wave) and balloon bunches bob at the corners.
+* **Barns**: a fixed pool of warm point lights (2 or 3, never added/removed, so no shader rebuilds) follows the
+  barns nearest the camera and fades in with the roof cutaway; brighter straw; an additive glow disc sits under
+  the selected horse (above the straw when stabled). The lamp light pool also no longer toggles `visible`.
+* **Juice**: one delegated click handler gives every button a click sound and a tiny pop; quiet actions (rest,
+  train, field, retire) got sounds; a happy nicker and floating hearts (`render/hearts.ts`) when Happy crosses
+  80; idle fidgets in `GltfHorse` (tail swish, quick head turns, weight shift) applied as model-space bone
+  offsets after the mixer, with bones reset to rest first so nothing accumulates; the farm cat or dog sometimes
+  walks into a barn along the paths (`WorldDecor.barnRoute`) and says hello.
+* **Accessibility**: visible focus rings; Esc skips the show, presses the main button of the top card, closes
+  the care screen or the open panel; modals focus their main button; Space/Enter on a focused button never
+  triggers game shortcuts; care games, treats, wardrobe and swatches all work from the keyboard. Meters use
+  stripes (low) and dots (middle) plus a "!" so colour is never the only cue. Settings "Calm motion" (defaults to
+  the system reduced-motion preference): instant camera turns/zooms, a steady wide shot at shows, slower
+  turntable, few confetti pieces and sparkles, no looping wiggles.

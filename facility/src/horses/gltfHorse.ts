@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CANTER_SPEED, TROT_SPEED, WALK_SPEED } from '../core/constants';
-import type { Gait } from '../core/types';
+import type { Gait, Outfit } from '../core/types';
 import type { CharacterAsset } from '../assets/assets';
 import type { HorseLook, HorseRig } from './horseModel';
 import { addRim, rimFor } from '../render/rim';
@@ -56,6 +56,113 @@ float dCell(vec3 p){
   mat.customProgramCacheKey = () => 'dapple';
 }
 
+/** Shared clock for the unicorn shimmer (advanced by the horse view). */
+export const horseFx = { uTime: { value: 0 } };
+
+/** Chain an extra onBeforeCompile patch onto a material (keeps earlier patches). */
+function chain(mat: THREE.Material, key: string, fn: (shader: THREE.WebGLProgramParametersWithUniforms) => void): void {
+  const prev = mat.onBeforeCompile.bind(mat);
+  const prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    fn(shader);
+  };
+  mat.customProgramCacheKey = () => `${prevKey()}|${key}`;
+  mat.needsUpdate = true;
+}
+
+const POS_VARYING = (name: string) => (shader: THREE.WebGLProgramParametersWithUniforms): void => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\nvarying vec3 ${name};`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\n${name} = position;`);
+};
+
+/** Pastel rainbow along the mane and tail (object space, no UVs needed). */
+function addRainbow(mat: THREE.MeshStandardMaterial): void {
+  mat.color.set('#ffffff');
+  chain(mat, 'rainbow', (shader) => {
+    POS_VARYING('vRbPos')(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRbPos;').replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+{
+  float hue = fract(vRbPos.y * 0.75 + vRbPos.z * 0.45);
+  vec3 rb = clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  diffuseColor.rgb = mix(rb, vec3(1.0), 0.38);
+}`,
+    );
+  });
+}
+
+/** Pearly coat: a soft shifting pastel sheen at grazing angles. */
+function addPearl(mat: THREE.MeshStandardMaterial): void {
+  chain(mat, 'pearl', (shader) => {
+    shader.uniforms.uFxTime = horseFx.uTime;
+    POS_VARYING('vPlPos')(shader);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPlPos;\nuniform float uFxTime;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+{
+  float f = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 1.8);
+  float hue = fract(vPlPos.y * 0.6 + vPlPos.z * 0.35 + uFxTime * 0.05);
+  vec3 rb = clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  totalEmissiveRadiance += mix(rb, vec3(1.0), 0.35) * f * 0.13;
+}`,
+      );
+  });
+}
+
+/** Mud painted on the coat: per-vertex amount (erased by brushing) shaped by object-space noise. */
+function addMud(mat: THREE.MeshStandardMaterial): void {
+  chain(mat, 'mud', (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aMud;\nvarying float vMud;\nvarying vec3 vMudPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMud = aMud;\nvMudPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying float vMud;
+varying vec3 vMudPos;
+float mHash(vec3 p){ return fract(sin(dot(p, vec3(17.1, 113.7, 51.3))) * 43758.5453); }
+float mNoise(vec3 p){
+  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(mHash(i), mHash(i + vec3(1,0,0)), f.x), mix(mHash(i + vec3(0,1,0)), mHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(mHash(i + vec3(0,0,1)), mHash(i + vec3(1,0,1)), f.x), mix(mHash(i + vec3(0,1,1)), mHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+{
+  float n1 = mNoise(vMudPos * 8.0);
+  float n2 = mNoise(vMudPos * 24.0);
+  float mv = vMud + (n1 - 0.5) * 0.38 + (n2 - 0.5) * 0.16;
+  float mm = smoothstep(0.4, 0.52, mv) * step(0.02, vMud);
+  vec3 mudC = mix(vec3(0.055, 0.032, 0.016), vec3(0.12, 0.072, 0.036), mNoise(vMudPos * 40.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, mudC, mm * 0.96);
+  roughnessFactor = mix(roughnessFactor, 1.0, mm);
+}`,
+      );
+  });
+}
+
+interface MudState {
+  mesh: THREE.SkinnedMesh;
+  attr: THREE.BufferAttribute;
+  verts: number[];
+  total: number;
+}
+
+const _q1 = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _q3 = new THREE.Quaternion();
+const _v1 = new THREE.Vector3();
+const AX_Y = new THREE.Vector3(0, 1, 0);
+const AX_Z = new THREE.Vector3(0, 0, 1);
+
 /**
  * Skinned authored horse (horse.glb) driven like the procedural HorseModel:
  * gait -> crossfaded clip with playback rate synced to ground speed via strideMetres.
@@ -75,17 +182,33 @@ export class GltfHorse implements HorseRig {
   private gaitNow: Gait = 'idle';
   private mats: THREE.Material[] = [];
   private stride: Record<'walk' | 'trot' | 'canter', number>;
+  private acc = new Map<string, THREE.Object3D>();
+  private tint = new Map<string, THREE.MeshStandardMaterial>();
+  private outfit: Outfit = {};
+  private tackOn = false;
+  private unicorn: boolean;
+  private bodyMesh: THREE.SkinnedMesh | null = null;
+  private coatMat: THREE.MeshStandardMaterial | null = null;
+  private mud: MudState | null = null;
+  private bones = new Map<string, { bone: THREE.Bone; rest: THREE.Quaternion }>();
+  private fid = { t: Math.random() * 10, swish: 0, swishAt: 2 + Math.random() * 4, turn: 0, turnDir: 1, turnAt: 3 + Math.random() * 5 };
 
   constructor(asset: CharacterAsset, look: HorseLook) {
     const model = cloneSkinned(asset.scene);
     this.model = model;
     this.root.add(model);
     this.stride = { ...DEFAULT_STRIDE, ...asset.strideMetres };
+    this.unicorn = !!look.unicorn;
     model.traverse((o) => {
       const n = o.name.toLowerCase();
       if (n === 'tack') this.tack = o;
-      // dress-up accessories (horn, flower crown, bow, blanket, party hat) stay hidden for now
-      if (n.startsWith('acc_')) o.visible = false;
+      // dress-up accessories start hidden; the wardrobe (and the unicorn horn) show them
+      // (only the top node is hidden: multi-material items have one child mesh per material)
+      if (n.startsWith('acc_') && o.parent && !o.parent.name.toLowerCase().startsWith('acc_')) {
+        o.visible = false;
+        this.acc.set(n.replace(/_\d+$/, ''), o);
+      }
+      if ((o as THREE.Bone).isBone && ['head', 'neck', 'tail1', 'tail2', 'body'].includes(n)) this.bones.set(n, { bone: o as THREE.Bone, rest: o.quaternion.clone() });
       if (n.startsWith('mark_')) {
         if (n === 'mark_blaze') o.visible = !!look.blaze;
         else if (n === 'mark_star') o.visible = !!look.star && !look.blaze;
@@ -100,19 +223,28 @@ export class GltfHorse implements HorseRig {
         const name = mat.name.toLowerCase();
         const c = mat.clone() as THREE.MeshStandardMaterial;
         if (name.startsWith('coat')) {
-          c.color.set(look.coat);
-          if (look.pattern === 'dapple') addDapple(c);
-          addRim(c, look.pattern === 'dapple' ? 0.12 : rimFor(look.coat));
+          c.color.set(this.unicorn ? '#ddd5e4' : look.coat);
+          if (look.pattern === 'dapple' && !this.unicorn) addDapple(c);
+          addRim(c, look.pattern === 'dapple' || this.unicorn ? 0.12 : rimFor(look.coat));
+          if (this.unicorn) addPearl(c);
+          // the main body (a multi-material glTF mesh is split into one mesh per material)
+          if ((m as THREE.SkinnedMesh).isSkinnedMesh && !this.coatMat && !Array.isArray(m.material)) {
+            this.coatMat = c;
+            this.bodyMesh = m as THREE.SkinnedMesh;
+          }
         } else if (name.startsWith('mane')) {
           c.color.set(look.mane);
-          addRim(c, rimFor(look.mane) * 0.7);
-        }
+          if (this.unicorn) addRainbow(c);
+          else addRim(c, rimFor(look.mane) * 0.7);
+        } else if (name === 'bow' || name === 'rug') this.tint.set(name, c);
+        else if (this.unicorn && name === 'muzzle') c.color.set('#e8d9e6');
         this.mats.push(c);
         return c;
       });
       m.material = Array.isArray(m.material) ? list : list[0];
     });
     if (this.tack) this.tack.visible = false;
+    this.setOutfit(look.outfit);
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of asset.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
     this.play('idle', 0);
@@ -133,10 +265,194 @@ export class GltfHorse implements HorseRig {
   }
 
   setTack(v: boolean): void {
-    if (this.tack) this.tack.visible = v;
+    this.tackOn = v;
+    this.refreshAcc();
+  }
+
+  setOutfit(o: Outfit | undefined): void {
+    this.outfit = { ...(o ?? {}) };
+    if (this.outfit.bow) this.tint.get('bow')?.color.set(this.outfit.bow);
+    if (this.outfit.blanket) this.tint.get('rug')?.color.set(this.outfit.blanket);
+    this.refreshAcc();
+  }
+
+  private refreshAcc(): void {
+    const o = this.outfit;
+    const tack = this.tackOn || !!o.tack;
+    if (this.tack) this.tack.visible = tack;
+    const show = (n: string, v: boolean): void => {
+      const node = this.acc.get(n);
+      if (node) node.visible = v;
+    };
+    show('acc_horn', this.unicorn);
+    show('acc_flower_crown', !!o.crown);
+    show('acc_bow', !!o.bow);
+    show('acc_party_hat', !!o.hat);
+    // a saddle and a blanket would poke through each other: the saddle wins while riding
+    show('acc_blanket', !!o.blanket && !tack);
+  }
+
+  // ---------------------------------------------------------------- mud (care mini-game)
+  /** Paint a few mud patches on one side of the coat (side: -1 = the horse's local -X side). */
+  startMud(side: number, seed = Math.random()): boolean {
+    const mesh = this.bodyMesh;
+    const mat = this.coatMat;
+    if (!mesh || !mat) return false;
+    if (!this.mud) {
+      mesh.geometry = mesh.geometry.clone();
+      const n = mesh.geometry.getAttribute('position').count;
+      const attr = new THREE.BufferAttribute(new Float32Array(n), 1);
+      attr.setUsage(THREE.DynamicDrawUsage);
+      mesh.geometry.setAttribute('aMud', attr);
+      addMud(mat);
+      // vertices that belong to the coat material
+      const matIndex = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).indexOf(mat);
+      const index = mesh.geometry.getIndex();
+      const set = new Set<number>();
+      for (const g of mesh.geometry.groups.length ? mesh.geometry.groups : [{ start: 0, count: index ? index.count : n, materialIndex: 0 }]) {
+        if ((g.materialIndex ?? 0) !== Math.max(0, matIndex)) continue;
+        for (let i = g.start; i < g.start + g.count; i++) set.add(index ? index.getX(i) : i);
+      }
+      this.mud = { mesh, attr, verts: [...set], total: 1 };
+    }
+    const m = this.mud;
+    const pos = mesh.geometry.getAttribute('position');
+    let r = seed * 1e6;
+    const rnd = (): number => ((r = (r * 16807) % 2147483647) / 2147483647 + 1) % 1;
+    const cands = m.verts.filter((i) => pos.getX(i) * side > 0.1 && pos.getY(i) > 0.6 && pos.getY(i) < 1.7);
+    const centers: THREE.Vector3[] = [];
+    for (let tries = 0; centers.length < 6 && tries < 300 && cands.length; tries++) {
+      const i = cands[Math.floor(rnd() * cands.length)];
+      const p = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
+      if (centers.every((c) => c.distanceTo(p) > 0.42)) centers.push(p);
+    }
+    const radii = centers.map(() => 0.2 + rnd() * 0.07);
+    const arr = m.attr.array as Float32Array;
+    arr.fill(0);
+    let total = 0;
+    for (const i of m.verts) {
+      _v1.set(pos.getX(i), pos.getY(i), pos.getZ(i));
+      let v = 0;
+      centers.forEach((c, k) => {
+        const d = c.distanceTo(_v1);
+        v = Math.max(v, 1 - THREE.MathUtils.smoothstep(d, radii[k] * 0.5, radii[k]));
+      });
+      arr[i] = v;
+      total += v;
+    }
+    m.total = Math.max(1e-3, total);
+    m.attr.needsUpdate = true;
+    return centers.length > 0;
+  }
+
+  /** Brush where the ray hits the coat. Returns the world hit point (for little flecks) or null. */
+  brushMud(ray: THREE.Raycaster, strength: number): THREE.Vector3 | null {
+    const m = this.mud;
+    if (!m) return null;
+    const hit = ray.intersectObject(m.mesh, false)[0];
+    if (!hit || !hit.face) return null;
+    const pos = m.mesh.geometry.getAttribute('position');
+    const b = hit.barycoord ?? new THREE.Vector3(1 / 3, 1 / 3, 1 / 3);
+    const { a, b: ib, c } = hit.face;
+    const local = new THREE.Vector3(
+      pos.getX(a) * b.x + pos.getX(ib) * b.y + pos.getX(c) * b.z,
+      pos.getY(a) * b.x + pos.getY(ib) * b.y + pos.getY(c) * b.z,
+      pos.getZ(a) * b.x + pos.getZ(ib) * b.y + pos.getZ(c) * b.z,
+    );
+    const arr = m.attr.array as Float32Array;
+    const R = 0.2;
+    let touched = false;
+    for (const i of m.verts) {
+      if (arr[i] <= 0) continue;
+      _v1.set(pos.getX(i), pos.getY(i), pos.getZ(i));
+      const d = _v1.distanceTo(local);
+      if (d > R) continue;
+      arr[i] = Math.max(0, arr[i] - strength * (1 - d / R));
+      touched = true;
+    }
+    if (touched) m.attr.needsUpdate = true;
+    return hit.point.clone();
+  }
+
+  /** Keyboard brushing: scrub around the muddiest vertex. Returns its world position. */
+  brushMost(strength: number): THREE.Vector3 | null {
+    const m = this.mud;
+    if (!m) return null;
+    const arr = m.attr.array as Float32Array;
+    let best = -1;
+    for (const i of m.verts) if (best < 0 || arr[i] > arr[best]) best = i;
+    if (best < 0 || arr[best] <= 0) return null;
+    const pos = m.mesh.geometry.getAttribute('position');
+    const local = new THREE.Vector3(pos.getX(best), pos.getY(best), pos.getZ(best));
+    const R = 0.24;
+    for (const i of m.verts) {
+      if (arr[i] <= 0) continue;
+      _v1.set(pos.getX(i), pos.getY(i), pos.getZ(i));
+      const d = _v1.distanceTo(local);
+      if (d < R) arr[i] = Math.max(0, arr[i] - strength * Math.min(1, 1.6 * (1 - d / R)));
+    }
+    m.attr.needsUpdate = true;
+    return m.mesh.localToWorld(local);
+  }
+
+  /** 0 = clean, 1 = as muddy as at the start. */
+  mudLeft(): number {
+    const m = this.mud;
+    if (!m) return 0;
+    const arr = m.attr.array as Float32Array;
+    let t = 0;
+    for (const i of m.verts) t += arr[i];
+    return t / m.total;
+  }
+
+  clearMud(): void {
+    if (!this.mud) return;
+    (this.mud.attr.array as Float32Array).fill(0);
+    this.mud.attr.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------------- idle fidgets
+  /** Rotate a bone about a model-space axis (on top of whatever the clip set this frame). */
+  private turnBone(name: string, axis: THREE.Vector3, ang: number): void {
+    const b = this.bones.get(name)?.bone;
+    if (!b || !b.parent || Math.abs(ang) < 1e-4) return;
+    b.parent.getWorldQuaternion(_q1);
+    this.model.getWorldQuaternion(_q2);
+    _q1.premultiply(_q2.invert()); // parent orientation in model space
+    _q3.setFromAxisAngle(axis, ang);
+    _q2.copy(_q1).invert().multiply(_q3).multiply(_q1);
+    b.quaternion.premultiply(_q2);
+  }
+
+  private fidget(dt: number, idle: boolean): void {
+    const f = this.fid;
+    f.t += dt;
+    // tail: gentle sway always, a proper swish now and then while standing
+    if (idle && f.t > f.swishAt) {
+      f.swish = 1;
+      f.swishAt = f.t + 3 + Math.random() * 5;
+    }
+    f.swish = Math.max(0, f.swish - dt * 0.9);
+    const sw = Math.sin(f.t * 1.3) * 0.06 + (f.swish > 0 ? Math.sin((1 - f.swish) * Math.PI * 4) * 0.42 * f.swish : 0);
+    this.turnBone('tail1', AX_Y, sw);
+    this.turnBone('tail2', AX_Y, sw * 0.6);
+    if (!idle) return;
+    // a quick look to one side (ears follow the head)
+    if (f.t > f.turnAt) {
+      f.turn = 1;
+      f.turnDir = Math.random() < 0.5 ? -1 : 1;
+      f.turnAt = f.t + 4 + Math.random() * 6;
+    }
+    f.turn = Math.max(0, f.turn - dt * 0.7);
+    const k = Math.sin(f.turn * Math.PI);
+    this.turnBone('neck', AX_Y, k * 0.16 * f.turnDir);
+    this.turnBone('head', AX_Y, k * 0.14 * f.turnDir);
+    // slow weight shift from one hind leg to the other
+    this.turnBone('body', AX_Z, Math.sin(f.t * 0.45) * 0.018);
   }
 
   update(dt: number, gait: Gait, scale: number): void {
+    for (const b of this.bones.values()) b.bone.quaternion.copy(b.rest);
     const jumpClip = this.actions.get('jump');
     if (this.jump > 0 && jumpClip) {
       this.play('jump', 0.12);
@@ -161,6 +477,7 @@ export class GltfHorse implements HorseRig {
       } else this.current.timeScale = 1;
     }
     this.mixer.update(dt * scale);
+    if (scale > 0) this.fidget(dt * Math.min(scale, 1.5), gait === 'idle' && !this.graze);
     if (gait !== 'idle' && this.current && this.onFootfall) {
       const dur = this.current.getClip().duration || 1;
       const phase = (this.current.time % dur) / dur;

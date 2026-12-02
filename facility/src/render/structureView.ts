@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Ctx } from '../core/context';
 import type { Structure } from '../core/types';
-import { cellOf, footprintCenter, gridToWorld, rotY } from '../grid/grid';
+import { cellOf, footprintCenter, gridToWorld, localToWorld, rotY } from '../grid/grid';
 import { createArena } from '../structures/arena';
 import { createPathTile } from '../structures/path';
 import { createBreedingBarn, createStable, type StableMesh } from '../structures/stable';
@@ -14,7 +14,7 @@ import { assets } from '../assets/assets';
 import { createDecor } from '../structures/decor';
 import { mergeStructure } from './mergeStatic';
 import { createPaddock } from '../structures/paddock';
-import { DEFS } from '../structures/defs';
+import { DEFS, stallLayout } from '../structures/defs';
 import type { DecorKind } from '../core/types';
 
 interface StructView {
@@ -110,8 +110,8 @@ export function placeObject(obj: THREE.Object3D, s: Pick<Structure, 'kind' | 'gx
   obj.rotation.y = rotY(s.rot);
 }
 
-const STRAW_CLEAN = new THREE.Color('#d8b964');
-const STRAW_DIRTY = new THREE.Color('#6e5532');
+const STRAW_CLEAN = new THREE.Color('#f0d68e');
+const STRAW_DIRTY = new THREE.Color('#8f7347');
 
 /** Keeps structure and path meshes in sync with GameState. Read-only w.r.t. state. */
 export class StructureView {
@@ -243,6 +243,24 @@ export class StructureView {
         d.rotation.y = (d.userData.baseRotY ?? 0) + v.doorAngles[k];
       });
     }
+  }
+
+  /** 0 = roofs solid, 1 = full cutaway (zoomed in). */
+  get cutaway(): number {
+    return THREE.MathUtils.clamp((1 - this.roofOpacity) / 0.88, 0, 1);
+  }
+
+  /** Points inside each barn, about head height (for the warm cutaway lights). */
+  barnSpots(out: THREE.Vector3[] = []): THREE.Vector3[] {
+    out.length = 0;
+    for (const v of this.views.values()) {
+      const st = v.structure;
+      const lay = stallLayout(st.kind);
+      if (!lay) continue;
+      const p = localToWorld(st, 0, lay.z);
+      out.push(new THREE.Vector3(p.x, 2.3, p.z));
+    }
+    return out;
   }
 
   /** World positions of every lamp (for night-time point lights). */

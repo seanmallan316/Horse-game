@@ -3,7 +3,8 @@ import type { Ctx } from '../core/context';
 import type { Horse, Surface } from '../core/types';
 import { localToWorld } from '../grid/grid';
 import { HorseModel, type HorseRig } from '../horses/horseModel';
-import { GltfHorse } from '../horses/gltfHorse';
+import { GltfHorse, horseFx } from '../horses/gltfHorse';
+import { lookSig } from '../horses/wardrobe';
 import { assets } from '../assets/assets';
 import { createPersonRig } from '../staff/staffModel';
 import { lungeCenterLocal, structureById } from '../horses/horseAI';
@@ -17,6 +18,8 @@ interface HorseVis {
   line: THREE.Line;
   lastJump: number;
   hoverK: number;
+  sig: string;
+  sparkleT: number;
 }
 
 export interface FootfallInfo {
@@ -99,12 +102,30 @@ function ringTexture(): THREE.CanvasTexture {
   return t;
 }
 
+function glowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(255,226,150,0.9)');
+  grd.addColorStop(0.5, 'rgba(255,200,110,0.35)');
+  grd.addColorStop(1, 'rgba(255,190,100,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** Keeps horse meshes in sync with state and drives their animation. */
 export class HorseView {
   readonly root = new THREE.Group();
   private vis = new Map<number, HorseVis>();
   private ring: THREE.Mesh;
+  private glow: THREE.Mesh;
   selectedId = 0;
+  /** unicorns leave a soft trail of sparkles */
+  onSparkle: ((x: number, y: number, z: number) => void) | null = null;
   onFootfall: ((f: FootfallInfo) => void) | null = null;
   /** take-off (land=false) and landing (land=true, clear=whether the rails stayed up) */
   onJump: ((x: number, z: number, land: boolean, clear: boolean, h: Horse) => void) | null = null;
@@ -127,6 +148,14 @@ export class HorseView {
     this.ring.visible = false;
     this.ring.renderOrder = 4;
     this.root.add(this.ring);
+    // soft warm glow under the selected horse (helps dark horses in dim stalls)
+    this.glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }),
+    );
+    this.glow.visible = false;
+    this.glow.renderOrder = 3;
+    this.root.add(this.glow);
     this.sync();
   }
 
@@ -154,7 +183,7 @@ export class HorseView {
       line.visible = false;
       line.frustumCulled = false;
       this.root.add(model.root, trainer, line);
-      const v: HorseVis = { horse: h, model, trainer, trainerRig, line, lastJump: 0, hoverK: 0 };
+      const v: HorseVis = { horse: h, model, trainer, trainerRig, line, lastJump: 0, hoverK: 0, sig: lookSig(h), sparkleT: Math.random() };
       model.onFootfall = (_leg, front) => {
         if (!this.onFootfall) return;
         const hh = v.horse;
@@ -172,8 +201,22 @@ export class HorseView {
   }
 
   update(dt: number, simScale: number): void {
+    horseFx.uTime.value += dt;
     for (const v of this.vis.values()) {
       const h = v.horse;
+      const sig = lookSig(h);
+      if (sig !== v.sig) {
+        v.sig = sig;
+        v.model.setOutfit(h.outfit);
+      }
+      if (h.unicorn && this.onSparkle) {
+        v.sparkleT -= dt;
+        if (v.sparkleT <= 0) {
+          v.sparkleT = 0.35 + Math.random() * 0.5;
+          const sc = v.model.root.scale.x;
+          this.onSparkle(h.x + (Math.random() - 0.5) * 1.6 * sc, (0.6 + Math.random() * 1.4) * sc, h.z + (Math.random() - 0.5) * 1.6 * sc);
+        }
+      }
       const lift = h.jumpT > 0 ? Math.sin(h.jumpT * Math.PI) * 1.15 : 0;
       const roll = h.rollT ?? 0;
       const rollK = roll > 0 ? Math.sin(roll * Math.PI) : 0;
@@ -240,11 +283,13 @@ export class HorseView {
     const sel = this.selectedId ? this.vis.get(this.selectedId) : undefined;
     this.ring.visible = !!sel;
     if (sel) {
-      this.ring.position.set(sel.horse.x, 0.09, sel.horse.z);
+      this.ring.position.set(sel.horse.x, sel.horse.surface === 'stall' ? 0.24 : 0.09, sel.horse.z);
       const s = 1 + Math.sin(performance.now() * 0.005) * 0.06;
       this.ring.scale.set(s, 1, s);
       this.ring.rotation.y += dt * 0.6;
     }
+    this.glow.visible = !!sel;
+    if (sel) this.glow.position.set(sel.horse.x, sel.horse.surface === 'stall' ? 0.25 : 0.1, sel.horse.z);
   }
 
   /** Returns the id of the horse under the ray, or 0. */
@@ -252,6 +297,10 @@ export class HorseView {
     const roots = [...this.vis.values()].map((v) => v.model.root);
     const hits = ray.intersectObjects(roots, true);
     return hits.length ? (hits[0].object.userData.horseId as number) ?? 0 : 0;
+  }
+
+  rigOf(id: number): HorseRig | null {
+    return this.vis.get(id)?.model ?? null;
   }
 
   scaleOf(id: number): number {

@@ -55,6 +55,17 @@ export interface HorseSpec {
   age: number;
   price: number;
   stats: HorseStats;
+  /** rare magical horse: horn, pearly coat, rainbow mane */
+  unicorn?: boolean;
+}
+
+/** Dress-up wardrobe: what a horse is wearing (colours are hex strings). */
+export interface Outfit {
+  crown?: boolean;
+  bow?: string | null;
+  blanket?: string | null;
+  hat?: boolean;
+  tack?: boolean;
 }
 
 export interface Horse extends HorseSpec {
@@ -107,6 +118,9 @@ export interface Horse extends HorseSpec {
   lastCompDay: number;
   wins: number;
   sessions: number;
+  outfit?: Outfit;
+  /** game minute of the last happy nicker */
+  nickerAt?: number;
 }
 
 export type StaffRole = 'groom' | 'trainer' | 'vet';
@@ -223,4 +237,6 @@ export interface Settings {
   music: number; // 0..1
   muted: boolean;
   readAloud: boolean;
+  /** calmer camera moves, fewer confetti and sparkles */
+  calmMotion?: boolean;
 }
