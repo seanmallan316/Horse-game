@@ -25,6 +25,16 @@ uniform float soil_scale = 0.4;    // repeats per metre
 uniform float field_scale = 0.06;
 uniform float rock_scale = 0.16;
 
+// Town streets: an R8 mask over the town grid says where the ground is paved.
+uniform sampler2D town_mask : filter_linear, repeat_disable;
+uniform vec4 town_rect = vec4(-300.0, -300.0, 600.0, 0.0);   // x0, z0, size, on
+uniform sampler2D pave_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D pave_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 pave_tint = vec3(1.0);
+uniform float pave_scale = 0.5;   // repeats per metre (the scan covers 2 m)
+uniform float pave_snow = 0.0;    // trodden snow lying on the cobbles
+uniform float pave_sand = 0.0;    // drifted sand
+
 varying vec3 wpos;
 varying vec3 wnorm;
 
@@ -117,10 +127,44 @@ void fragment() {
 #endif
 		rough = mix(rough, 0.82, rockw);
 	}
+	float spec_pave = 0.0;
+	if (town_rect.w > 0.0) {
+		vec2 tuv = (wpos.xz - town_rect.xy) / town_rect.z;
+		if (tuv.x > 0.0 && tuv.y > 0.0 && tuv.x < 1.0 && tuv.y < 1.0) {
+			float m = texture(town_mask, tuv).r;
+			float en = texture(detail_noise, wpos.xz * 0.21).r;
+			float pv = smoothstep(0.3, 0.7, m + (en - 0.5) * 0.45);
+			if (pv > 0.001) {
+				vec2 puv = wpos.xz * pave_scale;
+				vec3 pc = texture(pave_tex, puv).rgb * pave_tint;
+				// worn, slightly uneven colour from stone to stone
+				pc *= mix(0.85, 1.12, texture(patch_noise, wpos.xz * 0.035).r);
+				float sn = pave_snow * smoothstep(0.35, 0.75, texture(patch_noise, wpos.xz * 0.05).r * 0.8 + texture(detail_noise, wpos.xz * 0.45).r * 0.5);
+				float sd = pave_sand * smoothstep(0.3, 0.8, texture(patch_noise, wpos.xz * 0.06).r * 0.8 + texture(detail_noise, wpos.xz * 0.5).r * 0.4);
+				pc = mix(pc, vec3(0.82, 0.85, 0.9), clamp(sn + pave_snow * 0.25, 0.0, 1.0));
+				pc = mix(pc, C_STRAW * 1.4, sd);
+				pc *= mix(1.0, 0.62, cloud_shadow(wpos.xz));
+				float pr = mix(0.78, 0.62, sn);
+				if (wet > 0.0) {
+					// rain makes the cobbles dark and shiny
+					pc *= mix(1.0, 0.55, wet);
+					pr = mix(pr, 0.18, wet);
+				}
+				col = mix(col, pc, pv);
+				rough = mix(rough, pr, pv);
+				spec_pave = pv;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+				vec3 pn = texture(pave_nrm, puv).rgb * 2.0 - 1.0;
+				vec3 pw = normalize(vec3(pn.x, 1.0, -pn.y) * vec3(1.2, 1.0, 1.2));
+				NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(pw, 0.0)).xyz, pv * (1.0 - sn * 0.7)));
+#endif
+			}
+		}
+	}
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	col *= mix(1.6, 1.0, smoothstep(15.0, 70.0, cam_dist));
 #endif
-	float spec = mix(0.15, 0.6, wet);
+	float spec = mix(mix(0.15, 0.35, spec_pave), 0.6, wet);
 	float crys = cam_dist < 90.0 ? crystal_at(wpos.xz) : 0.0;
 	if (crys > 0.01) {
 		// faceted crystal crust: cells with bright seams and an inner glow

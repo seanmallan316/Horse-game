@@ -6,13 +6,16 @@ extends Node3D
 ##   --shot=path.png --frames=N   save a screenshot after N frames and quit
 ##   --demo=explore|gallop|race|stable|map|title|results|lobby|crystal|lore
 ##   --cam=chase|side|front|low|aerial   --pos=x,z   --time=16.5
-##   --weather=rain   --realm=pine_highlands   --horse=windsong   --speed=14
+##   --weather=rain   --realm=snowville   --horse=windsong   --speed=14
+##   --demo=unlock (a world opening)  --demo=prismara (her arrival)  --rainbow
 
 var terrain: Node3D
 var crystal_field: CrystalField
 var grass: Node3D
 var scatter: Node3D
 var landmarks: Landmarks
+var town: Town
+var _prismara_queued := false
 var atmosphere: Atmosphere
 var ui: GameUI
 var marks: GroundMarks
@@ -42,18 +45,6 @@ func _record_audio(path: String, secs: float) -> void:
 	get_tree().quit()
 
 
-## Prismara arrives at every rider's stable (once).
-func _gift_featherwing() -> void:
-	if Horses.owns_template("prismara"):
-		return
-	var h := HorseCatalog.instance_of(HorseCatalog.featherwing_horse(), SaveData.new_uid())
-	h.affinity = 60.0
-	Horses.add_horse(h, "gift")
-	SaveData.save_game()
-	await get_tree().create_timer(6.0).timeout
-	ui.toast("A crystal featherwing has landed at your stable: Prismara. Whatever her hooves touch turns to crystal.", "mystery")
-
-
 func _trace(label: String) -> void:
 	if _args.has("trace"):
 		print("TRACE %6d ms  %s" % [Time.get_ticks_msec(), label])
@@ -67,10 +58,14 @@ func _ready() -> void:
 	if _args.has("quality"):
 		Game.quality = int(_args.quality)
 	if _args.has("realm"):
-		Worlds.unlock(_args.realm)
-		Worlds.current = _args.realm
-		SaveData.state.realm = _args.realm
-		WorldGen.configure(WorldDefs.get_def(_args.realm))
+		var rid := WorldDefs.canonical(_args.realm)
+		Worlds.unlock(rid)
+		Worlds.current = rid
+		SaveData.state.realm = rid
+		var sp := Worlds.spawn_point(rid)
+		SaveData.state.pos = [sp.x, 0.0, sp.z]
+		SaveData.state.heading = Worlds.spawn_heading(rid)
+		WorldGen.configure(WorldDefs.get_def(rid))
 	Engine.max_fps = 0
 	if _args.has("shot"):
 		process_mode = Node.PROCESS_MODE_ALWAYS   # screenshots must fire even while a menu pauses the game
@@ -96,6 +91,9 @@ func _ready() -> void:
 	w.name = "World"
 	add_child(w)
 	Game.world = w
+	town = Town.new()
+	town.name = "Town"
+	add_child(town)
 	landmarks = Landmarks.new()
 	add_child(landmarks)
 	add_child(Birds.new())
@@ -127,6 +125,9 @@ func _ready() -> void:
 
 	if _args.has("time"):
 		atmosphere.time_of_day = float(_args.time)
+	if _args.has("rainbow"):
+		atmosphere._rain_memory = 1.0
+		Game.ground_wet = 0.8
 	if _args.has("weather"):
 		atmosphere.set_weather(_args.weather)
 		atmosphere._w = Atmosphere.WEATHER[_args.weather].duplicate()
@@ -250,12 +251,39 @@ func _apply_realm(first := false) -> void:
 			if c != Game.player:
 				c.queue_free()
 	grass.density = grass.base_density * float(d.grass_density)
+	_apply_town()
 	landmarks.build(Worlds.current)
+
+
+## Builds the town for the current world and paves its streets in the terrain shader.
+func _apply_town() -> void:
+	var plan := WorldGen.town
+	town.build(plan, mats.water)
+	var targets: Array = [mats.terrain]
+	if terrain and terrain.far_material:
+		targets.append(terrain.far_material)
+	for m: ShaderMaterial in targets:
+		if plan == null:
+			m.set_shader_parameter("town_rect", Vector4(0, 0, 1, 0))
+			continue
+		var tex := ImageTexture.create_from_image(plan.pave_image())
+		m.set_shader_parameter("town_mask", tex)
+		m.set_shader_parameter("town_rect", Vector4(-TownPlan.HALF, -TownPlan.HALF, TownPlan.N, 1.0))
+		m.set_shader_parameter("pave_tex", load("res://assets/textures/cobblestone_floor_08/cobblestone_floor_08_diffuse_1k.jpg"))
+		m.set_shader_parameter("pave_nrm", load("res://assets/textures/cobblestone_floor_08/cobblestone_floor_08_nor_gl_1k.jpg"))
+		var tint: Color = {"bloom": Color(1.08, 1.0, 0.97), "snow": Color(0.92, 0.94, 0.98), "desert": Color(1.3, 1.08, 0.85), "rainy": Color(0.95, 0.97, 1.0)}.get(plan.style, Color.WHITE)
+		m.set_shader_parameter("pave_tint", Vector3(tint.r, tint.g, tint.b))
+		m.set_shader_parameter("pave_snow", 0.5 if plan.style == "snow" else 0.0)
+		m.set_shader_parameter("pave_sand", 0.4 if plan.style == "desert" else 0.0)
 
 
 func _spawn_player() -> void:
 	var p: Array = SaveData.state.pos
 	var pos := Vector3(p[0], 0, p[2])
+	if not WorldGen.rideable(pos.x, pos.z) and WorldGen.in_town(pos.x, pos.z, 40.0):
+		# never start inside a house
+		pos = Worlds.spawn_point(Worlds.current)
+		SaveData.state.heading = Worlds.spawn_heading(Worlds.current)
 	pos.y = WorldGen.height(pos.x, pos.z) + 0.5
 	player_brain = Brains.PlayerBrain.new()
 	player_brain.camera = Game.camera_rig
@@ -279,7 +307,11 @@ func _spawn_player() -> void:
 func _connect_signals() -> void:
 	Horses.active_changed.connect(_on_active_changed)
 	Worlds.realm_changed.connect(_on_realm_changed)
-	Races.race_finished.connect(func(res): ui.show_results(res))
+	Races.race_finished.connect(func(res):
+		ui.show_results(res)
+		Worlds.check_goal(String(res.race.get("realm", Worlds.current))))
+	Worlds.world_unlocked.connect(_on_world_unlocked)
+	Worlds.prismara_earned.connect(func(): _prismara_queued = true)
 	Races.race_prepared.connect(func(r):
 		if r.get("type", "") == "challenge" and Races.state == "idle":
 			landmarks._race_banner(r))
@@ -382,7 +414,12 @@ func new_game() -> void:
 
 func continue_game() -> void:
 	_start_explore()
-	_gift_featherwing()
+	# catch up on goals finished before this version (old saves)
+	for id in Worlds.realm_ids():
+		if Worlds.is_unlocked(id):
+			Worlds.check_goal(id)
+	if SaveData.state.get("prismara_pending", false) and not Horses.owns_template("prismara"):
+		_prismara_queued = true
 	if not SaveData.state.get("intro_played", false):
 		SaveData.state.intro_played = true
 		await _play_intro()
@@ -423,6 +460,8 @@ func _on_realm_changed(_id: String) -> void:
 	pos.y = WorldGen.height(pos.x, pos.z) + 0.5
 	Game.player.global_position = pos
 	Game.player.speed = 0.0
+	Game.player.heading = float(SaveData.state.get("heading", 0.0))
+	Game.player.rotation.y = Game.player.heading
 	terrain.update_focus(pos, true)
 	grass.update_focus(pos, true)
 	scatter.update_focus(pos, true)
@@ -478,6 +517,8 @@ func _process(delta: float) -> void:
 		SaveData.state.pos = [p.x, p.y, p.z]
 		SaveData.state.heading = Game.player.heading
 	ui.update_hud(delta)
+	if _prismara_queued and Game.state == "explore" and ui._open == null and Races.state == "idle":
+		_prismara_arrives()
 	_auto_quality(delta)
 	_debug_capture()
 
@@ -492,7 +533,7 @@ func _check_discoveries(p: Vector3) -> void:
 				if poi.type != "herd" and poi.type != "stable":
 					ui.toast("Discovered: " + poi.name, "discover")
 	# the Quiet Circle reacts when the awakened rider arrives
-	if SaveData.state.crystal.awakened and not SaveData.state.crystal.owned and Worlds.current == "verdant_steppe":
+	if SaveData.state.crystal.awakened and not SaveData.state.crystal.owned and Worlds.current == "bloom_heart_city":
 		var c := Worlds.poi("sanctum")
 		if not c.is_empty() and Vector2(c.p.x - p.x, c.p.y - p.z).length() < 9.0:
 			_claim_crystal()
@@ -536,19 +577,20 @@ func _do_interact(it: Dictionary) -> void:
 		"gate":
 			var open := landmarks._gate_open(poi)
 			if open:
-				var dest_gate := "%s:gate_back" % poi.to
-				var arrive := Vector3(-30, 0, 55)
-				if String(poi.id).ends_with("gate_back"):
-					for g in Worlds.pois(poi.to):
-						if String(g.id).ends_with("gate_next"):
-							arrive = Vector3(g.p.x + 12.0, 0, g.p.y + 12.0)
+				# arrive beside the matching gate of the other world, facing its town
+				var want := "gate_next" if String(poi.id).ends_with("gate_back") else "gate_back"
+				var arrive := Vector3.INF
+				for g in Worlds.pois(poi.to):
+					if String(g.id).ends_with(want):
+						var gp: Vector2 = g.p
+						var inward := -gp.normalized()
+						arrive = Vector3(gp.x + inward.x * 14.0, 0, gp.y + inward.y * 14.0)
+						SaveData.state.heading = atan2(-inward.x, -inward.y)
 				Worlds.unlock(poi.to)
 				travel_to(poi.to, arrive)
 			else:
 				var req := Worlds.gate_requirements(Worlds.current)
-				var lines := ["The gate is cold and silent."]
-				if not req.key:
-					lines.append("Worn marks on the pillars match the weathered stones of this land. Perhaps they hold the key.")
+				var lines := ["The gate is cold and silent.", Worlds.goal_text()]
 				if req.wins < req.wins_needed:
 					lines.append("Carved riders gallop around the lintel: %d of them are painted gold. (%d of %d)" % [req.wins, req.wins, req.wins_needed])
 				ui.show_dialogue("Ancient Gate", lines)
@@ -565,6 +607,173 @@ func _do_interact(it: Dictionary) -> void:
 				ui.show_dialogue("The Quiet Circle", lines)
 		"race":
 			ui.show_race_info(poi.race)
+
+
+func _on_world_unlocked(id: String) -> void:
+	var d := WorldDefs.get_def(id)
+	Audio.play("crystal_chime")
+	landmarks.refresh()
+	ui.toast("Hooray! %s is open! Ride to the glowing gate, or pick %s on the map (M)." % [d.name, d.name], "reward")
+
+
+## The big moment: Prismara, the flying crystal feather-wing horse, comes down
+## out of the sky to the rider who finished Rainy Hills, bursts into crystal
+## light, and joins the stable.
+func _prismara_arrives() -> void:
+	_prismara_queued = false
+	if Horses.owns_template("prismara"):
+		SaveData.state.prismara_pending = false
+		return
+	var was := Game.state
+	Game.set_state("cutscene")
+	var rider := Game.player
+	rider.speed = 0.0
+	rider.cmd.gait = Horse.Gait.STOP
+	ui.hud.visible = false
+	var bars := ui.letterbox(true)
+	var hp := rider.global_position
+	var fwd := rider.forward()
+	# landing spot a little ahead, on open ground
+	var land := hp + fwd * 11.0
+	for i in 12:
+		if WorldGen.rideable(land.x, land.z):
+			break
+		land = hp + fwd.rotated(Vector3.UP, 0.5 * (i + 1) * (1 if i % 2 == 0 else -1)) * 11.0
+	land.y = WorldGen.ride_height(land.x, land.z)
+	var h := HorseCatalog.instance_of(HorseCatalog.featherwing_horse(), SaveData.new_uid())
+	h.affinity = 60.0
+	var side := fwd.cross(Vector3.UP)
+	var start := land + side * 70.0 - fwd * 30.0 + Vector3(0, 60, 0)
+	var ph := Game.spawn_horse(h, start, 0.0, null, false)
+	ph.set_physics_process(false)
+	ph.flying = true
+	ph.rig.flying = true
+	ph.rig.grounded = false
+	ph.rig.speed = 16.0
+	# film from beside the rider, looking up at the sky she comes from
+	var cam := Camera3D.new()
+	cam.fov = 58.0
+	cam.far = 7000.0
+	add_child(cam)
+	var cam_pos := hp - fwd * 7.0 + side * -4.0 + Vector3(0, 2.4, 0)
+	cam.global_position = cam_pos
+	cam.look_at(start.lerp(land, 0.2))
+	cam.current = true
+	Audio.set_mood("mystery")
+	ui.toast("Look! Something is flying down from the sky...", "mystery")
+	# a sparkling trail while she circles down
+	var trail := _crystal_burst(40, 0.6, 2.2, false)
+	ph.add_child(trail)
+	trail.position = Vector3(0, 1.4, 0)
+	var t := 0.0
+	var dur := 7.5
+	var prev := start
+	while t < dur:
+		var k := t / dur
+		var e := 1.0 - pow(1.0 - k, 2.2)
+		# a descending spiral that ends on the landing spot
+		var ang := (1.0 - e) * PI * 1.6
+		var rad := (1.0 - e) * 45.0
+		var p := land + (side * cos(ang) - fwd * sin(ang)) * rad + Vector3(0, (1.0 - e) * 58.0, 0)
+		p = p.lerp(land, smoothstep(0.92, 1.0, k))
+		ph.global_position = p
+		var vel := p - prev
+		if vel.length() > 0.001:
+			ph.heading = atan2(-vel.x, -vel.z)
+			ph.rotation.y = ph.heading
+		ph.rig.speed = clampf(vel.length() / maxf(get_process_delta_time(), 0.001), 0.0, 18.0)
+		prev = p
+		var look := p + Vector3(0, 1.2, 0)
+		var cb := cam.global_basis
+		cam.look_at(look)
+		cam.global_basis = cb.slerp(cam.global_basis, 0.12)
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	# touchdown: crystals burst out of the ground
+	ph.global_position = land
+	ph.flying = false
+	ph.rig.flying = false
+	ph.rig.grounded = true
+	ph.rig.speed = 0.0
+	ph.heading = atan2(-(hp.x - land.x), -(hp.z - land.z))
+	ph.rotation.y = ph.heading
+	trail.emitting = false
+	var burst := _crystal_burst(160, 1.6, 9.0, true)
+	add_child(burst)
+	burst.global_position = land + Vector3(0, 0.6, 0)
+	burst.emitting = true
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(0.6, 0.85, 1.0)
+	flash.omni_range = 30.0
+	flash.light_energy = 9.0
+	add_child(flash)
+	flash.global_position = land + Vector3(0, 2.5, 0)
+	create_tween().tween_property(flash, "light_energy", 0.0, 2.2)
+	if crystal_field:
+		for i in 10:
+			var a := TAU * i / 10.0
+			crystal_field.stamp(land + Vector3(cos(a), 0, sin(a)) * 2.5, 1.0, "grass")
+	Audio.play("crystal_chime")
+	Audio.play("crystal_grow_1")
+	Game.camera_rig.add_trauma(0.4)
+	# swing round to a hero shot of her
+	var hero := land + Vector3(0, 1.6, 0)
+	var c0 := cam.global_position
+	var c1 := land + (hp - land).normalized() * 6.5 + side * 2.5 + Vector3(0, 1.4, 0)
+	var tt := 0.0
+	while tt < 2.0:
+		var k2 := smoothstep(0.0, 1.0, tt / 2.0)
+		cam.global_position = c0.lerp(c1, k2)
+		cam.look_at(hero)
+		await get_tree().process_frame
+		tt += get_process_delta_time()
+	ui.toast("It's Prismara, the crystal feather-wing horse! She chose YOU!", "reward")
+	ph.cmd.rear = true
+	await get_tree().create_timer(4.0).timeout
+	await ui.fade(1.0, 1.0)
+	ph.queue_free()
+	burst.queue_free()
+	flash.queue_free()
+	Horses.add_horse(h, "prismara")
+	SaveData.state.prismara_pending = false
+	SaveData.save_game()
+	cam.queue_free()
+	Game.camera_rig.camera.current = true
+	ui.letterbox(false, bars)
+	Game.set_state(was if was != "cutscene" else "explore")
+	ui.hud.visible = true
+	await ui.fade(0.0, 1.0)
+	ui.show_stable()
+	ui.toast("Prismara is waiting for you in the stable. Ride her and hold Jump at speed to fly!", "reward")
+
+
+## Glittering crystal shards (one burst on landing, or a soft trail).
+func _crystal_burst(amount: int, life: float, speed: float, one_shot: bool) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	p.one_shot = one_shot
+	p.explosiveness = 0.92 if one_shot else 0.0
+	p.emitting = not one_shot
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3(0, 1, 0)
+	m.spread = 80.0 if one_shot else 180.0
+	m.initial_velocity_min = speed * 0.5
+	m.initial_velocity_max = speed
+	m.gravity = Vector3(0, -6.0 if one_shot else 0.5, 0)
+	m.angular_velocity_min = -360.0
+	m.angular_velocity_max = 360.0
+	m.scale_min = 0.12 if one_shot else 0.06
+	m.scale_max = 0.42 if one_shot else 0.16
+	m.damping_min = 0.5
+	m.damping_max = 1.5
+	p.process_material = m
+	var mesh := CrystalKit.shard_mesh()
+	p.draw_pass_1 = mesh
+	p.material_override = CrystalKit.material("ground")
+	p.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 30, 40))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
 
 
 func _claim_crystal() -> void:
@@ -680,6 +889,19 @@ func _run_demo(demo: String) -> void:
 				Races.race_finished.connect(func(res): print("SOAK RESULT place=", res.place, "/", res.field, " time=", res.time, " horse=", res.horse.get("name", "-"), " chest=", res.chest))
 		"lobby":
 			ui.show_lobby()
+		"unlock":
+			# a world opening: two wins here, then the toast and the map
+			var r0 := SaveData.realm(Worlds.current)
+			for rc in Races.races_for(Worlds.current).slice(0, 2):
+				r0.race_best[rc.id] = 1
+			Worlds.check_goal(Worlds.current)
+			if _args.has("map"):
+				ui.show_map()
+		"prismara":
+			var rr := SaveData.realm(Worlds.current)
+			for rc in Races.races_for(Worlds.current).slice(0, 2):
+				rr.race_best[rc.id] = 1
+			Worlds.check_goal(Worlds.current)
 		"pause":
 			ui.show_pause()
 			ui.toast("Bramble nickers softly. Your bond grows.", "reward")
@@ -751,7 +973,7 @@ func _run_demo(demo: String) -> void:
 			print("PADTEST after_B open=", ui._open != null, " paused=", get_tree().paused)
 			get_tree().quit()
 		"lore":
-			ui.show_lore(Lore.STONES.verdant_steppe[0][0], Lore.STONES.verdant_steppe[0][1])
+			ui.show_lore(Lore.STONES.bloom_heart_city[0][0], Lore.STONES.bloom_heart_city[0][1])
 		"featherwing":
 			var hf := HorseCatalog.instance_of(HorseCatalog.featherwing_horse(), "demo")
 			_on_active_changed(hf)

@@ -23,7 +23,7 @@ func _ready() -> void:
 func new_game_state() -> Dictionary:
 	var realms := {}
 	for d in WorldDefs.all():
-		realms[d.id] = {"unlocked": d.id == "verdant_steppe", "fragments": [], "lore": [], "pois": [],
+		realms[d.id] = {"unlocked": d.id == "bloom_heart_city", "fragments": [], "lore": [], "pois": [],
 			"race_best": {}, "race_times": {}, "key": false}
 	return {
 		"version": VERSION,
@@ -32,8 +32,8 @@ func new_game_state() -> Dictionary:
 		"horses": [],
 		"active_uid": "",
 		"next_uid": 1,
-		"realm": "verdant_steppe",
-		"pos": [6.0, 0.0, 26.0],
+		"realm": "bloom_heart_city",
+		"pos": [0.0, 0.0, 58.0],
 		"heading": 0.0,
 		"realms": realms,
 		"crystal": {"awakened": false, "owned": false, "whispers": 0},
@@ -69,6 +69,7 @@ func load_game() -> bool:
 		return false
 	var fresh := new_game_state()
 	state = _decode(parsed)
+	_migrate_realms(state)
 	# fill keys added in newer versions
 	for k in fresh.keys():
 		if not state.has(k):
@@ -78,6 +79,50 @@ func load_game() -> bool:
 			state.realms[r] = fresh.realms[r]
 	loaded.emit()
 	return true
+
+
+## Saves from before the four towns used realm ids that no longer exist:
+## carry their progress over to the worlds that replaced them.
+static func _migrate_realms(st: Dictionary) -> void:
+	var swap := func(v: String) -> String:
+		for old in WorldDefs.LEGACY.keys():
+			if v == old:
+				return WorldDefs.LEGACY[old]
+			if v.begins_with(old + ":"):
+				return WorldDefs.LEGACY[old] + v.substr(old.length())
+		return v
+	if st.has("realm"):
+		var was := String(st.realm)
+		st.realm = WorldDefs.canonical(was)
+		if was != st.realm:
+			# the old spot is probably inside a house now: start on the main street
+			st.pos = [0.0, 0.0, 58.0]
+			st.heading = 0.0
+	var realms: Dictionary = st.get("realms", {})
+	for old in WorldDefs.LEGACY.keys():
+		if not realms.has(old):
+			continue
+		var r: Dictionary = realms[old]
+		realms.erase(old)
+		var nid: String = WorldDefs.LEGACY[old]
+		var rb := {}
+		for k in r.get("race_best", {}).keys():
+			rb[swap.call(k)] = r.race_best[k]
+		r.race_best = rb
+		var rt := {}
+		for k in r.get("race_times", {}).keys():
+			rt[swap.call(k)] = r.race_times[k]
+		r.race_times = rt
+		r.pois = r.get("pois", []).map(func(x): return swap.call(String(x)))
+		realms[nid] = r
+	if st.has("leaderboard"):
+		var lb := {}
+		for k in st.leaderboard.keys():
+			lb[swap.call(k)] = st.leaderboard[k]
+		st.leaderboard = lb
+	for h in st.get("horses", []):
+		if h is Dictionary and h.has("origin"):
+			h.origin = WorldDefs.canonical(String(h.origin))
 
 
 func wipe() -> void:
@@ -93,6 +138,10 @@ func new_uid() -> String:
 
 
 func realm(id: String) -> Dictionary:
+	id = WorldDefs.canonical(id)
+	if not state.realms.has(id):
+		state.realms[id] = {"unlocked": false, "fragments": [], "lore": [], "pois": [],
+			"race_best": {}, "race_times": {}, "key": false}
 	return state.realms[id]
 
 

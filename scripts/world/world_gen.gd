@@ -28,10 +28,18 @@ var _terrace := 0.0
 var _river_depth := 0.0
 var _mount_amp := 420.0
 var _dry_bias := 0.0
+var _dune_amp := 0.0
+
+## The town at the centre of the current world (streets, lots, ponds, stream).
+var town: TownPlan
+var _t_core := 0.0
+var _t_outer := 0.0
+var _t_y := 0.0
 
 ## Rocks, trees and ruins register here for AI avoidance and quick queries.
 ## key: Vector2i cell -> Array of [Vector3 base, float radius, float top_height]
 var obstacles := {}
+var town_obstacles := {}   # same layout, owned by the Town (trees, fountain, stalls)
 const OBST_CELL := 64.0
 
 
@@ -50,6 +58,12 @@ func configure(d: Dictionary) -> void:
 	_mount_amp = d.mount_amp
 	_dry_bias = d.dry_bias
 	water_enabled = d.water
+	_dune_amp = d.get("dune_amp", 0.0)
+	town = TownPlan.for_def(d)
+	if town:
+		_t_core = town.core
+		_t_outer = town.core + town.blend
+		_t_y = town.y
 	obstacles.clear()
 
 	n_hills.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -105,7 +119,19 @@ func base_height(x: float, z: float) -> float:
 		h = hv * _hill_amp
 	h += n_swell.get_noise_2d(x, z) * _swell_amp
 	var d := sqrt(x * x + z * z)
-	h *= lerpf(0.45, 1.0, smoothstep(40.0, 260.0, d))  # gentle spawn meadow
+	if town:
+		# gentle meadows around the town, then the town itself on level ground
+		h *= lerpf(0.4, 1.0, smoothstep(_t_core, _t_core + 420.0, d))
+		if _dune_amp > 0.0:
+			var dm := smoothstep(_t_core, _t_core + 120.0, d) * (1.0 - smoothstep(520.0, 900.0, d))
+			if dm > 0.0:
+				var ph := (x * 0.82 + z * 0.35) / 21.0 + n_warp.get_noise_2d(x, z) * 9.0
+				var crest := 1.0 - absf(sin(ph))
+				h += crest * crest * _dune_amp * dm * (0.6 + 0.4 * n_swell.get_noise_2d(z, x))
+		if d < _t_outer:
+			h = lerpf(_t_y, h, smoothstep(_t_core, _t_outer, d))
+	else:
+		h *= lerpf(0.45, 1.0, smoothstep(40.0, 260.0, d))  # gentle spawn meadow
 	if d > MOUNT_START:
 		var w := n_warp.get_noise_2d(x, z) * 260.0
 		var m := smoothstep(MOUNT_START, MOUNT_FULL, d + w)
@@ -120,7 +146,7 @@ func river_mask(x: float, z: float) -> float:
 	if _river_depth <= 0.0:
 		return 0.0
 	var d := sqrt(x * x + z * z)
-	if d < 120.0 or d > MOUNT_START:
+	if d < maxf(120.0, _t_outer + 30.0) or d > MOUNT_START:
 		return 0.0
 	var r := absf(n_river.get_noise_2d(x, z))
 	return 1.0 - smoothstep(0.012, 0.035, r)
@@ -134,16 +160,52 @@ func height(x: float, z: float) -> float:
 	if flat:
 		return 0.0
 	var h := base_height(x, z)
-	h += n_detail.get_noise_2d(x, z) * _detail_amp
+	var dd := x * x + z * z
+	if town and dd < _t_outer * _t_outer:
+		h += n_detail.get_noise_2d(x, z) * _detail_amp * smoothstep(_t_core, _t_outer, sqrt(dd))
+	else:
+		h += n_detail.get_noise_2d(x, z) * _detail_amp
 	if _river_depth > 0.0:
 		var m := river_mask(x, z)
 		if m > 0.0:
 			h = lerpf(h, base_height(x, z) - _river_depth, m)
+	if town:
+		h = _carve_town_water(x, z, h, dd)
+	return h
+
+
+## Oasis bowl and the village stream.
+func _carve_town_water(x: float, z: float, h: float, dd: float) -> float:
+	if not town.pond.is_empty() and not town.pond.ice:
+		var r: float = town.pond.r
+		if dd < (r + 4.0) * (r + 4.0):
+			var d := sqrt(dd)
+			h = lerpf(h, _t_y - 1.9, 1.0 - smoothstep(r * 0.45, r + 3.5, d))
+	if not town.stream.is_empty():
+		var sd := town.stream_dist(x, z)
+		if sd < town.stream_half + 5.0:
+			var k := 1.0 - smoothstep(town.stream_half * 0.4, town.stream_half + 5.0, sd)
+			h = lerpf(h, base_height(x, z) - town.stream_depth, k)
+	return h
+
+
+## Ground height, or the top of a bridge deck where there is one.
+func ride_height(x: float, z: float) -> float:
+	var h := height(x, z)
+	if town and not town.bridges.is_empty():
+		h = maxf(h, town.deck_at(x, z))
 	return h
 
 
 ## Height of the water surface, or -INF when there is no water here.
 func water_height(x: float, z: float) -> float:
+	if town:
+		if not town.pond.is_empty() and not town.pond.ice:
+			var pc: Vector2 = town.pond.c
+			if Vector2(x - pc.x, z - pc.y).length() < float(town.pond.r) + 0.5:
+				return _t_y - 0.45
+		if not town.stream.is_empty() and town.stream_dist(x, z) < town.stream_half:
+			return base_height(x, z) - town.stream_depth + 1.1
 	if not water_enabled:
 		return -INF
 	var m := river_mask(x, z)
@@ -174,6 +236,10 @@ func surface_at(p: Vector3) -> String:
 	var wh := water_height(p.x, p.z)
 	if wh > p.y - 0.2:
 		return "water"
+	if town:
+		var c := town.cell(p.x, p.z)
+		if c == TownPlan.PAVED or c == TownPlan.ICE or town.deck_at(p.x, p.z) > -INF:
+			return "rock"
 	var n := normal(p.x, p.z, 1.5)
 	if n.y < 0.8 or p.y > 160.0:
 		return "rock"
@@ -184,6 +250,13 @@ func surface_at(p: Vector3) -> String:
 
 func obst_key(x: float, z: float) -> Vector2i:
 	return Vector2i(floori(x / OBST_CELL), floori(z / OBST_CELL))
+
+
+func add_town_obstacle(p: Vector3, radius: float, top: float) -> void:
+	var k := obst_key(p.x, p.z)
+	if not town_obstacles.has(k):
+		town_obstacles[k] = []
+	town_obstacles[k].append([p, radius, top])
 
 
 func set_obstacles(key: Vector2i, list: Array) -> void:
@@ -202,11 +275,30 @@ func nearby_obstacles(p: Vector3) -> Array:
 			var l = obstacles.get(Vector2i(k.x + dx, k.y + dz))
 			if l:
 				out.append_array(l)
+			var l2 = town_obstacles.get(Vector2i(k.x + dx, k.y + dz))
+			if l2:
+				out.append_array(l2)
 	return out
+
+
+## Streets, buildings, ponds and props have no grass growing on them.
+func no_grass(x: float, z: float) -> bool:
+	if town == null or absf(x) > TownPlan.HALF or absf(z) > TownPlan.HALF:
+		return false
+	return town.cell(x, z) != TownPlan.FREE
+
+
+## 0 outside the town, 1 inside its built-up core (scatter keeps out).
+func in_town(x: float, z: float, margin := 0.0) -> bool:
+	return town != null and x * x + z * z < (town.edge + margin) * (town.edge + margin)
 
 
 ## Is this a reasonable place to ride (not cliff, not mountain wall, not deep water)?
 func rideable(x: float, z: float) -> bool:
+	if town:
+		var c := town.cell(x, z)
+		if c == TownPlan.BUILDING or c == TownPlan.PROP or c == TownPlan.WATER:
+			return false
 	if mountain_factor(x, z) > 0.2:
 		return false
 	if normal(x, z, 3.0).y < 0.82:

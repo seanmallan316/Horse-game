@@ -89,6 +89,8 @@ func _build_cell(k: Vector2i) -> void:
 		var mf := WorldGen.mountain_factor(x, z)
 		if mf > 0.0 and rng.randf() < mf * 0.9:
 			continue
+		if WorldGen.no_grass(x, z):
+			continue
 		var dry := WorldGen.dryness(x, z)
 		var y := WorldGen.height(x, z)
 		var yaw := rng.randf() * TAU
@@ -140,7 +142,7 @@ const DESERT_COLS := [Color(0.95, 0.45, 0.12), Color(0.9, 0.2, 0.15), Color(0.98
 func _flowers(k: Vector2i, rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 	var ox := k.x * CELL
 	var oz := k.y * CELL
-	var desert: bool = WorldGen.def.get("id", "") == "ember_canyons"
+	var desert: bool = WorldGen.def.get("id", "") == "dry_sandy_town"
 	var n := int(CELL * CELL * flower_density * (0.25 if desert else 1.0))
 	var patch_col: Color = (DESERT_COLS if desert else FLOWER_COLS)[rng.randi_range(0, (DESERT_COLS if desert else FLOWER_COLS).size() - 1)]
 	var xs: Array[Transform3D] = []
@@ -156,7 +158,7 @@ func _flowers(k: Vector2i, rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 		var dry := WorldGen.dryness(x, z)
 		if dry > 0.7 and not desert:
 			continue
-		if WorldGen.mountain_factor(x, z) > 0.3 or WorldGen.water_height(x, z) != -INF:
+		if WorldGen.mountain_factor(x, z) > 0.3 or WorldGen.water_height(x, z) != -INF or WorldGen.no_grass(x, z):
 			continue
 		var s := rng.randf_range(0.7, 1.2)
 		xs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, WorldGen.height(x, z) - 0.02, z)))
@@ -186,9 +188,9 @@ var hero_density := 0.55     # scanned grass clumps per m² near the camera
 ## eye can tell real from fake. Grouped per variant into MultiMeshes.
 func _hero_clumps(k: Vector2i, rng: RandomNumberGenerator) -> Array:
 	var out := []
-	var desert: bool = WorldGen.def.get("id", "") == "ember_canyons"
+	var desert: bool = WorldGen.def.get("id", "") == "dry_sandy_town"
 	var sets := [["grass", hero_density * (0.35 if desert else 1.0)], ["flower", 0.03 if not desert else 0.015]]
-	if WorldGen.def.get("id", "") == "verdant_steppe":
+	if WorldGen.def.get("id", "") in ["bloom_heart_city", "rainy_hills"]:
 		sets.append(["lawn", hero_density * 0.6])
 	var ox := k.x * CELL
 	var oz := k.y * CELL
@@ -204,7 +206,7 @@ func _hero_clumps(k: Vector2i, rng: RandomNumberGenerator) -> Array:
 		for i in n:
 			var x := ox + rng.randf() * CELL
 			var z := oz + rng.randf() * CELL
-			if WorldGen.mountain_factor(x, z) > 0.3 or WorldGen.water_height(x, z) != -INF:
+			if WorldGen.mountain_factor(x, z) > 0.3 or WorldGen.water_height(x, z) != -INF or WorldGen.no_grass(x, z):
 				continue
 			var s := rng.randf_range(sr.x, sr.y) * lerpf(0.85, 1.2, WorldGen.dryness(x, z))
 			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)),

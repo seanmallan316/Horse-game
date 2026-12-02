@@ -176,7 +176,7 @@ func _ride(delta: float) -> void:
 	var fwd := Vector3(sin(heading), 0.0, -cos(heading)) * -1.0
 	fwd = Vector3(-sin(heading), 0.0, -cos(heading))
 	var p := global_position
-	var grade := (WorldGen.height(p.x + fwd.x * 2.0, p.z + fwd.z * 2.0) - WorldGen.height(p.x, p.z)) / 2.0
+	var grade := (WorldGen.ride_height(p.x + fwd.x * 2.0, p.z + fwd.z * 2.0) - WorldGen.ride_height(p.x, p.z)) / 2.0
 	var slope_pen := clampf((grade - 0.12) * 1.6, 0.0, 0.7)
 	if trait_name == "Sure-Footed":
 		slope_pen *= 0.4
@@ -289,7 +289,7 @@ func _fly(delta: float) -> void:
 	velocity = fwd * speed + Vector3(0, _air_vy, 0)
 	move_and_slide()
 	var p := global_position
-	var ground := WorldGen.height(p.x, p.z)
+	var ground := WorldGen.ride_height(p.x, p.z)
 	if p.y > ground + 900.0:
 		global_position.y = ground + 900.0
 	if (is_on_floor() or p.y < ground + 0.2) and cmd.fly < 0.0:
@@ -305,7 +305,7 @@ func _fly(delta: float) -> void:
 ## Keep the horse on the ground even where no collision chunk is loaded (AI far away).
 func _ground_fallback() -> void:
 	var p := global_position
-	var h := WorldGen.height(p.x, p.z)
+	var h := WorldGen.ride_height(p.x, p.z)
 	if p.y < h - 0.25:
 		global_position.y = h
 		_air_vy = 0.0
@@ -344,10 +344,10 @@ func _update_rig(delta: float) -> void:
 	var fwd := Vector3(-sin(heading), 0.0, -cos(heading))
 	var right := Vector3(cos(heading), 0.0, -sin(heading))
 	if not flying:
-		var hf := WorldGen.height(p.x + fwd.x * 1.1, p.z + fwd.z * 1.1)
-		var hb := WorldGen.height(p.x - fwd.x * 1.1, p.z - fwd.z * 1.1)
-		var hr := WorldGen.height(p.x + right.x * 0.45, p.z + right.z * 0.45)
-		var hl := WorldGen.height(p.x - right.x * 0.45, p.z - right.z * 0.45)
+		var hf := WorldGen.ride_height(p.x + fwd.x * 1.1, p.z + fwd.z * 1.1)
+		var hb := WorldGen.ride_height(p.x - fwd.x * 1.1, p.z - fwd.z * 1.1)
+		var hr := WorldGen.ride_height(p.x + right.x * 0.45, p.z + right.z * 0.45)
+		var hl := WorldGen.ride_height(p.x - right.x * 0.45, p.z - right.z * 0.45)
 		rig.slope_pitch = lerpf(rig.slope_pitch, clampf(atan2(hf - hb, 2.2), -0.5, 0.5), 1.0 - exp(-8.0 * delta))
 		rig.slope_roll = lerpf(rig.slope_roll, clampf(atan2(hl - hr, 0.9) * 0.5, -0.2, 0.2), 1.0 - exp(-8.0 * delta))
 	else:

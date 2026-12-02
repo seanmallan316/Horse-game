@@ -242,6 +242,8 @@ func _set_clod_color(surface: String) -> void:
 		col = Color(0.12, 0.17, 0.06)
 	elif surface == "sand":
 		col = Color(0.5, 0.34, 0.2)
+	elif surface == "snow":
+		col = Color(0.85, 0.88, 0.95)
 	var pm := _clods.process_material as ParticleProcessMaterial
 	var gt := pm.color_ramp as GradientTexture1D
 	gt.gradient.set_color(0, col)

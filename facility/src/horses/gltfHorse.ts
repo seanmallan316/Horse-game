@@ -96,6 +96,36 @@ function addRainbow(mat: THREE.MeshStandardMaterial): void {
   });
 }
 
+/**
+ * White markings on the realistic horse's coat, painted in its bind-pose (object) space so they stay put while
+ * it moves: socks on the lower legs (all four, or just the hind ones) and a blaze / star down the face.
+ */
+function addMarkings(mat: THREE.MeshStandardMaterial, socks: number, blaze: boolean, star: boolean): void {
+  chain(mat, `mark${socks}${blaze ? 'b' : ''}${star ? 's' : ''}`, (shader) => {
+    POS_VARYING('vMkPos')(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMkPos;').replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+{
+  float m = 0.0;
+  ${socks ? `
+  // socks: white from the hoof up to just above the fetlock (hind only when socks == 1)
+  float legs = ${socks >= 2 ? '1.0' : 'step(vMkPos.z, 0.1)'};
+  m = max(m, legs * (1.0 - smoothstep(0.3, 0.36, vMkPos.y)));` : ''}
+  ${blaze ? `
+  // blaze: a stripe down the front of the face
+  float bx = 1.0 - smoothstep(0.035, 0.055, abs(vMkPos.x - 0.05));
+  m = max(m, bx * step(1.5, vMkPos.z) * step(1.25, vMkPos.y));` : ''}
+  ${star && !blaze ? `
+  // star: a small patch on the forehead
+  float sd = length(vec2(vMkPos.x - 0.05, (vMkPos.y - 1.78) * 0.8));
+  m = max(m, (1.0 - smoothstep(0.045, 0.065, sd)) * step(1.45, vMkPos.z));` : ''}
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.91, 0.87), m);
+}`,
+    );
+  });
+}
+
 /** Pearly coat: a soft shifting pastel sheen at grazing angles. */
 function addPearl(mat: THREE.MeshStandardMaterial): void {
   chain(mat, 'pearl', (shader) => {
@@ -396,6 +426,11 @@ export class GltfHorse implements HorseRig {
           if (look.pattern === 'dapple' && !this.unicorn) addDapple(c);
           addRim(c, look.pattern === 'dapple' || this.unicorn ? 0.12 : rimFor(look.coat));
           if (this.unicorn) addPearl(c);
+          if (this.real && !this.unicorn && (look.socks || look.blaze || look.star)) {
+            let k = 0;
+            for (const ch of look.coat + look.mane) k = (k * 31 + ch.charCodeAt(0)) >>> 0;
+            addMarkings(c, look.socks ? (k % 2 ? 2 : 1) : 0, !!look.blaze, !!look.star);
+          }
           // the main body (a multi-material glTF mesh is split into one mesh per material)
           if ((m as THREE.SkinnedMesh).isSkinnedMesh && !this.coatMat && !Array.isArray(m.material)) {
             this.coatMat = c;
@@ -404,6 +439,13 @@ export class GltfHorse implements HorseRig {
         } else if (name.startsWith('mane') || name === 'hair') {
           this.maneMats.push(c);
           c.color.set(look.mane);
+          if (this.real && !this.unicorn) {
+            // the realistic mane and tail: a little darker and glossier so they read as hair, not cloth
+            c.color.multiplyScalar(0.72);
+            c.roughness = 0.42;
+            c.metalness = 0;
+            c.side = THREE.DoubleSide;
+          }
           if (this.unicorn) addRainbow(c);
           else addRim(c, rimFor(look.mane) * 0.7);
         } else if (name === 'bow' || name === 'rug') this.tint.set(name, c);

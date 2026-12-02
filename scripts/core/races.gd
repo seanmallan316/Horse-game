@@ -41,31 +41,56 @@ var multiplayer_race := false
 
 
 func races_for(realm: String) -> Array:
+	realm = WorldDefs.canonical(realm)
 	if _cache.has(realm):
 		return _cache[realm]
 	var prev := WorldGen.def
-	WorldGen.configure(WorldDefs.get_def(realm))
-	var ruins: Array = Worlds.pois(realm).filter(func(p): return p.type == "ruin")
-	var stable: Dictionary = Worlds.pois(realm).filter(func(p): return p.type == "stable")[0]
-	var base := Vector2(stable.p.x - 30.0, stable.p.y + 40.0)
+	var d := WorldDefs.get_def(realm)
+	WorldGen.configure(d)
+	var plan := WorldGen.town
+	var out_r := plan.core + plan.blend + 40.0
+	# a point out in the countryside in the direction of compass bearing deg
+	var away := func(deg: float, r: float) -> Vector2:
+		return TownPlan.dir_of(deg) * r
 	var list := []
 	match realm:
-		"verdant_steppe":
-			list.append(_make(realm, 0, "Sunrise Sprint", "sprint", 1, _path(base, ruins[1].p, 110.0, 2)))
-			list.append(_make(realm, 1, "Hilltop Circuit", "circuit", 2, _loop(Vector2(260, 180), 210.0, 150.0, 10, 3)))
-			list.append(_make(realm, 2, "Ruins Run", "checkpoint", 1, _via([base + Vector2(45, -35), ruins[0].p, ruins[1].p, ruins[2].p], 4)))
-			list.append(_make(realm, 3, "Wind Chaser", "trial", 1, _loop(Vector2(-260, 220), 260.0, 180.0, 12, 5)))
-		"pine_highlands":
-			list.append(_make(realm, 0, "River Crossing", "crosscountry", 1, _path(base, ruins[2].p, 120.0, 6)))
-			list.append(_make(realm, 1, "Pine Loop", "circuit", 2, _loop(Vector2(-250, 150), 200.0, 170.0, 10, 7)))
-			list.append(_make(realm, 2, "Keep Charge", "checkpoint", 1, _via([base + Vector2(45, -35), ruins[1].p, ruins[3].p], 8)))
-		"ember_canyons":
-			list.append(_make(realm, 0, "Mesa Dash", "sprint", 1, _path(base, ruins[1].p, 110.0, 9)))
-			list.append(_make(realm, 1, "Canyon Gauntlet", "crosscountry", 1, _via([base + Vector2(45, -35), ruins[0].p, ruins[2].p, ruins[3].p], 10)))
-			list.append(_make(realm, 2, "Noon Trial", "trial", 1, _loop(Vector2(200, -260), 240.0, 200.0, 12, 11)))
+		"bloom_heart_city":
+			list.append(_make(realm, 0, "Blossom Ring Race", "circuit", 2, _exact(plan.ring_loop(12))))
+			list.append(_make(realm, 1, "Petal Street Dash", "sprint", 1, _town(plan, 2, 0)))
+			list.append(_make(realm, 2, "Meadow Gallop", "sprint", 1, _path(plan.avenue_end(1, 30.0), away.call(115.0, out_r + 480.0), 110.0, 2)))
+			list.append(_make(realm, 3, "Heart Hills Trial", "trial", 1, _loop(away.call(225.0, out_r + 200.0), 210.0, 160.0, 12, 5)))
+		"snowville":
+			list.append(_make(realm, 0, "Snowy Streets Sprint", "sprint", 1, _town(plan, 1, 0)))
+			list.append(_make(realm, 1, "Frosty Ring Run", "circuit", 2, _exact(plan.ring_loop(12))))
+			list.append(_make(realm, 2, "Pine Forest Loop", "circuit", 1, _loop(away.call(240.0, out_r + 190.0), 200.0, 160.0, 10, 7)))
+		"dry_sandy_town":
+			list.append(_make(realm, 0, "Market Street Dash", "sprint", 1, _town(plan, 2, 0)))
+			list.append(_make(realm, 1, "Dune Gallop", "sprint", 1, _path(plan.avenue_end(1, 30.0), away.call(110.0, out_r + 460.0), 110.0, 9)))
+			list.append(_make(realm, 2, "Canyon Gauntlet", "crosscountry", 1, _via([plan.avenue_end(2, 30.0), away.call(200.0, out_r + 160.0), away.call(225.0, out_r + 420.0), away.call(255.0, out_r + 220.0)], 10)))
+		"rainy_hills":
+			list.append(_make(realm, 0, "Village Lanes Race", "sprint", 1, _town(plan, 1, 0)))
+			list.append(_make(realm, 1, "Rolling Hills Circuit", "circuit", 2, _loop(away.call(150.0, out_r + 180.0), 190.0, 150.0, 10, 13)))
+			list.append(_make(realm, 2, "Puddle Splash Trial", "trial", 1, _loop(away.call(30.0, out_r + 200.0), 220.0, 160.0, 12, 14)))
 	WorldGen.configure(prev)
 	_cache[realm] = list
 	return list
+
+
+## Town routes follow the streets exactly; only the last stretch out of town snaps to good ground.
+func _town(plan: TownPlan, from_i: int, to_i: int) -> PackedVector3Array:
+	var pts := plan.town_route(from_i, to_i)
+	var out := _exact(pts)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = from_i * 31 + to_i
+	out[out.size() - 1] = _snap(pts[pts.size() - 1], rng)
+	return out
+
+
+func _exact(pts: PackedVector2Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for p in pts:
+		out.append(Vector3(p.x, WorldGen.height(p.x, p.y), p.y))
+	return out
 
 
 func _make(realm: String, i: int, name: String, type: String, laps: int, pts: PackedVector3Array) -> Dictionary:
@@ -78,7 +103,7 @@ func _make(realm: String, i: int, name: String, type: String, laps: int, pts: Pa
 	var tier := WorldDefs.index_of(realm)
 	return {"id": "%s:race%d" % [realm, i], "realm": realm, "name": name, "type": type, "laps": laps,
 		"points": pts, "length": length, "start": pts[0], "opponents": 0 if type == "trial" else 5,
-		"skill": [0.84, 0.89, 0.94][tier], "gold": length / (10.2 + tier * 0.5), "silver": length / (8.9 + tier * 0.5)}
+		"skill": [0.82, 0.86, 0.9, 0.94][mini(tier, 3)], "gold": length / (10.2 + tier * 0.4), "silver": length / (8.9 + tier * 0.4)}
 
 
 func _snap(p: Vector2, rng: RandomNumberGenerator) -> Vector3:
@@ -501,6 +526,9 @@ func _tick_challenge(delta: float) -> void:
 		return
 	_challenge_t = randf_range(240.0, 420.0)
 	var p := Game.player.global_position
+	if WorldGen.in_town(p.x, p.z, 60.0):
+		_challenge_t = 60.0
+		return
 	var targets: Array = Worlds.pois(Worlds.current).filter(func(x): return x.type in ["ruin", "lore", "stable"] and Vector2(x.p.x - p.x, x.p.y - p.z).length() > 450.0 and Vector2(x.p.x - p.x, x.p.y - p.z).length() < 1100.0)
 	if targets.is_empty():
 		return

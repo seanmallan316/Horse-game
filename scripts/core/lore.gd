@@ -13,26 +13,33 @@ signal circle_awakened
 signal crystal_horse_claimed(h: Dictionary)
 
 const STONES := {
-	"verdant_steppe": [
+	"bloom_heart_city": [
 		["The First Ride", "Before the gates, there was one land and one sky. A rider could cross it all between dawn and dusk, if the horse beneath them was fast enough. Only one ever was."],
 		["Hoofbeats", "The herders say the wind here is the echo of a gallop that never stopped. Put your ear to the grass at dusk. You will hear it too."],
 		["The Keepers", "We raced for joy, and the land was glad of it. Then we raced for crowns, and something in the sky grew cold."],
 		["Shepherd's Prayer", "Bright one, light-footed one, you who carried the morning across the mountains: come home to the circle where you were foaled."],
 		["Carved Alone", "It broke the way ice breaks on a river, all at once and singing. Pieces fell where riders would one day look for them. Pieces still glimmer."],
 	],
-	"pine_highlands": [
-		["Riverwatch Tablet", "The rivers of the highlands run from a cold that is older than the snow. Fishermen pull up stones that shine at night and throw them back, afraid."],
+	"snowville": [
+		["Frostwatch Tablet", "The snow here falls from a cold that is older than winter. Children find stones in the drifts that shine at night, and put them on their windowsills."],
 		["The Drowned Stair", "Steps lead into the water and keep going. At the bottom, they say, is a hoofprint of glass the size of a cartwheel."],
 		["Keep Inscription", "Pinegate held the second gate. When the light left, the gate went dark, and our horses stood facing the east for three days."],
 		["Frost Verse", "Where she stepped, frost flowered in shapes like veins of light. Look at your own horse in the cold. Look closely."],
-		["The Lonely Stone", "Three realms, three times three. Gather what was scattered and the circle will remember its song."],
+		["The Lonely Stone", "Four lands, four times three. Gather what was scattered and the circle will remember its song."],
 	],
-	"ember_canyons": [
+	"dry_sandy_town": [
 		["Forum Fragment", "The canyon people raced at noon, when the stone burned. They believed speed was a prayer and the winner's horse heard the answer."],
 		["Echo Mesa", "Shout from the top of the mesa and wait. Sometimes the echo comes back as hoofbeats, galloping on air."],
 		["Ember Gate", "This gate was the last to close. The final rider through it was alone. Her horse had no shadow, and the sun shone through its flanks."],
 		["Ashen Columns", "Aurelith. We may write the name now; there is no one left to forbid it. Aurelith, who did not need the ground."],
-		["The Last Stone", "When every shard sings and every road is raced, go back to where it began. Stand in the quiet. Wait for the wind."],
+		["Sand Song", "When the wind blows across the dunes at night, it sounds like hooves on glass. The market keepers leave out water, just in case."],
+	],
+	"rainy_hills": [
+		["Abbey Stone", "It rains here because the sky is still crying for the horse it lost. That is what the monks wrote. The rainbows, they said, are her smiling back."],
+		["The Mossy Arch", "Under this arch a rider once sheltered from the storm beside a horse made of light. The rain did not touch either of them."],
+		["Rainwell", "Drop a glimmer in the well and the water rings like a bell. Nobody has dared to try it twice."],
+		["Thornhill Verse", "Win the hills and win the lanes, and something with feathered wings of crystal will come down to see who you are."],
+		["The Last Stone", "When every shard sings and every road is raced, go back to where it began, to the Quiet Circle. Stand in the quiet. Wait for the wind."],
 	],
 }
 
@@ -45,26 +52,32 @@ func wrangler_lines(realm: String) -> Array:
 		return ["...So the old stories were true. Ride her well. The sky is yours now."]
 	if SaveData.state.crystal.awakened:
 		return ["Do you feel that? The air over the old circle has gone still. You should go and look."]
-	match realm:
-		"verdant_steppe":
+	var goal := Worlds.goal_text(realm)
+	match WorldDefs.canonical(realm):
+		"bloom_heart_city":
 			if not SaveData.state.intro_seen:
-				lines = ["Welcome to the Steppe, rider. Bramble there has been waiting for someone to run with.",
-					"Ride where you like. Race if you dare: the banners mark where riders gather.",
+				lines = ["Welcome to Bloom Heart City, rider! Bramble has been waiting for someone to run with.",
+					"Ride anywhere you like: the streets, the squares, the green hills outside town.",
+					"The banners mark where races start. Win 2 races here and the gate to Snowville will open!",
 					"Feed and groom your horses at the stable. A horse that trusts you will show you its colours."]
-			elif not r.key:
-				lines = ["The old stones scattered around the ruins? My grandmother read them. Never told me what they said.",
-					"Three stones read, and the gate in the east is said to answer. Superstition, probably."]
-			elif Worlds.wins_in(realm) < Worlds.GATE_WINS:
-				lines = ["You carry the old key-mark now. Win a couple of races and the gate might take you seriously."]
+			elif not Worlds.goal_done(realm):
+				lines = [goal, "Try the Blossom Ring Race around the ring road. It's the fastest way to win a race!",
+					"The old stones out in the hills? My grandmother read them. Never told me what they said."]
 			else:
-				lines = ["The gate beyond the eastern hills is humming. I haven't heard that since I was a girl."]
-		"pine_highlands":
-			lines = ["Cold up here, but the rivers are honest. Ride the shallows; the deep pools take horses.",
-				"People find shining stones in the ruins. Call them glimmers. Keep them, if you find any. They seem to like being together."]
-		"ember_canyons":
-			lines = ["Out here we race at noon. The heat sorts the riders from the passengers.",
+				lines = ["You did it! The gate to Snowville is glowing. Bring a warm blanket for your horse."]
+		"snowville":
+			lines = ["Brrr! Welcome to Snowville. Watch your hooves on the frozen pond!",
+				goal,
+				"People find shining stones out in the snow. Call them glimmers. Keep them, if you find any."]
+		"dry_sandy_town":
+			lines = ["Welcome to Dry Sandy Town! Drink at the oasis, and stay out of the midday sun.",
+				goal,
 				"Ever notice the horses here won't graze near the old gate? Something walked through it once that frightened them."]
-	if shards >= 6 and not SaveData.state.crystal.awakened:
+		"rainy_hills":
+			lines = ["Welcome to Rainy Hills! Don't mind the puddles. After the rain, look for the rainbow.",
+				goal,
+				"They say a horse with wings of crystal feathers watches the hills. She only comes to the very best riders."]
+	if shards >= 9 and not SaveData.state.crystal.awakened:
 		lines.append("You've found a lot of those glimmers. When I hold one, it feels like it's pulling west, toward the Quiet Circle.")
 	elif shards >= 3:
 		lines.append("Those glimmers you carry hum when you ride hard. Strange things.")
@@ -92,7 +105,7 @@ func take_shard(realm: String, index: int) -> bool:
 	return true
 
 
-## How brightly the Quiet Circle's stones glow (0..1): one ninth per shard.
+## How brightly the Quiet Circle's stones glow (0..1), one step per shard.
 func circle_glow() -> float:
 	var total := WorldDefs.all().size() * Worlds.SHARDS_PER_REALM
 	return clampf(float(Worlds.total_shards()) / total, 0.0, 1.0)

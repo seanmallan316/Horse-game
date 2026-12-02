@@ -159,7 +159,7 @@ class ClockDial:
 		else:
 			draw_circle(bp, 6.0, Color(0.9, 0.92, 1.0))
 			draw_circle(bp + Vector2(2.5, -1.5), 5.0, Color(sky.r, sky.g, sky.b))
-		draw_string(UIKit.display, Vector2(84, 34), realm.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UIKit.GOLD_HI)
+		draw_string(UIKit.display, Vector2(84, 34), realm, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UIKit.GOLD_HI)
 		draw_string(UIKit.body_bold, Vector2(84, 58), hour_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UIKit.INK)
 
 

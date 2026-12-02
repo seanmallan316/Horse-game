@@ -32,6 +32,8 @@ var touch: TouchControls
 var _hud_alpha := 1.0
 var _idle := 0.0
 var _open: Control = null
+var goal_label: Label
+var _goal_t := 0.0
 var _stable_sel := ""
 var medallion: HudWidgets.Medallion
 var clock: HudWidgets.ClockDial
@@ -192,6 +194,16 @@ func _build_hud() -> void:
 	clock.position = Vector2(18, 10)
 	clock.size = Vector2(380, 80)
 	hud.add_child(clock)
+	# this world's goal, in plain words, under the dial
+	goal_label = UIKit.label("", 18, Color(1.0, 0.96, 0.86))
+	goal_label.add_theme_font_override("font", UIKit.body_bold)
+	goal_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	goal_label.add_theme_constant_override("shadow_offset_x", 1)
+	goal_label.add_theme_constant_override("shadow_offset_y", 2)
+	goal_label.position = Vector2(26, 86)
+	goal_label.size = Vector2(520, 30)
+	goal_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(goal_label)
 	# compass top-centre
 	compass = HudWidgets.CompassBar.new()
 	compass.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -243,6 +255,10 @@ func update_hud(delta: float) -> void:
 		return
 	medallion.update_from(h, delta)
 	clock.realm = Worlds.def().name
+	_goal_t -= delta
+	if _goal_t <= 0.0:
+		_goal_t = 0.5
+		goal_label.text = Worlds.goal_text()
 	clock.hour_text = Game.main.atmosphere.hour_text()
 	clock.hour = Game.main.atmosphere.time_of_day
 	clock.queue_redraw()
@@ -253,6 +269,8 @@ func update_hud(delta: float) -> void:
 	_hud_alpha = lerpf(_hud_alpha, target_a, 1.0 - exp(-delta * 3.0))
 	medallion.modulate.a = maxf(_hud_alpha, 0.35)
 	clock.modulate.a = _hud_alpha
+	goal_label.modulate.a = maxf(_hud_alpha, 0.6)
+	goal_label.visible = Races.state == "idle"
 	compass.modulate.a = maxf(_hud_alpha, 0.5)
 	var vig := hud.get_node_or_null("Vignette") as ColorRect
 	if vig:
@@ -343,7 +361,7 @@ func realm_splash(d: Dictionary) -> void:
 	splash.alignment = BoxContainer.ALIGNMENT_CENTER
 	splash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	splash.add_theme_constant_override("separation", 6)
-	var t := UIKit.gold_title(str(d.name).to_upper(), 64, UIKit.deco)
+	var t := UIKit.gold_title(str(d.name), 64, UIKit.deco)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var dv := UIKit.divider(460.0)
 	dv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -353,6 +371,10 @@ func realm_splash(d: Dictionary) -> void:
 	splash.add_child(t)
 	splash.add_child(dv)
 	splash.add_child(s)
+	var g := UIKit.label(Worlds.goal_text(str(d.id)), 22, Color(1.0, 0.95, 0.8))
+	g.add_theme_font_override("font", UIKit.body_bold)
+	g.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	splash.add_child(g)
 	splash.modulate.a = 0.0
 	root.add_child(splash)
 	splash.pivot_offset = Vector2(500, 80)
@@ -362,6 +384,32 @@ func realm_splash(d: Dictionary) -> void:
 	tw.tween_property(splash, "scale", Vector2.ONE, 5.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_interval(2.4)
 	tw.chain().tween_property(splash, "modulate:a", 0.0, 2.0)
+
+
+## Cinema bars for cutscenes. Returns the bars so the caller can remove them.
+func letterbox(on: bool, bars: Array = []) -> Array:
+	if on:
+		bars = []
+		for top in [true, false]:
+			var r := ColorRect.new()
+			r.color = Color(0, 0, 0, 1)
+			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			r.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE if top else Control.PRESET_BOTTOM_WIDE)
+			r.custom_minimum_size = Vector2(0, 0)
+			r.size.y = 0
+			if top:
+				r.offset_bottom = 0
+			else:
+				r.offset_top = 0
+			root.add_child(r)
+			var tw := create_tween()
+			tw.tween_property(r, "offset_bottom" if top else "offset_top", 84.0 if top else -84.0, 0.8).set_trans(Tween.TRANS_SINE)
+			bars.append(r)
+		return bars
+	for r in bars:
+		if is_instance_valid(r):
+			r.queue_free()
+	return []
 
 
 func fade(to_alpha: float, seconds: float) -> void:
@@ -822,16 +870,23 @@ func show_map() -> void:
 	side.add_child(_label(Worlds.def().name, 30, GOLD))
 	side.add_child(_label("Explored %d%%" % int(Worlds.completion(Worlds.current) * 100.0), 16, DIM))
 	var req := Worlds.gate_requirements(Worlds.current)
-	side.add_child(_label("Ancient Key: %s" % ("carried" if req.key else "unknown"), 15, INK))
-	side.add_child(_label("Race victories: %d" % req.wins, 15, INK))
+	var gl := _label(Worlds.goal_text(), 17, Color(1.0, 0.93, 0.7))
+	gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gl.custom_minimum_size = Vector2(300, 0)
+	side.add_child(gl)
+	side.add_child(_label("Races won here: %d" % req.wins, 15, INK))
 	side.add_child(_label("Lore stones read: %d / %d" % [SaveData.realm(Worlds.current).lore.size(), Worlds.LORE_PER_REALM], 15, INK))
 	if Worlds.total_shards() > 0:
 		side.add_child(_label("Glimmers carried: %d" % Worlds.total_shards(), 15, Color(0.65, 0.85, 1.0)))
-	if SaveData.state.crystal.owned:
-		side.add_child(_label("Fly to another realm:", 16, GOLD))
-		for id in Worlds.realm_ids():
-			if id != Worlds.current:
-				side.add_child(_button(WorldDefs.get_def(id).name, func(): _close_panel(); Game.main.travel_to(id)))
+	side.add_child(_label("Worlds:", 18, GOLD))
+	for id in Worlds.realm_ids():
+		var wname: String = WorldDefs.get_def(id).name
+		if id == Worlds.current:
+			side.add_child(_label("%s  (you are here)" % wname, 15, Color(1.0, 0.95, 0.8)))
+		elif Worlds.is_unlocked(id):
+			side.add_child(_button("Ride to " + wname, func(): _close_panel(); Game.main.travel_to(id)))
+		else:
+			side.add_child(_label("Locked: %s" % wname, 15, DIM))
 	side.add_child(_button("Close", _close_panel))
 	_open_panel(c)
 
@@ -856,7 +911,7 @@ func show_journal() -> void:
 	for d in WorldDefs.all():
 		var rr := SaveData.realm(d.id)
 		if not rr.unlocked:
-			lv.add_child(_label("??? (a realm beyond a closed gate)", 18, DIM))
+			lv.add_child(_label("Locked: %s" % d.name, 18, DIM))
 			continue
 		lv.add_child(_label("%s  ·  %d%% explored" % [d.name, int(Worlds.completion(d.id) * 100.0)], 20, GOLD))
 		var any := false

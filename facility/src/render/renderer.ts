@@ -22,7 +22,10 @@ export interface QualityPreset {
 
 export function qualityPreset(q: Quality): QualityPreset {
   if (q === 'performance') {
-    return { shadowMapSize: 1024, shadowType: THREE.PCFShadowMap, pixelRatio: 1, particles: 140, trees: 70, antialias: false, rain: 1600, ao: false, bloom: false, softShadows: false, critters: 0.4, decals: 120, lampLights: 0, groundCover: 0.45, minPixelRatio: 0.6 };
+    // phones have 2-3 device pixels per CSS pixel: rendering at 1 made the whole farm look blurred, so use up
+    // to 1.5 there, and never drop below one device pixel per CSS pixel
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    return { shadowMapSize: 1024, shadowType: THREE.PCFShadowMap, pixelRatio: dpr, particles: 140, trees: 70, antialias: false, rain: 1600, ao: false, bloom: false, softShadows: false, critters: 0.4, decals: 120, lampLights: 0, groundCover: 0.45, minPixelRatio: Math.min(1, dpr) };
   }
   return {
     shadowMapSize: 4096,
@@ -39,7 +42,7 @@ export function qualityPreset(q: Quality): QualityPreset {
     decals: 400,
     lampLights: 4,
     groundCover: 1.4,
-    minPixelRatio: 0.75,
+    minPixelRatio: 1,
   };
 }
 

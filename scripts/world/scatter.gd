@@ -83,6 +83,8 @@ func _build(k: Vector2i, collide: bool) -> void:
 
 	var mf := WorldGen.mountain_factor(ox + 32.0, oz + 32.0)
 	var clear_spawn := func(x: float, z: float) -> bool:
+		if WorldGen.in_town(x, z, 18.0):
+			return false
 		return x * x + z * z > 30.0 * 30.0
 
 	# shrubs grow in loose clusters
@@ -141,7 +143,7 @@ func _build(k: Vector2i, collide: bool) -> void:
 				body.transform = t
 				root.add_child(body)
 	# fallen logs and stumps in the highlands
-	if _def.get("id", "") == "pine_highlands" and rng.randf() < 0.5:
+	if _def.get("id", "") == "snowville" and rng.randf() < 0.5:
 		var lv := EnvAssets.variants("log")
 		if not lv.is_empty():
 			var lx := ox + rng.randf() * CHUNK
@@ -225,15 +227,15 @@ func _env_shape(set_name: String, i: int) -> Shape3D:
 
 func _shrub_set(rng: RandomNumberGenerator) -> String:
 	match _def.get("id", ""):
-		"pine_highlands":
+		"snowville", "rainy_hills":
 			return "fern" if rng.randf() < 0.55 else "shrub"
-		"ember_canyons":
+		"dry_sandy_town":
 			return "small_plant"
 	return "shrub" if rng.randf() < 0.6 else "small_plant"
 
 
 func _rock_set(rng: RandomNumberGenerator, big: bool) -> String:
-	if _def.get("id", "") == "ember_canyons":
+	if _def.get("id", "") == "dry_sandy_town":
 		return "desert_boulder"
 	if big:
 		return "boulder"

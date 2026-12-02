@@ -174,7 +174,7 @@ func _process(delta: float) -> void:
 	_motes.global_position = cp + (-cam.global_basis.z) * 6.0
 	_motes.amount_ratio = clampf((1.0 - night) * (1.0 - rain) * (0.4 + Audio.wind_amount * 0.6), 0.0, 1.0)
 	_motes.emitting = _motes.amount_ratio > 0.02
-	var green: bool = WorldGen.def.get("id", "") != "ember_canyons"
+	var green: bool = WorldGen.def.get("id", "") != "dry_sandy_town"
 	_flies.global_position = Vector3(cp.x, gy + 0.8, cp.z)
 	_flies.amount_ratio = clampf(night * 1.4 - 0.2, 0.0, 1.0) * (1.0 - rain) * (1.0 if green else 0.2)
 	_flies.emitting = _flies.amount_ratio > 0.02
@@ -242,7 +242,7 @@ func _branch(a: Vector3, b: Vector3, depth: int, jitter: float) -> void:
 func _ambience(delta: float, cp: Vector3, night: float, rain: float) -> void:
 	var k := 1.0 - exp(-delta * 1.5)
 	var quiet := 1.0 - rain * 0.8
-	var green: bool = WorldGen.def.get("id", "") != "ember_canyons"
+	var green: bool = WorldGen.def.get("id", "") != "dry_sandy_town"
 	var day_v := (1.0 - night) * quiet * (1.0 if green else 0.35) * 0.55
 	Audio.fade_bus("AmbDay", day_v, k)
 	Audio.fade_bus("AmbNight", night * quiet * 0.5, k)

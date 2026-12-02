@@ -183,7 +183,7 @@ export class Game {
     this.renderer = createRenderer(container, this.preset);
     this.rig = new CameraRig(window.innerWidth / Math.max(1, window.innerHeight));
     // the high farm overview; tall phone screens step back so the whole starter farm fits
-    this.rig.setZoom(Math.max(FARM_DEFAULT_DIST, this.rig.fitDistance(46)));
+    this.rig.setZoom(Math.max(FARM_DEFAULT_DIST, Math.min(98, this.rig.fitDistance(46))));
 
     // world
     this.sky = createSky();
@@ -740,7 +740,7 @@ export class Game {
     if (mode === 'little') {
       buildLittleFarm(this.ctx);
       this.rig.focus(-2, -8);
-      this.rig.setZoom(Math.max(70, this.rig.fitDistance(46)));
+      this.rig.setZoom(Math.max(70, Math.min(98, this.rig.fitDistance(46))));
     } else this.ctx.state.mode = 'empty';
     this.hud.togglePanel(null);
     // Biscuit the farm dog walks new players through their first steps (never blocks play)
@@ -1101,7 +1101,8 @@ export class Game {
     this.resTimer = 0;
     const max = this.preset.pixelRatio;
     let pr = this.pixelRatio;
-    if (this.frameEma > 1 / 32 && pr > this.preset.minPixelRatio) {
+    // only step resolution down when it is really struggling (a 30 Hz phone is fine)
+    if (this.frameEma > 1 / 24 && pr > this.preset.minPixelRatio) {
       pr = Math.max(this.preset.minPixelRatio, pr - 0.1);
       this.goodFrames = 0;
     } else if (this.frameEma < 1 / 55) {

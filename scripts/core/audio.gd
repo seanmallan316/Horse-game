@@ -73,12 +73,12 @@ func set_space(realm: String) -> void:
 			AudioServer.remove_bus_effect(bi, 0)
 		var rv := AudioEffectReverb.new()
 		match realm:
-			"ember_canyons":
+			"dry_sandy_town":
 				rv.room_size = 0.85
 				rv.damping = 0.25
 				rv.wet = 0.22 if bus_name == "SFX" else 0.12
 				rv.predelay_msec = 90.0
-			"pine_highlands":
+			"snowville", "rainy_hills":
 				rv.room_size = 0.5
 				rv.damping = 0.7
 				rv.wet = 0.1

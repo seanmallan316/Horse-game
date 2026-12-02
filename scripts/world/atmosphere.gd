@@ -29,6 +29,9 @@ var rain: GPUParticles3D
 var snow_fx: GPUParticles3D
 var _w := {}                     # current blended weather values
 var _weather_t := 180.0
+var night_amount := 0.0          # 0 day .. 1 night (town windows and lamps follow it)
+var rainbow: MeshInstance3D
+var _rain_memory := 0.0          # how recently it rained hard (for rainbows)
 var _def: Dictionary
 
 ## Photographed sky series (hour, Poly Haven HDRI). Blended pairwise by time.
@@ -265,6 +268,7 @@ func _process(delta: float) -> void:
 		az = lerpf(deg_to_rad(100.0), deg_to_rad(260.0), nf)
 	sun.rotation = Vector3(-maxf(elev, 0.04), az, 0.0)
 	var night := 1.0 - smoothstep(-0.12, 0.12, sin(day_f * PI) * 0.6)
+	night_amount = night
 	if hdri_enabled:
 		var ae := _update_hdri()
 		if not moon:
@@ -320,8 +324,58 @@ func _process(delta: float) -> void:
 	Game.rain_level = _w.rain
 	var wet_target := clampf(_w.rain * 1.2, 0.0, 1.0)
 	Game.ground_wet = move_toward(Game.ground_wet, wet_target, delta / (25.0 if wet_target > Game.ground_wet else 160.0))
-	Game.cold = clampf(night * 0.7 + (0.55 if _def.id == "pine_highlands" else 0.0) + _w.rain * 0.2 - (0.6 if _def.id == "ember_canyons" else 0.0), 0.0, 1.0)
+	Game.cold = clampf(night * 0.7 + float(_def.get("cold", 0.0)) + _w.rain * 0.2, 0.0, 1.0)
 	Audio.wind_amount = clampf(_w.wind / 2.0, 0.0, 1.0)
+	_update_rainbow(delta, elev, az, night)
+
+
+## After a shower, with the sun out behind you, a rainbow stands in the sky.
+func _update_rainbow(delta: float, elev: float, az: float, night: float) -> void:
+	var rain_now := float(_w.get("rain", 0.0))
+	if rain_now > 0.5:
+		_rain_memory = 1.0
+	else:
+		_rain_memory = maxf(_rain_memory - delta / 150.0, 0.0)
+	var want := _rain_memory * smoothstep(0.55, 0.15, rain_now) * (1.0 - night) * (1.0 - smoothstep(0.55, 0.75, elev))
+	if _def.get("rainbows", false) or _def.get("id", "") == "rainy_hills":
+		want = maxf(want, float(_def.get("force_rainbow", 0.0)))
+	else:
+		want = 0.0
+	if rainbow == null:
+		if want < 0.01:
+			return
+		rainbow = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.93
+		tm.outer_radius = 1.0
+		tm.rings = 96
+		tm.ring_segments = 8
+		rainbow.mesh = tm
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/rainbow.gdshader")
+		rainbow.material_override = sm
+		rainbow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rainbow.extra_cull_margin = 10000.0
+		add_child(rainbow)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	rainbow.visible = want > 0.01
+	if not rainbow.visible:
+		return
+	(rainbow.material_override as ShaderMaterial).set_shader_parameter("strength", want)
+	# centred on the anti-solar point, far away, facing the viewer
+	var sun_dir := -sun.global_basis.z
+	var anti := -sun_dir
+	anti.y = minf(anti.y, -0.05)
+	var dist := 1800.0
+	var centre := cam.global_position + anti.normalized() * dist
+	var r := dist * tan(deg_to_rad(42.0))
+	rainbow.global_position = centre
+	var ya := (cam.global_position - centre).normalized()
+	var xa := Vector3.UP.cross(ya).normalized()
+	var za := xa.cross(ya)
+	rainbow.global_transform = Transform3D(Basis(xa * r, ya * r * 0.02, za * r), centre)
 
 
 func hour_text() -> String:

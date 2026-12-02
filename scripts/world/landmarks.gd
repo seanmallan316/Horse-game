@@ -27,7 +27,7 @@ func build(realm: String) -> void:
 	_wood_mat.albedo_color = Color(0.32, 0.2, 0.11)
 	_wood_mat.roughness = 0.85
 	var rock_tint := Color(0.33, 0.32, 0.30)
-	if realm == "ember_canyons":
+	if realm == "dry_sandy_town":
 		rock_tint = Color(0.5, 0.28, 0.18)
 	for p in Worlds.pois(realm):
 		var pos := Vector3(p.p.x, WorldGen.height(p.p.x, p.p.y), p.p.y)
@@ -77,35 +77,81 @@ func _glow(col: Color, energy: float) -> StandardMaterial3D:
 	return m
 
 
+## The stable yard: a timber stable with half-doors, a tiled roof, hay, a
+## trough and a railed paddock, all in the town's photographed materials.
 func _stable(p: Dictionary, pos: Vector3) -> void:
 	var root := Node3D.new()
 	_add(root, pos)
-	root.rotation.y = 0.4
-	# posts, beams, sloped roof, back wall, hay and a trough
-	for x in [-4.0, 0.0, 4.0]:
-		for z in [-2.5, 2.5]:
-			_box(Vector3(0.25, 3.2, 0.25), _wood_mat, Vector3(x, 1.6, z), Vector3.ZERO, root)
-	var roof_mat := StandardMaterial3D.new()
-	roof_mat.albedo_color = Color(0.22, 0.14, 0.08)
-	_box(Vector3(9.2, 0.15, 6.4), roof_mat, Vector3(0, 3.35, 0), Vector3(0.12, 0, 0), root)
-	_box(Vector3(8.4, 2.6, 0.15), _wood_mat, Vector3(0, 1.3, 2.55), Vector3.ZERO, root)
-	var hay := StandardMaterial3D.new()
-	hay.albedo_color = Color(0.62, 0.52, 0.25)
+	var yaw := atan2(-pos.x, -pos.z)    # doors face the middle of town
+	root.rotation.y = yaw
+	var k := TownKit.new()
+	k.ground_y = pos.y
+	k.push(Transform3D(Basis.IDENTITY, Vector3(0, 0, 0)))
+	k.ground_y = 0.0
+	var w := 13.0
+	var d := 6.5
+	var H := 3.3
+	var wood := Color(0.62, 0.45, 0.32)
+	var style := WorldGen.town.style if WorldGen.town else "bloom"
+	k.box("stone", Vector3(0, 0.2, 0), Vector3(w + 0.2, 0.4, d + 0.2), Color(0.8, 0.78, 0.75), 0b110111)
+	k.box("wood", Vector3(0, (0.4 + H) * 0.5, 0), Vector3(w, H - 0.4, d), wood, 0b110011)
+	for i in 4:
+		var x := -w * 0.5 + w * (i + 0.5) / 4.0
+		# stall half-doors with a dark opening above
+		k.box("flat", Vector3(x, 2.0, d * 0.5 + 0.01), Vector3(1.6, 1.0, 0.02), Color(0.05, 0.04, 0.03), 0b010000)
+		k.box("wood", Vector3(x, 0.95, d * 0.5 + 0.05), Vector3(1.6, 1.3, 0.08), Color(0.55, 0.22, 0.16), 0b011111)
+		k.push(Transform3D(Basis.IDENTITY, Vector3(0, 0, d * 0.5)))
+		k.frame("flat", x, 0.4, 1.6, 2.1, 0.14, 0.12, Color(0.95, 0.93, 0.88))
+		# a cross brace on each door
+		k.obox("flat", Transform3D(Basis(Vector3(0, 0, 1), 0.68), Vector3(x, 0.95, 0.1)), Vector3(0.1, 1.55, 0.04), Color(0.95, 0.93, 0.88))
+		k.pop()
+	var roof_key := "roof_slate" if style in ["snow", "rainy"] else "roof_tile"
+	var yr := k._gable_roof(w, d, H, deg_to_rad(30.0), 0.9, 0.4, roof_key, "wood", Color(1, 1, 1), Color(0.55, 0.42, 0.3), style == "snow")
+	k._gable_ends("wood", w, d, H, yr, wood)
+	# a little cupola with a weather vane
+	k.box("wood", Vector3(0, yr + 0.5, 0), Vector3(1.2, 1.0, 1.2), Color(0.95, 0.93, 0.88))
+	k._hip_roof(1.2, 1.2, yr + 1.0, deg_to_rad(40.0), 0.2, roof_key, "wood", Color(1, 1, 1), Color(0.55, 0.42, 0.3))
+	k.cyl("metal", Vector3(0, yr + 1.6, 0), 0.03, 0.03, 1.0, 5, Color(0.2, 0.2, 0.2))
+	k.obox("metal", Transform3D(Basis.IDENTITY, Vector3(0.15, yr + 2.45, 0)), Vector3(0.7, 0.25, 0.03), Color(0.2, 0.2, 0.2))
+	# hay bales and a trough out front
 	for i in 3:
-		_box(Vector3(1.1, 0.55, 0.6), hay, Vector3(-3.0 + i * 1.15, 0.28, 1.8), Vector3(0, randf() * 0.2, 0), root)
-	_box(Vector3(2.0, 0.5, 0.6), _wood_mat, Vector3(2.5, 0.25, -1.0), Vector3.ZERO, root)
-	# fence paddock
-	for i in 12:
-		var a := TAU * i / 12.0
-		_box(Vector3(0.15, 1.3, 0.15), _wood_mat, Vector3(cos(a) * 10.0 - 4.0, 0.65, sin(a) * 10.0 - 9.0), Vector3.ZERO, root)
-		_box(Vector3(5.2, 0.12, 0.1), _wood_mat, Vector3(cos(a + PI / 12.0) * 9.8 - 4.0, 1.0, sin(a + PI / 12.0) * 9.8 - 9.0), Vector3(0, -a - PI / 12.0 + PI / 2.0, 0), root)
+		k.box("flat", Vector3(-w * 0.5 + 0.8 + i * 1.2, 0.3, d * 0.5 + 1.6), Vector3(1.1, 0.55, 0.6), Color(0.78, 0.66, 0.35))
+	k.box("flat", Vector3(-w * 0.5 + 1.4, 0.85, d * 0.5 + 1.6), Vector3(1.1, 0.55, 0.6), Color(0.74, 0.62, 0.32))
+	k.box("wood", Vector3(w * 0.5 - 1.6, 0.35, d * 0.5 + 1.4), Vector3(2.2, 0.7, 0.7), Color(0.45, 0.32, 0.22))
+	k.box("flat", Vector3(w * 0.5 - 1.6, 0.66, d * 0.5 + 1.4), Vector3(2.0, 0.02, 0.5), Color(0.2, 0.35, 0.4), 0b000100)
+	# paddock to one side: posts and two rails
+	var px := -w * 0.5 - 9.0
+	var corners := [Vector2(px - 7, -6), Vector2(px + 7, -6), Vector2(px + 7, 8), Vector2(px - 7, 8)]
+	for i in 4:
+		var a: Vector2 = corners[i]
+		var b: Vector2 = corners[(i + 1) % 4]
+		var n := int(a.distance_to(b) / 2.4)
+		for j in n + 1:
+			var q := a.lerp(b, float(j) / n)
+			k.box("wood", Vector3(q.x, 0.65, q.y), Vector3(0.16, 1.3, 0.16), wood * 0.9)
+		var mid := (a + b) * 0.5
+		var ang := atan2(b.y - a.y, b.x - a.x)
+		for ry in [0.6, 1.1]:
+			k.obox("wood", Transform3D(Basis(Vector3.UP, -ang), Vector3(mid.x, ry, mid.y)), Vector3(a.distance_to(b), 0.1, 0.07), wood)
+	k.pop()
+	var mi := MeshInstance3D.new()
+	mi.mesh = k.commit()
+	root.add_child(mi)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(w, H, d)
+	cs.shape = bs
+	cs.position = Vector3(0, H * 0.5, 0)
+	body.add_child(cs)
+	root.add_child(body)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.75, 0.45)
 	lamp.light_energy = 1.2
 	lamp.omni_range = 9.0
-	lamp.position = Vector3(0, 2.8, 0)
+	lamp.position = Vector3(0, 2.8, d * 0.5 + 1.0)
 	root.add_child(lamp)
-	items.append({"poi": p, "node": root, "radius": 9.0, "prompt": "Stable"})
+	items.append({"poi": p, "node": root, "radius": 11.0, "prompt": "Stable"})
 
 
 func _npc(p: Dictionary, pos: Vector3) -> void:
@@ -205,6 +251,7 @@ func _shard(p: Dictionary, pos: Vector3) -> void:
 func _gate(p: Dictionary, pos: Vector3, tint: Color) -> void:
 	var root := Node3D.new()
 	_add(root, pos)
+	root.rotation.y = float(p.get("yaw", 0.0))
 	for sx in [-3.2, 3.2]:
 		var col := MeshInstance3D.new()
 		col.mesh = MeshFactory.stone_block(Vector3(1.4, 8.0, 1.4), hash(p.id) + int(sx), tint)
