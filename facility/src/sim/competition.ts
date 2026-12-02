@@ -79,7 +79,8 @@ export function enterCompetition(ctx: Ctx, id: number, discipline: Discipline = 
   changeFunds(ctx, -T.fee, `${T.name} ${D.name} entry: ${h.name}`);
   // pretty outfits give a tiny confidence boost and a chance at the Best Dressed rosette
   const worn = wornCount(h);
-  const myScore = performanceScore(h, discipline) + gaussian(ctx.rand) * 5 + worn * 0.6;
+  const brave = h.trait === 'brave' && discipline !== 'dressage' ? 2.5 : 0;
+  const myScore = performanceScore(h, discipline) + gaussian(ctx.rand) * 5 + worn * 0.6 + brave;
   const bestDressed = worn > 0 && ctx.rand() < Math.min(0.8, 0.3 + worn * 0.15);
   const bestDressedPrize = bestDressed ? Math.round(T.fee * 0.8 / 50) * 50 + 150 : 0;
   const rep = ctx.state.reputation;

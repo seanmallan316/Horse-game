@@ -28,6 +28,7 @@ export type TrainMode = 'lunge' | 'loop' | 'transitions' | 'course' | 'flatwork'
 export type VenuePref = 'auto' | VenueKind;
 export type Sex = 'mare' | 'stallion';
 export type CoatPattern = 'solid' | 'dapple';
+export type Trait = 'cheeky' | 'sleepy' | 'brave' | 'shy' | 'greedy' | 'cuddly';
 
 export interface Vec2 {
   x: number;
@@ -121,6 +122,14 @@ export interface Horse extends HorseSpec {
   outfit?: Outfit;
   /** game minute of the last happy nicker */
   nickerAt?: number;
+  /** personality (given once) */
+  trait?: Trait;
+  /** giving a riding lesson right now (lunging with a little rider) */
+  lesson?: boolean;
+  /** id of this horse's best friend (made by sharing a field) */
+  bestFriend?: number;
+  /** minutes grazed together, per other horse */
+  friendTime?: Record<number, number>;
 }
 
 export type StaffRole = 'groom' | 'trainer' | 'vet';
@@ -230,6 +239,12 @@ export interface GameState {
   photos?: { day: number; img: string }[];
   /** today's little jobs */
   jobs?: { day: number; list: { id: string; done: boolean }[] };
+  /** today's ride collectibles (indexes already found) */
+  rideItems?: { day: number; got: number[] };
+  /** day the last riding lesson was offered */
+  lessonDay?: number;
+  /** today's riding lesson, if any */
+  lesson?: { day: number; horseId: number; kids: number; phase: 'arrive' | 'ride' | 'leave'; since: number; prevPref: string } | null;
   /** first-play helper (Biscuit) progress: step index, or -1 when finished/skipped */
   tutorial?: number;
   seed: number;

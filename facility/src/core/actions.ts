@@ -378,7 +378,8 @@ export function careHorse(ctx: Ctx, id: number, kind: 'pet' | 'brush' | 'treat')
   const h = ctx.state.horses.find((x) => x.id === id);
   if (!h) return;
   if (kind === 'pet') {
-    h.morale = clamp(h.morale + 12, 0, 100);
+    // cuddly and shy horses love a cuddle even more
+    h.morale = clamp(h.morale + (h.trait === 'cuddly' || h.trait === 'shy' ? 18 : 12), 0, 100);
     bump(ctx, 'pets');
   } else if (kind === 'brush') {
     h.morale = clamp(h.morale + 8, 0, 100);

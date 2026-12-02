@@ -147,6 +147,8 @@ export class InputController {
 
   private onDown(e: PointerEvent): void {
     this.host.onUserGesture();
+    // while riding the camera follows the horse: no dragging the view around
+    if (document.querySelector('.ui-layer.riding')) return;
     try {
       this.host.canvas.setPointerCapture?.(e.pointerId);
     } catch {
@@ -321,8 +323,8 @@ export class InputController {
       this.keys.delete(k);
       return;
     }
-    // the care / dress-up screen has its own keys
-    if (document.querySelector('.ui-layer.caring')) return;
+    // the care / dress-up screen and ride mode have their own keys
+    if (document.querySelector('.ui-layer.caring, .ui-layer.riding')) return;
     this.keys.add(k);
     this.host.onUserGesture();
     switch (k) {

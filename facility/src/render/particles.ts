@@ -72,7 +72,7 @@ export class DustSystem {
     (this.material.uniforms.uLight.value as THREE.Color).copy(c).multiplyScalar(intensity);
   }
 
-  emit(x: number, y: number, z: number, n: number, kind: 'sand' | 'dirt' | 'water' | 'sparkle', strength = 1): void {
+  emit(x: number, y: number, z: number, n: number, kind: 'sand' | 'dirt' | 'water' | 'sparkle' | 'breath', strength = 1): void {
     for (let k = 0; k < n; k++) {
       const i = this.next;
       this.next = (this.next + 1) % this.count;
@@ -89,6 +89,13 @@ export class DustSystem {
         this.color.set(hue < 0.6 ? [1.6, 1.25, 0.45] : hue < 0.8 ? [1.5, 0.8, 1.1] : [0.8, 1.3, 1.6], i * 3);
         this.vel[i * 3 + 1] = 0.8 + Math.random() * 1.6;
         this.maxLife[i] = this.life[i] = 1.0 + Math.random() * 0.9;
+      } else if (kind === 'breath') {
+        // frosty breath: a soft white puff drifting forward and up
+        this.color.set([0.95, 0.97, 1.0], i * 3);
+        this.vel[i * 3] *= 0.4;
+        this.vel[i * 3 + 1] = 0.12 + Math.random() * 0.1;
+        this.vel[i * 3 + 2] *= 0.4;
+        this.maxLife[i] = this.life[i] = 1.1 + Math.random() * 0.5;
       } else if (kind === 'sand') this.color.set([0.86, 0.76, 0.6], i * 3);
       else if (kind === 'water') {
         this.color.set([0.82, 0.9, 0.98], i * 3);

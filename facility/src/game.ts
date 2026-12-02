@@ -5,7 +5,7 @@ import { checkConnectivity } from './core/actions';
 import type { Ctx } from './core/context';
 import { EventBus } from './core/events';
 import { mulberry32 } from './core/rng';
-import { clearSave, loadGame, loadSettings, saveGame, saveSettings } from './core/save';
+import { activeSlot, clearSave, loadGame, loadSettings, saveGame, saveSettings, setActiveSlot, slotInfos } from './core/save';
 import { createInitialState } from './core/state';
 import type { GameState, Settings, ToolId } from './core/types';
 import { GridIndex } from './grid/grid';
@@ -13,6 +13,8 @@ import { CameraRig } from './render/camera';
 import { HorseView } from './render/horseView';
 import { HeartPuffs } from './render/hearts';
 import { SeasonParticles, seasonState } from './world/seasons';
+import { patchForSnow, SeasonProps, setTrodden, snowCap } from './world/winter';
+import { LessonView } from './render/lessonView';
 import { checkJobs } from './core/jobs';
 import { Tutorial } from './ui/tutorial';
 import { speak } from './ui/speech';
@@ -116,6 +118,12 @@ export class Game {
   private seasonFx!: SeasonParticles;
   private season = seasonState(0);
   private seasonTimer = 0;
+  private seasonProps!: SeasonProps;
+  private lessons!: LessonView;
+  private lateWinter = false;
+  private breathT = 0;
+  private friendT = 0;
+  private coolSky = new THREE.Color('#8fa9e0');
   private tutorial!: Tutorial;
   private jobsTimer = 0;
   private lampLights: THREE.PointLight[] = [];
@@ -244,6 +252,18 @@ export class Game {
     this.ground = new GroundCover(this.ctx, this.preset.groundCover);
     this.scene.add(this.ground.group);
     this.decor = new WorldDecor();
+    this.lessons = new LessonView(this.ctx, (id) => this.horses.rigOf(id));
+    this.scene.add(this.lessons.group);
+    this.seasonProps = new SeasonProps(this.ctx);
+    this.scene.add(this.seasonProps.group);
+    // snow can settle on roofs, rails, trees and props (patched once; new buildings when built)
+    const snowPatch = (): void => {
+      patchForSnow(this.structures.root);
+      patchForSnow(this.veg.group);
+      patchForSnow(this.decor.group);
+    };
+    this.ctx.bus.on('structuresChanged', snowPatch);
+    window.setTimeout(snowPatch, 0);
     this.decor.barnRoute = (x, z) => {
       const barns = this.ctx.state.structures.filter((b) => b.kind === 'stable' || b.kind === 'breeding');
       if (!barns.length || this.careActive) return null;
@@ -356,11 +376,11 @@ export class Game {
         if (q === this.settings.quality) return;
         this.settings.quality = q;
         saveSettings(this.settings);
-        saveGame(this.ctx.state);
+        this.persist();
         location.reload();
       },
       saveNow: () => {
-        const ok = saveGame(this.ctx.state);
+        const ok = this.persist();
         this.ctx.bus.emit('toast', { text: ok ? S.toast.saved : S.toast.saveFail, kind: ok ? 'good' : 'bad' });
       },
       newGame: () => {
@@ -393,6 +413,7 @@ export class Game {
       },
       openCare: (id, mode) => this.openCare(id, mode),
       photoMode: () => void this.openPhoto(),
+      openRide: (id) => void this.openRide(id),
       restartTutorial: () => this.tutorial.start(true),
       setCalm: (v) => {
         this.settings.calmMotion = v;
@@ -467,13 +488,13 @@ export class Game {
     window.addEventListener('resize', () => this.resize());
     // never lose progress: save when the tab is hidden and every two minutes of play
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && !this.skipSave && !this.ctx.state.gameOver) saveGame(this.ctx.state);
+      if (document.hidden && !this.skipSave && !this.ctx.state.gameOver) this.persist();
     });
     window.setInterval(() => {
-      if (!this.skipSave && !this.ctx.state.gameOver) saveGame(this.ctx.state);
+      if (!this.skipSave && !this.ctx.state.gameOver) this.persist();
     }, 120_000);
     window.addEventListener('beforeunload', () => {
-      if (!this.skipSave && !this.ctx.state.gameOver) saveGame(this.ctx.state);
+      if (!this.skipSave && !this.ctx.state.gameOver) this.persist();
     });
     document.addEventListener('pointerdown', () => this.startAudio(), { once: false, capture: true });
     this.resize();
@@ -492,21 +513,35 @@ export class Game {
     } else {
       new StartScreen(container, {
         hasSave: !!loaded,
+        slots: slotInfos(),
+        active: activeSlot(),
+        onOpenSlot: (slot) => {
+          setActiveSlot(slot);
+          this.skipSave = true;
+          location.reload();
+        },
+        onDeleteSlot: (slot) => {
+          clearSave(slot);
+          if (slot === activeSlot()) this.skipSave = true;
+          location.reload();
+        },
         onFirstTap: () => this.startAudio(),
         onSettings: () => this.hud.openPanel('settings'),
         onPlay: () => {
+          this.started = true;
           this.setSpeed(1);
           this.ctx.bus.emit('toast', { text: S.toast.welcomeBack, kind: 'good' });
           if (state.gameOver) this.ctx.bus.emit('gameOver', undefined);
         },
-        onNewFarm: (mode) => {
-          if (loaded) {
+        onNewFarm: (mode, slot) => {
+          if (slot !== activeSlot() || loaded) {
+            setActiveSlot(slot);
             try {
               sessionStorage.setItem('meadowbrook.newMode', mode);
             } catch {
               /* ignore */
             }
-            clearSave();
+            clearSave(slot);
             this.skipSave = true;
             location.reload();
             return;
@@ -540,6 +575,34 @@ export class Game {
 
   private skipSave = false;
 
+  private thumbAt = -1e9;
+  private started = false;
+  private lastThumb: string | undefined;
+
+  /** Save the farm, with a small picture for the title screen's farm slots (refreshed now and then). */
+  private persist(): boolean {
+    // nothing to keep until a farm has actually been started from the title screen
+    if (!this.started) return false;
+    const now = performance.now();
+    if (now - this.thumbAt > 30_000 && this.frames > 5) {
+      this.thumbAt = now;
+      try {
+        this.post.render(0);
+        const src = this.renderer.domElement;
+        const c = document.createElement('canvas');
+        c.width = 160;
+        c.height = 100;
+        const sw = Math.min(src.width, src.height * 1.6);
+        const sh = sw / 1.6;
+        c.getContext('2d')!.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, 160, 100);
+        this.lastThumb = c.toDataURL('image/jpeg', 0.6);
+      } catch {
+        /* keep the old picture */
+      }
+    }
+    return saveGame(this.ctx.state, this.lastThumb);
+  }
+
   /** 1 normally, smaller with calm motion (fewer sparkles). */
   private fx(): number {
     return this.settings.calmMotion ? 0.35 : 1;
@@ -553,6 +616,7 @@ export class Game {
 
   /** Begin a brand-new farm (state is fresh): ready-made little farm or an empty field. */
   private startFarm(mode: 'little' | 'empty'): void {
+    this.started = true;
     if (mode === 'little') {
       buildLittleFarm(this.ctx);
       this.rig.focus(-2, -8);
@@ -671,6 +735,44 @@ export class Game {
       }
     }
     return best;
+  }
+
+  private ride: import('./ui/rideMode').RideMode | null = null;
+
+  /** "Go for a ride!" (its own chunk). */
+  private async openRide(id: number): Promise<void> {
+    const h = this.ctx.state.horses.find((x) => x.id === id);
+    if (!h || this.careActive || this.ride?.active) return;
+    const mod = await import('./ui/rideMode');
+    if (!mod.canRide(h)) {
+      this.hud.toast(S.ride.cant(h.name), 'bad');
+      return;
+    }
+    this.ride ??= new mod.RideMode({
+      ctx: this.ctx,
+      rig: this.rig,
+      scene: this.scene,
+      root: () => this.container.querySelector('.ui-layer') as HTMLElement,
+      setSpeed: (sp) => this.setSpeed(sp),
+      setRideHorse: (rid) => {
+        this.horses.rideId = rid;
+      },
+      horseRig: (hid) => this.horses.rigOf(hid),
+      sfx: (n, x, z) => this.sfx(n, x, z),
+      sparkle: (x, y, z, big) => this.sparkles.emit(x, y, z, Math.round((big ? 24 : 8) * this.fx()), 'sparkle', big ? 1.3 : 0.8),
+      dust: (x, z) => this.dust.emit(x, 0.1, z, 10, 'sand', 1.1),
+      confetti: () => this.hud.confetti(),
+      toast: (t) => this.hud.toast(t, 'good'),
+      calm: () => !!this.settings.calmMotion,
+      readAloud: () => this.settings.readAloud,
+    });
+    this.selectHorse(0);
+    this.hud.togglePanel(null);
+    this.ride.open(h);
+  }
+
+  get rideActive(): boolean {
+    return !!this.ride?.active;
   }
 
   get careActive(): boolean {
@@ -998,6 +1100,17 @@ export class Game {
     this.sparkles.update(realDt);
     this.hearts.update(realDt);
     this.tutorial.update(realDt);
+    this.lessons.update(realDt * (st.speed === 0 ? 0 : Math.min(st.speed, 2)));
+    // best friends grazing side by side: a little heart floats up between them now and then
+    this.friendT -= realDt;
+    if (this.friendT <= 0) {
+      this.friendT = 4;
+      for (const h of st.horses) {
+        const f = h.bestFriend && h.id < h.bestFriend ? st.horses.find((x) => x.id === h.bestFriend) : undefined;
+        if (!f || h.task !== 'grazing' || f.task !== 'grazing' || Math.hypot(h.x - f.x, h.z - f.z) > 4) continue;
+        this.hearts.emit((h.x + f.x) / 2, 2.1, (h.z + f.z) / 2, 1);
+      }
+    }
     this.jobsTimer -= realDt;
     if (this.jobsTimer <= 0 && !st.gameOver) {
       this.jobsTimer = 0.5;
@@ -1009,6 +1122,12 @@ export class Game {
 
     const w = st.weather;
     this.lighting.update(hourOf(st.minutes), this.rig.target, this.rig.distance, w.cloud, w.rain);
+    // snow: cool blue shade and a little less sun so white fields keep their shape
+    const snowNow = this.season.snow;
+    if (snowNow > 0.01) {
+      this.lighting.hemi.color.lerp(this.coolSky, 0.45 * snowNow);
+      this.lighting.sun.intensity *= 1 - 0.22 * snowNow;
+    }
     // seasons: in winter the rain falls as snow
     this.seasonTimer -= realDt;
     if (this.seasonTimer <= 0) {
@@ -1018,8 +1137,26 @@ export class Game {
       this.terrain.uniforms.uSnow.value = this.season.snow;
       setSeasonLeaves(this.season.leaf, this.season.leafK, this.season.evergreenSnow);
       this.horses.winter = this.season.snow > 0.4;
+      snowCap.value = this.season.snow;
+      setTrodden(this.season.snow);
+      const dayIn = Math.floor(st.minutes / 1440) % 7;
+      this.lateWinter = this.season.season === 'winter' && dayIn >= 3;
     }
     const sn = this.season;
+    this.seasonProps.update(realDt, sn.season, this.lateWinter, this.lighting.nightFactor);
+    // frosty breath puffs from horses in the cold
+    if (sn.snow > 0.4) {
+      this.breathT -= realDt;
+      if (this.breathT <= 0 && st.horses.length) {
+        this.breathT = 0.35;
+        const h = st.horses[Math.floor(Math.random() * st.horses.length)];
+        const p = this.horses.positionOf(h.id);
+        if (p && p.distanceTo(this.rig.target) < 45) {
+          const sc = this.horses.scaleOf(h.id);
+          this.dust.emit(p.x + Math.sin(h.heading) * 1.25 * sc, 1.65 * sc, p.z + Math.cos(h.heading) * 1.25 * sc, 2, 'breath', 0.3);
+        }
+      }
+    }
     const snowy = sn.fall === 'snow';
     this.rain.update(this.time, this.rig.target, snowy ? 0 : w.rain, this.rig.distance, this.lighting.hemi.color);
     const fallAmt = snowy ? 0.45 + w.rain * 0.55 : sn.fall === 'none' ? 0 : w.rain > 0.3 ? 0.2 : 0.7;
@@ -1035,7 +1172,7 @@ export class Game {
       setGroundWetness(w.wetness);
       setPathWetness(w.wetness);
     }
-    this.renderer.toneMappingExposure = this.lighting.exposure;
+    this.renderer.toneMappingExposure = this.lighting.exposure * (1 - 0.14 * this.season.snow);
     this.sky.mesh.position.copy(this.rig.camera.position);
     this.dust.setLight(this.lighting.sun.color, Math.min(1.1, 0.25 + this.lighting.sun.intensity * 0.1 + this.lighting.hemi.intensity * 0.15));
 

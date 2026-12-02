@@ -5,6 +5,8 @@ import { saveGame } from '../core/save';
 import { maybeTurnOut, startTraining, updateHorse } from '../horses/horseAI';
 import { isFullMoon, randomHorse, unicornSpec } from '../horses/horseData';
 import { announceUnlocks } from '../horses/wardrobe';
+import { traitOf, updateFriendships } from '../horses/personality';
+import { updateLessons } from './lessons';
 import { seasonOf } from '../world/seasons';
 import { dailyBreeding } from '../breeding/breeding';
 import { updateStaff } from '../staff/staffAI';
@@ -54,6 +56,9 @@ export class Simulation {
     for (const h of st.horses) {
       const happyBefore = h.morale;
       updateHorse(ctx, h, simSec, simMin);
+      const trait = traitOf(h);
+      if (trait === 'greedy') h.hunger = clamp(h.hunger + 0.012 * simMin, 0, 100);
+      if (trait === 'sleepy' && h.task === 'resting') h.energy = clamp(h.energy + 0.02 * simMin, 0, 100);
       maybeTurnOut(ctx, h, simMin);
       // good pasture turnout lifts spirits, parched paddocks wear them down
       h.morale = clamp(h.morale + pasture * 0.004 * simMin, 0, 100);
@@ -65,6 +70,8 @@ export class Simulation {
       }
     }
     for (const s of st.staff) updateStaff(ctx, s, simSec, simMin);
+    updateFriendships(ctx, simMin);
+    updateLessons(ctx, prevHour, hour);
     separate(ctx, simSec);
 
     // stall cleanliness decays (faster with a horse in it) and dirty stalls hurt morale

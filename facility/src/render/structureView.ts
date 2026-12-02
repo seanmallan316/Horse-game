@@ -126,6 +126,7 @@ export class StructureView {
 
   constructor(private ctx: Ctx) {
     this.root.add(this.pathRoot);
+    this.pathRoot.userData.noSnow = true;
     ctx.bus.on('structuresChanged', () => this.syncStructures());
     ctx.bus.on('pathsChanged', () => this.syncPaths());
     this.syncStructures();

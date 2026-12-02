@@ -9,6 +9,7 @@ import { DEFS, isVenue, PADDOCK_CAPACITY, PADDOCK_ROAM, stallLayout, WASH_SPOTS 
 import { figureFor, figurePoint, jumpPhase, MODE_INFO, modesFor, nearestS } from './venues';
 import { S } from '../ui/strings';
 import { bump } from '../core/progress';
+import { friendInField, traitOf } from './personality';
 
 export { structureById };
 export { lungeCenterLocal, LUNGE_RADIUS } from './venues';
@@ -245,7 +246,8 @@ function updateTraining(ctx: Ctx, h: Horse, simSec: number, simMin: number): voi
   const trainer = trainerAt(ctx, venue.id);
   h.advanced = !!trainer && trainer.skill >= 3;
   h.trainMinutes += simMin;
-  const modes = modesFor(kind, h.advanced);
+  // a riding lesson is lunging in the ring: the trainer holds the line, a little rider on board
+  const modes = h.lesson && kind === 'arena' ? (['lunge', 'lunge'] as const) : modesFor(kind, h.advanced);
   const mode = modes[Math.floor(h.trainMinutes / 25) % 2];
   if (mode !== h.trainMode || !figureFor(kind, h.trainMode, h.lane)) {
     h.trainMode = mode;
@@ -389,16 +391,30 @@ function updateGrazing(ctx: Ctx, h: Horse, simSec: number, simMin: number): void
   h.gait = 'idle';
   h.nextWander = (h.nextWander ?? 0) - simMin;
   if ((h.nextWander ?? 0) <= 0) {
-    h.nextWander = 10 + ctx.rand() * 30;
+    const trait = traitOf(h);
+    // personalities: cheeky horses never stand still for long, sleepy and shy ones potter about less
+    const pause = trait === 'cheeky' ? 0.45 : trait === 'sleepy' ? 1.9 : trait === 'shy' ? 1.3 : 1;
+    h.nextWander = (10 + ctx.rand() * 30) * pause;
     const r = ctx.rand();
+    const friend = friendInField(ctx, h);
     if (r < 0.12) {
       h.rollT = 0.001;
       bump(ctx, 'rolls');
+    } else if (friend && r < 0.75) {
+      // best friends graze side by side
+      const side = h.id < friend.id ? 1 : -1;
+      const p = { x: friend.x + Math.cos(friend.heading) * 1.7 * side, z: friend.z - Math.sin(friend.heading) * 1.7 * side };
+      const c = localToWorld(field, 0, 0);
+      const lim = PADDOCK_ROAM;
+      h.route = [{ x: Math.max(c.x - lim, Math.min(c.x + lim, p.x)), z: Math.max(c.z - lim, Math.min(c.z + lim, p.z)) }];
+      h.routeIdx = 0;
+      h.gait = 'walk';
     } else {
       h.route = [fieldPoint(ctx, field)];
       h.routeIdx = 0;
-      // sometimes a happy trot or a little canter
-      h.gait = r < 0.35 ? 'canter' : r < 0.6 ? 'trot' : 'walk';
+      // sometimes a happy trot or a little canter (cheeky horses love to show off)
+      const zoom = trait === 'cheeky' ? 0.35 : 0;
+      h.gait = r < 0.35 + zoom * 0.5 ? 'canter' : r < 0.6 + zoom ? 'trot' : 'walk';
     }
   }
 }

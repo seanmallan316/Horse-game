@@ -6,6 +6,7 @@ import type { Discipline, Horse, HorseSpec, HorseStats, Settings, StaffRole, Tie
 import { colorName, horseValue } from '../horses/horseData';
 import { MODE_INFO } from '../horses/venues';
 import { trainBlocker } from '../horses/horseAI';
+import { TRAIT_ICON, traitOf } from '../horses/personality';
 import { breedBlocker, breedingUnlocked } from '../breeding/breeding';
 import { inherit, phenotype } from '../breeding/genetics';
 import { DISCIPLINES, eligibility, performanceScore, TIERS } from '../sim/competition';
@@ -114,6 +115,15 @@ function badges(ctx: Ctx, h: Horse): string {
   return b.join('');
 }
 
+/** Personality chip (icon + word + what it means) and the best friend, if any. */
+function traitRow(ctx: Ctx, h: Horse): string {
+  const t = traitOf(h);
+  const friend = h.bestFriend ? ctx.state.horses.find((x) => x.id === h.bestFriend) : undefined;
+  return `<div class="trait-row"><span class="trait-chip t-${t}" title="${esc(S.traits.desc[t])}">${ICONS[TRAIT_ICON[t]] ?? ''}<b>${S.traits.name[t]}</b></span><span class="trait-desc">${S.traits.desc[t]}</span>${
+    friend ? `<span class="friend-chip">${ICONS.heart}${esc(S.traits.bestFriend(friend.name))}</span>` : ''
+  }</div>`;
+}
+
 const statGrid = (stats: HorseStats, cap?: HorseStats | null): string =>
   `<div class="stats">${STAT_KEYS.map((k) => statBlock(k, stats[k], cap?.[k])).join('')}</div>`;
 
@@ -156,12 +166,14 @@ export function renderRoster(ctx: Ctx, ui: UIState): string {
       <div class="card-top">${swatch(h)}<div><h3><button class="name-btn" data-act="rename" data-id="${h.id}" title="${S.naming.rename}" ${h.boarder ? 'disabled' : ''}>${esc(h.name)}</button> ${badges(ctx, h)}</h3><div class="meta">${colorName(h)} ${sexWord(h, baby)}${baby ? '' : ` · ${S.years(h.age)}`} · ${R.sessions(h.sessions)}${h.wins ? ` · ${R.wins(h.wins)}` : ''}</div></div>
       <span class="status ${cls}" data-status="${h.id}">${label}</span></div>
       ${h.boarder ? `<div class="owner">${R.visitor(esc(h.boarder.owner), fmtMoney(h.boarder.fee), round(h.boarder.satisfaction))}</div>` : ''}
+      ${traitRow(ctx, h)}
       ${statGrid(h.stats, h.potential)}
       <div class="care-grid four">${careBlock('energy', h.energy, `e${h.id}`)}${careBlock('tummy', 100 - h.hunger, `h${h.id}`)}${careBlock('happy', h.morale, `m${h.id}`)}${careBlock('legs', 100 - h.fatigue, `f${h.id}`)}</div>
       <div class="meta clean-row">${ICONS.broom} ${S.care.clean} <b data-m="c${h.id}">${clean === undefined ? '-' : round(clean)}</b>%</div>
       <div class="actions">
         <button class="btn gold" data-act="care" data-id="${h.id}" ${h.task === 'resting' || h.task === 'grazing' ? '' : 'disabled'}>${ICONS.heart}${S.cuddle.button}</button>
         <button class="btn gold" data-act="dress" data-id="${h.id}" ${h.task === 'resting' || h.task === 'grazing' ? '' : 'disabled'}>${ICONS.hanger}${S.wardrobe.button}</button>
+        <button class="btn gold" data-act="ride" data-id="${h.id}" ${(h.task === 'resting' || h.task === 'grazing') && h.growDays <= 0 && h.injuryDays <= 0 && !h.boarder && h.energy >= 20 ? '' : 'disabled'}>${ICONS.ride}${S.ride.button}</button>
         <button class="btn" data-act="feed" data-id="${h.id}" title="${fmtMoney(EXTRA_FEED_COST)}">${ICONS.carrot}${R.feed}</button>
         <button class="btn" data-act="rest" data-id="${h.id}">${ICONS.moon}${R.rest}</button>
         <button class="btn primary" data-act="train" data-id="${h.id}" ${trainBlocker(ctx, h) ? 'disabled' : ''}>${ICONS.bolt}${R.train}</button>

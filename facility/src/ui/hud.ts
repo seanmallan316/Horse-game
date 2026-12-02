@@ -58,6 +58,7 @@ export interface UIHost {
   setQuality(q: Settings['quality']): void;
   saveNow(): void;
   photoMode(): void;
+  openRide(id: number): void;
   restartTutorial(): void;
   newGame(): void;
   focusHorse(id: number): void;
@@ -495,6 +496,10 @@ export class HUD {
       case 'dress':
         this.host.openCare(id, 'dress');
         return;
+      case 'ride':
+        this.togglePanel(null);
+        this.host.openRide(id);
+        return;
       case 'rename':
         this.namePopup(id, false);
         return;
@@ -867,6 +872,7 @@ export class HUD {
   private stickerQueue: string[] = [];
   private stickerShowing = false;
   private stickerTimer = 0;
+  private stickerWaits = 0;
 
   /** New stickers pop one at a time, and wait until no card, show or care screen is in the way. */
   stickerPop(id: string): void {
@@ -891,6 +897,23 @@ export class HUD {
     const el = this.div('sticker-pop');
     el.innerHTML = `<div class="sticker big" style="--bg:${def.bg}">${ICONS[def.icon] ?? ICONS.star}</div><div><span class="lbl">${S.stickers.newOne}</span><b>${def.name}</b><span class="meta">${def.how}</span></div>`;
     this.root.appendChild(el);
+    // never cover Biscuit's pointing arrow or bubble: try the lower slot, otherwise wait a moment
+    if (this.overlapsHelper(el)) {
+      el.classList.add('alt');
+      if (this.overlapsHelper(el) && this.stickerWaits++ > 6) {
+        // waited long enough: show it and tuck the arrow away for these few seconds
+        this.root.classList.add('pop-quiet');
+        setTimeout(() => this.root.classList.remove('pop-quiet'), 4400);
+      } else if (this.overlapsHelper(el)) {
+        el.remove();
+        this.stickerQueue.unshift(def.id);
+        this.stickerShowing = false;
+        clearTimeout(this.stickerTimer);
+        this.stickerTimer = window.setTimeout(() => this.pumpStickers(), 900);
+        return;
+      }
+    }
+    this.stickerWaits = 0;
     this.confetti();
     this.host.sfx('star');
     if (this.host.settings.readAloud) speak(`${S.stickers.newOne} ${def.name}!`);
@@ -906,6 +929,18 @@ export class HUD {
       if (hiddenByCard) this.stickerQueue.unshift(def.id);
       this.pumpStickers();
     }, 4400);
+  }
+
+  /** Does this element overlap the tutorial helper (arrow or speech bubble)? */
+  private overlapsHelper(el: HTMLElement): boolean {
+    const r = el.getBoundingClientRect();
+    for (const sel of ['.biscuit-arrow', '.biscuit-bubble']) {
+      const h = this.root.querySelector<HTMLElement>(sel);
+      if (!h || h.offsetParent === null || getComputedStyle(h).display === 'none') continue;
+      const q = h.getBoundingClientRect();
+      if (r.left < q.right + 6 && r.right > q.left - 6 && r.top < q.bottom + 6 && r.bottom > q.top - 6) return true;
+    }
+    return false;
   }
 
   /** Gentle bedtime summary. */

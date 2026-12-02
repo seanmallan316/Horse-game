@@ -84,8 +84,12 @@ float gNoise(vec2 p){
   // seasons: spring green, autumn gold, winter snow (patchy at first, then a full blanket)
   diffuseColor.rgb *= uSeason;
   float snowN = gNoise(wp * 0.16) * 0.6 + gNoise(wp * 0.7) * 0.4;
-  float snowK = smoothstep(0.0, 0.25, uSnow + (snowN - 0.5) * 0.5) * min(0.9, uSnow * 1.15);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.9) * (0.92 + snowN * 0.12), snowK);
+  float snowK = smoothstep(0.0, 0.25, uSnow + (snowN - 0.5) * 0.5) * min(0.92, uSnow * 1.15);
+  // drifts: soft rolling brightness, cooler in the hollows, tiny glints here and there
+  float drift = gNoise(wp * 0.35 + 7.0) * 0.6 + gNoise(wp * 1.3) * 0.4;
+  vec3 snowC = mix(vec3(0.52, 0.58, 0.7), vec3(0.74, 0.78, 0.86), drift);
+  float glint = step(0.996, gHash(floor(wp * 9.0))) * 0.5;
+  diffuseColor.rgb = mix(diffuseColor.rgb, snowC + glint, snowK);
   // soft cloud shadows drifting across the fields
   {
     vec2 cq = wp * 0.014 + vec2(uTime * 0.022, uTime * 0.009);

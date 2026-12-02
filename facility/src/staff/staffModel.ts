@@ -16,6 +16,8 @@ export interface PersonLook {
   skin?: string;
   parts?: string[];
   wave?: boolean;
+  /** sitting astride (riding a horse) */
+  ride?: boolean;
   kid?: boolean;
 }
 
@@ -125,7 +127,17 @@ export class StaffModel implements PersonRig {
   }
 
   /** walking: whether moving; working: small gestures. dt in sim seconds. */
+  private seated = false;
+
+  /** Riding pose for the simple model: legs forward and apart. */
+  sitAstride(): void {
+    this.seated = true;
+    this.legs[0].rotation.set(-1.35, 0, 0.4);
+    this.legs[1].rotation.set(-1.35, 0, -0.4);
+  }
+
   update(dt: number, walking: boolean, working: boolean): void {
+    if (this.seated) return;
     this.amp += ((walking ? 1 : 0) - this.amp) * Math.min(1, dt * 6);
     if (walking) this.phase = (this.phase + dt * 1.15) % 1;
     const s = Math.sin(this.phase * Math.PI * 2);
@@ -148,6 +160,9 @@ export class StaffModel implements PersonRig {
 }
 
 const WAVE_Q = new THREE.Quaternion();
+const RIDE_Q = new THREE.Quaternion();
+const RIDE_X = new THREE.Vector3(1, 0, 0);
+const RIDE_Z = new THREE.Vector3(0, 0, 1);
 const WAVE_AXIS = new THREE.Vector3(0, 0, 1);
 const HAIR = ['#2b1d14', '#6b4226', '#c9a25a', '#1a1412', '#8a3b1c'];
 const SKIN = ['#e0b08c', '#c99772', '#a8754f', '#7a4f33', '#f0c8a8'];
@@ -163,7 +178,9 @@ export class GltfPerson implements PersonRig {
   private bucket: THREE.Object3D | null = null;
   private brush: THREE.Object3D | null = null;
   private arms: { bone: THREE.Object3D; rest: THREE.Quaternion; side: number }[] = [];
+  private legs: { bone: THREE.Object3D; rest: THREE.Quaternion; name: string }[] = [];
   private wave = false;
+  private ride = false;
   private waveT = Math.random() * 10;
 
   constructor(asset: CharacterAsset, role: StaffRole, seed: number, shirt?: string, look: PersonLook = {}) {
@@ -176,6 +193,7 @@ export class GltfPerson implements PersonRig {
       const ROLE_PARTS: Record<StaffRole, string[]> = { groom: ['hat'], trainer: ['cap'], vet: ['vet_coat', 'ponytail'] };
       if (['hat', 'cap', 'vet_coat', 'ponytail'].includes(nm)) n.visible = (look.parts ?? ROLE_PARTS[role]).includes(nm);
       if (nm === 'uarm_l' || nm === 'uarm_r') this.arms.push({ bone: n, rest: n.quaternion.clone(), side: nm === 'uarm_l' ? 1 : -1 });
+      if (['uleg_l', 'uleg_r', 'lleg_l', 'lleg_r'].includes(nm)) this.legs.push({ bone: n, rest: n.quaternion.clone(), name: nm });
       if (nm === 'prop_bucket') {
         this.bucket = n;
         n.visible = false;
@@ -205,6 +223,7 @@ export class GltfPerson implements PersonRig {
     for (const clip of asset.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
     this.play('idle');
     this.wave = !!look.wave;
+    this.ride = !!look.ride;
     this.root.scale.setScalar(look.kid ? 0.65 : 0.96 + (seed % 5) * 0.02);
   }
 
@@ -225,7 +244,23 @@ export class GltfPerson implements PersonRig {
     if (this.bucket) this.bucket.visible = carry;
     if (this.brush) this.brush.visible = brushing;
     for (const a of this.arms) a.bone.quaternion.copy(a.rest);
+    for (const l of this.legs) l.bone.quaternion.copy(l.rest);
     this.mixer.update(dt);
+    if (this.ride) {
+      // astride: thighs forward and apart, knees bent down along the horse's sides
+      for (const l of this.legs) {
+        const side = l.name.endsWith('_l') ? 1 : -1;
+        if (l.name.startsWith('u')) {
+          RIDE_Q.setFromAxisAngle(RIDE_X, -1.35);
+          l.bone.quaternion.premultiply(RIDE_Q);
+          RIDE_Q.setFromAxisAngle(RIDE_Z, 0.42 * side);
+          l.bone.quaternion.premultiply(RIDE_Q);
+        } else {
+          RIDE_Q.setFromAxisAngle(RIDE_X, 1.25);
+          l.bone.quaternion.multiply(RIDE_Q);
+        }
+      }
+    }
     if (this.wave && !walking) {
       // cheer: one arm (or both) up, waving side to side
       this.waveT += dt;
@@ -249,5 +284,6 @@ export function createPersonRig(role: StaffRole, seed: number, shirt?: string, l
   if (assets.person) return new GltfPerson(assets.person, role, seed, shirt, look);
   const m = new StaffModel(role, seed, shirt);
   if (look?.kid) m.root.scale.setScalar(0.65);
+  if (look?.ride) m.sitAstride();
   return m;
 }

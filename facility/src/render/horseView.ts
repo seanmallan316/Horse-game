@@ -134,6 +134,8 @@ export class HorseView {
   hoveredId = 0;
   /** horse in the care mini-game: animates even while the farm is paused */
   careId = 0;
+  /** horse being ridden by the player (saddled, animated while paused) */
+  rideId = 0;
   private munchUntil = new Map<number, number>();
 
   munch(id: number): void {
@@ -226,7 +228,11 @@ export class HorseView {
       v.model.root.position.set(h.x, 0.02 + lift - rollK * 0.55, h.z);
       v.model.root.rotation.y = h.heading;
       const munching = (this.munchUntil.get(h.id) ?? 0) > performance.now();
-      v.model.graze = munching || (h.task === 'grazing' && h.gait === 'idle' && roll === 0);
+      // personalities at home: greedy horses keep their nose in the manger, sleepy ones doze head-down
+      const hour = (this.ctx.state.minutes % 1440) / 60;
+      const atHome = h.task === 'resting' && h.id !== this.careId;
+      const nosy = atHome && ((h.trait === 'greedy' && h.hunger > 25) || (h.trait === 'sleepy' && (hour >= 20 || hour < 6 || h.energy < 55)));
+      v.model.graze = munching || nosy || (h.task === 'grazing' && h.gait === 'idle' && roll === 0);
       if (h.jumpT > 0 && v.lastJump === 0) this.onJump?.(h.x, h.z, false, true, h);
       if (h.jumpT === 0 && v.lastJump > 0.55) {
         // landed: rails stay up more often for nimble horses
@@ -256,8 +262,9 @@ export class HorseView {
         });
       }
       v.model.setTack(h.task === 'toArena' || h.task === 'training');
-      v.model.update(dt, h.gait, h.id === this.careId ? 1 : simScale);
+      v.model.update(dt, h.gait, h.id === this.careId || h.id === this.rideId ? 1 : simScale);
       if (h.id === this.careId) v.model.setTack(false);
+      if (h.id === this.rideId || h.lesson) v.model.setTack(true);
 
       const lunging = h.task === 'training' && h.trainMode === 'lunge' && h.routeIdx >= h.route.length && structureById(this.ctx, h.arenaId)?.kind === 'arena';
       v.trainer.visible = lunging;

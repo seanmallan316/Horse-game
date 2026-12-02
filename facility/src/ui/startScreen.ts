@@ -1,10 +1,16 @@
 import { S } from './strings';
-import { ICONS } from './icons';
+import { esc, ICONS } from './icons';
+import type { SlotInfo } from '../core/save';
 
 export interface StartHandlers {
   hasSave: boolean;
+  /** the three farm slots (null = empty) and which one is loaded */
+  slots: (SlotInfo | null)[];
+  active: number;
   onPlay(): void;
-  onNewFarm(mode: 'little' | 'empty'): void;
+  onNewFarm(mode: 'little' | 'empty', slot: number): void;
+  onOpenSlot(slot: number): void;
+  onDeleteSlot(slot: number): void;
   onSettings(): void;
   onFirstTap(): void;
 }
@@ -18,6 +24,22 @@ const HORSESHOE = `<svg class="logo-shoe" viewBox="0 0 64 64" aria-hidden="true"
 export class StartScreen {
   readonly el: HTMLElement;
   private tapped = false;
+  private target = 0;
+
+  private slotCards(): string {
+    const T = S.start;
+    return this.h.slots
+      .map((info, i) => {
+        const pic = info?.thumb ? `<img src="${info.thumb}" alt=""/>` : `<span class="slot-pic">${info ? ICONS.stable : ICONS.paddock}</span>`;
+        const body = info
+          ? `<b>${esc(info.name)}</b><span>${T.slotLine(info.day, info.horses)}</span>`
+          : `<b>${T.emptySlot}</b><span>${T.newHere}</span>`;
+        return `<div class="slot ${i === this.h.active ? 'on' : ''} ${info ? '' : 'empty'}"><button class="slot-main" data-slot="${i}" aria-label="${esc(info ? info.name : T.emptySlot)}">${pic}${body}</button>${
+          info ? `<button class="slot-del" data-del="${i}" aria-label="${T.del}" title="${T.del}">&times;</button>` : ''
+        }</div>`;
+      })
+      .join('');
+  }
 
   constructor(parent: HTMLElement, private h: StartHandlers) {
     this.el = document.createElement('div');
@@ -34,6 +56,7 @@ export class StartScreen {
       <div class="start-logo">${HORSESHOE}<div><h1>${S.gameShort}</h1><p>${S.gameSub}</p></div></div>
       <div class="start-menu">
         <button class="btn primary huge" data-s="play">${ICONS.play}${h.hasSave ? S.start.continue : S.start.play}</button>
+        <div class="slot-row">${this.slotCards()}</div>
         <button class="btn big" data-s="new">${ICONS.stable}${S.start.newFarm}</button>
         <button class="btn big" data-s="settings">${ICONS.gear}${S.start.settings}</button>
       </div>
@@ -52,7 +75,30 @@ export class StartScreen {
         this.h.onFirstTap();
       }
     });
+    this.target = this.h.active;
     this.el.addEventListener('click', (e) => {
+      const slotBtn = (e.target as HTMLElement).closest<HTMLElement>('[data-slot],[data-del]');
+      if (slotBtn) {
+        const menu = this.el.querySelector('.start-menu') as HTMLElement;
+        const choice = this.el.querySelector('.start-choice') as HTMLElement;
+        if (slotBtn.dataset.del !== undefined) {
+          const i = Number(slotBtn.dataset.del);
+          if (confirm(S.start.confirmDel(this.h.slots[i]?.name ?? ''))) this.h.onDeleteSlot(i);
+          return;
+        }
+        const i = Number(slotBtn.dataset.slot);
+        if (this.h.slots[i]) {
+          if (i === this.h.active) {
+            this.close();
+            this.h.onPlay();
+          } else this.h.onOpenSlot(i);
+        } else {
+          this.target = i;
+          menu.classList.add('hidden');
+          choice.classList.remove('hidden');
+        }
+        return;
+      }
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-s]');
       if (!b) return;
       const menu = this.el.querySelector('.start-menu') as HTMLElement;
@@ -65,6 +111,7 @@ export class StartScreen {
           } else this.pick('little');
           break;
         case 'new':
+          this.target = this.h.active;
           menu.classList.add('hidden');
           choice.classList.remove('hidden');
           break;
@@ -77,7 +124,7 @@ export class StartScreen {
           break;
         case 'little':
         case 'empty':
-          if (this.h.hasSave && !confirm(S.start.replace)) return;
+          if (this.h.slots[this.target] && !confirm(S.start.replace)) return;
           this.pick(b.dataset.s);
           break;
       }
@@ -86,7 +133,7 @@ export class StartScreen {
 
   private pick(mode: 'little' | 'empty'): void {
     this.close();
-    this.h.onNewFarm(mode);
+    this.h.onNewFarm(mode, this.target);
   }
 
   close(): void {
