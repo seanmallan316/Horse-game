@@ -117,7 +117,9 @@ export class CareGame {
     rig.rotateTo(yaw);
     // narrow portrait screens (phones) need to step back to fit the whole horse
     const aspect = this.host.canvas.clientWidth / Math.max(1, this.host.canvas.clientHeight);
-    this.dist = CARE_DIST * Math.max(1, 0.9 / aspect);
+    // fit the horse (about 3.4 m nose to tail) across narrow portrait screens, using the camera's real field of view
+    const hTan = Math.tan(THREE.MathUtils.degToRad(rig.camera.fov / 2)) * aspect;
+    this.dist = Math.max(CARE_DIST * (aspect < 1 ? 0.8 : 1), 1.75 / hTan);
     rig.setZoom(this.dist, true);
     this.hideOccluders(h, yaw);
     this.host.setCareHorse(h.id);
@@ -443,7 +445,8 @@ export class CareGame {
       this.floatIcon(ICONS.heart, x, y);
     }
     const before = this.progress.pet;
-    this.progress.pet = Math.min(1, this.progress.pet + d / 1400);
+    // the same amount of stroking on any screen size: about nine horse-lengths of strokes
+    this.progress.pet = Math.min(1, this.progress.pet + d / Math.max(300, this.pxPerMetre() * 9));
     if (Math.floor(before * 3) !== Math.floor(this.progress.pet * 3)) this.host.sfx('snort', this.horse!.x, this.horse!.z);
     if (this.progress.pet >= 1) this.complete('pet');
   }

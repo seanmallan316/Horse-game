@@ -541,3 +541,33 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
   Dress-up pieces (horn, flower crown, party hat, bow, blanket) and a simple saddle are built in code and
   attached to the Head / Neck_02 / Bone_001 bones when the GLB has no acc_* / tack nodes. The procedural toy horse
   (no-models fallback) is unchanged.
+
+## Polish round 10: charm & bonding
+
+* **Friendship hearts** (`core/bond.ts`): `Horse.bond` 0..100 (20 per heart, 0-5 hearts), daily cap 26. Grows from the
+  kid's own care: pet / brush (+6), treats (+3, favourite +7), rides over 12 s (+9), tap-and-hold petting in the
+  world (+1.5 per pulse; `input.ts` long-press repeats while held). The first bit of care fills the first heart.
+  `bondUp` event -> toast, heart burst, `heart_pop`. Hearts row + favourite treat on the horse card. Stickers
+  "Good Friends" (3 hearts), "Best Buddy" (5), "Postcard Fan" (5 postcards).
+* **Favourite treat**: carrot / apple / sugar cube (tray of three in the care game); the first favourite says
+  "X LOVES carrots!" and marks it in the tray from then on.
+* **3 / 5 hearts**: opening a 3+ heart horse's card calls it to its paddock gate (`callHorse` / `Horse.lure`);
+  5-heart horses follow the pointer / tap along the fence (`lureFollowers`, grazing AI walks to the clamped point).
+* **Life moments** (`HorseRig.setMoment`, director in `HorseView.life`): sleep at night in stalls / fields (and
+  after-lunch naps for sleepy horses) with a "z z z" sprite and the positional `sleep_breath` loop; shake after
+  a wash and when rain stops (`horse_shake`); best friends nuzzle (friend turned to the horse's left, facing it);
+  4+ heart horses sometimes play. Clips when the GLB has them, otherwise fallbacks (see the fix pass).
+* **Night lift**: moonlit blue key, brighter neutral fill, exposure 1.26, warm additive lamp pools under every
+  lantern (`render/lampPools.ts`, one draw call), dimmer petals at night.
+* **Postcards** (`ui/photoMode.ts`): 720x480 card (picture, frame charms, farm name, day + season, a stamp and an
+  optional sticker from the kid's collection), JPEG <= 60 KB, album of 24 in the save (oldest dropped if storage
+  is full). Preview with Save to device; full-screen Photo album from the Stickers screen (`stickerBook.openAlbum`:
+  page through with `page_turn`, save, throw away). `camera_click` on snap.
+* **Settings**: Reduce motion (no confetti, fewer particles, no swoops), Big text, Read aloud, Left-handed
+  (mirrored bottom bar, `html.left-handed`), all in localStorage.
+* **First 5 minutes**: a Playwright "kid" that only follows Biscuit and the Next hint found dead ends: Train while a
+  horse walked to the field said "busy" (now it turns round; while walking home / washing it trains on arrival,
+  `Horse.trainNext`), the naming card was hidden under the panel on phones, "Get more stars" gave nothing to tap
+  (Next now names today's jobs with where to tap, making friends, decorating or a ride), My Horses opens at the
+  horse the hint names, and the care close-up framed the horse tiny on phones (now fitted to the screen, petting
+  amount independent of screen size).

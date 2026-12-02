@@ -346,7 +346,7 @@ export class HUD {
         if (p === 'roster' && this.panel !== 'roster' && this.nextHorse && this.host.ctx.state.horses.some((h) => h.id === this.nextHorse)) {
           const id = this.nextHorse;
           this.host.selectHorse(id);
-          requestAnimationFrame(() => this.panelBody.querySelector(`[data-horse="${id}"]`)?.scrollIntoView({ block: 'start', behavior: this.host.settings.calmMotion ? 'auto' : 'smooth' }));
+          requestAnimationFrame(() => this.panelBody.querySelector(`[data-horse="${id}"]`)?.scrollIntoView({ block: 'start' }));
           return;
         }
         this.togglePanel(p);

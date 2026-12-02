@@ -672,6 +672,8 @@ export const S = {
       jumps: 'train in the Jumping Field',
     } as Record<string, string>,
     friend: (n: string) => `Make friends: tap ${n} for a cuddle`,
+    pretty: 'Make your farm pretty: Build, then Pretty',
+    ride: (n: string) => `Go for a ride on ${n}: My Horses, then Ride`,
     good: 'Everything looks great! Train for the weekend show',
   },
 

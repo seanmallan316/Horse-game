@@ -35,6 +35,11 @@ export function nextStep(ctx: Ctx, warnings: string[]): { text: string; icon: st
   }
   const friend = own.filter((h) => heartsOf(h) < 5 && (h.task === 'resting' || h.task === 'grazing')).sort((a, b) => (a.bond ?? 0) - (b.bond ?? 0))[0];
   if (friend && (friend.bondToday ?? 0) < 20) return { text: N.friend(friend.name), icon: 'heart', horse: friend.id };
+  // still something concrete: dress the farm up, or go for a ride
+  const decor = st.structures.filter((s) => ['bench', 'lamppost', 'flowerbed', 'bunting', 'pumpkins', 'trough'].includes(s.kind)).length;
+  if (decor < 6 && st.funds > 1500) return { text: N.pretty, icon: 'flowerbed' };
+  const rider = own.find((h) => h.task === 'resting' && h.growDays === 0 && h.energy > 40);
+  if (rider) return { text: N.ride(rider.name), icon: 'horse', horse: rider.id };
   if (st.rating < 3) return { text: N.stars, icon: 'star' };
   return { text: N.good, icon: 'shows' };
 }
