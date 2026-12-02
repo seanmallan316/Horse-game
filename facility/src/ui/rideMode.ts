@@ -108,7 +108,7 @@ export class RideMode {
     this.v = 0;
     this.host.setRideHorse(h.id);
     const rig = this.host.rig;
-    rig.minDist = 7;
+    rig.beginCloseUp(7);
     rig.lift = 1.6;
     rig.tiltGoal = this.host.calm() ? 0 : 0.35;
     rig.follow = () => (this.horse ? { x: this.horse.x, z: this.horse.z } : null);
@@ -170,10 +170,7 @@ export class RideMode {
     }
     const rig = this.host.rig;
     rig.follow = null;
-    rig.lift = 0;
-    rig.tiltGoal = 0;
-    rig.minDist = this.prev.minDist;
-    rig.setZoom(Math.max(rig.minDist, 30), true);
+    rig.endCloseUp();
     this.host.setRideHorse(0);
     this.host.setSpeed(this.prev.speed || 1);
     this.horse = null;

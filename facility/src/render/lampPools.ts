@@ -49,7 +49,7 @@ export class LampPools {
     for (const l of lamps) {
       if (n >= MAX) break;
       // taller lamps throw a wider, softer pool
-      const r = THREE.MathUtils.clamp(2.2 + l.y * 1.1, 2.6, 6.5);
+      const r = THREE.MathUtils.clamp(1.4 + l.y * 0.55, 1.8, 3.4);
       this.p.set(l.x, 0.05, l.z);
       this.s.set(r * 2, 1, r * 2);
       this.m.compose(this.p, this.q, this.s);
@@ -61,7 +61,7 @@ export class LampPools {
 
   update(night: number, strength = 1): void {
     const mat = this.mesh.material as THREE.MeshBasicMaterial;
-    mat.opacity = THREE.MathUtils.smoothstep(night, 0.35, 0.9) * 0.42 * strength;
+    mat.opacity = THREE.MathUtils.smoothstep(night, 0.35, 0.9) * 0.3 * strength;
     this.mesh.visible = mat.opacity > 0.01 && this.mesh.count > 0;
   }
 

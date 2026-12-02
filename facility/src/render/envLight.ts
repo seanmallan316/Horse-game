@@ -39,6 +39,6 @@ export class EnvLight {
     this.target?.dispose();
     this.target = rt;
     this.scene.environment = rt.texture;
-    this.scene.environmentIntensity = 0.45 - 0.13 * night;
+    this.scene.environmentIntensity = 0.45 - 0.07 * night;
   }
 }

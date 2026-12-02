@@ -62,7 +62,8 @@ export function planOutbound(ctx: Ctx, h: Horse): RoutePlan | string {
 }
 
 export function startTraining(ctx: Ctx, h: Horse, manual: boolean): boolean {
-  if (h.task === 'grazing') {
+  // still walking out to the field: turn round and go and train instead
+  if (h.task === 'grazing' || (h.task === 'toPasture' && h.pastureId)) {
     // fetch the horse straight from the field
     const field = structureById(ctx, h.pastureId ?? 0);
     const plan = planOutbound(ctx, h);
@@ -84,6 +85,12 @@ export function startTraining(ctx: Ctx, h: Horse, manual: boolean): boolean {
     }
   }
   if (h.task !== 'resting') {
+    // walking home or being washed: never a dead button, train as soon as the horse is back
+    if (manual && (h.task === 'toStall' || h.task === 'toWash' || h.task === 'washing')) {
+      h.trainNext = true;
+      ctx.bus.emit('toast', { text: S.toast.trainSoon(h.name), kind: 'info' });
+      return false;
+    }
     if (manual) ctx.bus.emit('toast', { text: S.toast.busy(h.name), kind: 'info' });
     return false;
   }
@@ -545,6 +552,10 @@ export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number):
         h.route = [];
         h.routeIdx = 0;
         ctx.bus.emit('horseUpdated', h);
+        if (h.trainNext) {
+          h.trainNext = false;
+          if (startTraining(ctx, h, false)) ctx.bus.emit('toast', { text: S.toast.offToTrain(h.name), kind: 'info' });
+        }
       }
       break;
     }

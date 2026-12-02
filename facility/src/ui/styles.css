@@ -956,3 +956,38 @@ html.big-buttons .ride-jump { width: 140px; height: 140px; }
 .hearts-row .fav-chip .ico { width: 20px; height: 20px; }
 .hearts-row .meta { font-size: 12.5px; }
 .hearts-row .heart-bar { display: inline-block; width: 64px; height: 9px; margin: 0; }
+/* round 10: left-handed players get the bottom bar mirrored */
+html.left-handed #toolbar { flex-direction: row-reverse; }
+html.left-handed #toolbar .tool-sep { order: 0; }
+/* round 10: postcards and the Photo album */
+.photo-stickers { display: flex; gap: 5px; max-width: 360px; overflow-x: auto; scrollbar-width: none; }
+.photo-st { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--bg, #fff); display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; font-weight: 800; color: var(--ink-soft); }
+.photo-st .ico { width: 26px; height: 26px; }
+.photo-st.on { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink); }
+.postcard-preview { position: absolute; inset: 0; background: rgba(40, 28, 18, 0.55); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: auto; padding: 16px; z-index: 3; }
+.postcard-preview img { max-width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 170px); border-radius: 18px; box-shadow: var(--shadow); transform: rotate(-1.5deg); animation: pc-in 0.5s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.pc-actions, .av-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+@keyframes pc-in { from { transform: scale(0.6) rotate(-8deg); opacity: 0; } }
+.calm .postcard-preview img { animation: none; }
+.album-open { width: 100%; justify-content: center; margin-bottom: 10px; }
+button.polaroid { font: inherit; color: inherit; cursor: pointer; text-align: center; }
+.polaroid .pc-cap { display: block; font-size: 12px; margin-top: 3px; }
+.album-viewer { position: absolute; inset: 0; z-index: 60; background: rgba(40, 28, 18, 0.6); display: flex; align-items: center; justify-content: center; padding: 12px; pointer-events: auto; }
+.av-card { background: var(--cream); border: 3px solid var(--ink); border-radius: 24px; box-shadow: var(--shadow); padding: 14px 16px 16px; max-width: min(860px, calc(100vw - 24px)); width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.av-card h2 { margin: 0; font-family: var(--display); font-weight: 600; display: flex; align-items: center; gap: 8px; font-size: 22px; }
+.av-card h2 .meta { margin-left: auto; font-family: inherit; font-size: 15px; }
+.av-page { display: flex; align-items: center; gap: 8px; }
+.av-img { flex: 1; min-width: 0; max-height: calc(100vh - 220px); object-fit: contain; border-radius: 14px; box-shadow: var(--shadow-sm); }
+.av-img.from-right { animation: av-r 0.35s ease-out; }
+.av-img.from-left { animation: av-l 0.35s ease-out; }
+@keyframes av-r { from { transform: translateX(40px) rotate(2deg); opacity: 0.3; } }
+@keyframes av-l { from { transform: translateX(-40px) rotate(-2deg); opacity: 0.3; } }
+.calm .av-img { animation: none !important; }
+.av-nav { font-size: 30px; line-height: 1; min-width: 52px; justify-content: center; }
+@media (max-width: 520px) {
+  .av-nav { min-width: 40px; padding: 6px; }
+  .av-card { padding: 10px; }
+  .photo-stickers { max-width: calc(100vw - 80px); }
+}
+/* round 10: cards (naming a new horse, letters, results) always sit above the open panel */
+.modal-wrap { z-index: 45; }

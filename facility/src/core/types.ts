@@ -159,6 +159,8 @@ export interface Horse extends HorseSpec {
   /** favourite treat, and whether the kid has found it out yet */
   favTreat?: 'carrot' | 'apple' | 'sugar';
   favKnown?: boolean;
+  /** the kid asked for training while the horse was busy: go as soon as it is back in its stall */
+  trainNext?: boolean;
   /** a 3- or 5-heart horse walking over to the kid (world point, until game minute) */
   lure?: { x: number; z: number; until: number; gate?: boolean };
 }
@@ -301,4 +303,6 @@ export interface Settings {
   textSize?: 'normal' | 'big';
   /** bigger buttons for little hands */
   bigButtons?: boolean;
+  /** left-handed: the bottom bar is mirrored (most-used buttons on the left) */
+  leftHanded?: boolean;
 }

@@ -9,6 +9,30 @@ import { assets } from '../assets/assets';
 import { createPersonRig } from '../staff/staffModel';
 import { lungeCenterLocal, structureById } from '../horses/horseAI';
 import { FOAL_GROW_DAYS } from '../core/constants';
+import { heartsOf } from '../core/bond';
+
+let zzzTex: THREE.CanvasTexture | null = null;
+/** a little "z z z" for sleeping horses (one shared texture) */
+function zzzTexture(): THREE.CanvasTexture {
+  if (zzzTex) return zzzTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  g.font = '700 40px Fredoka, Nunito, sans-serif';
+  g.textAlign = 'center';
+  g.lineWidth = 7;
+  g.strokeStyle = '#2b2350';
+  g.fillStyle = '#f3f0ff';
+  for (const [t, x, y, s] of [['z', 34, 104, 0.75], ['z', 64, 72, 0.95], ['Z', 98, 40, 1.15]] as [string, number, number, number][]) {
+    g.font = `700 ${Math.round(40 * s)}px Fredoka, Nunito, sans-serif`;
+    g.strokeText(t, x, y);
+    g.fillText(t, x, y);
+  }
+  zzzTex = new THREE.CanvasTexture(c);
+  zzzTex.colorSpace = THREE.SRGBColorSpace;
+  return zzzTex;
+}
 
 interface HorseVis {
   horse: Horse;
@@ -20,6 +44,12 @@ interface HorseVis {
   hoverK: number;
   sig: string;
   sparkleT: number;
+  /** life moments: seconds to the next "play" check, shook after this wash, nuzzling until (ms) */
+  lifeT: number;
+  shook: boolean;
+  shakeAt: number;
+  nuzzleUntil: number;
+  zzz: THREE.Sprite | null;
 }
 
 export interface FootfallInfo {
@@ -141,6 +171,103 @@ export class HorseView {
   munch(id: number): void {
     this.munchUntil.set(id, performance.now() + 1600);
   }
+
+  /** a moment of affection while being petted */
+  nuzzleKid(id: number): void {
+    const v = this.vis.get(id);
+    if (v && v.model.moment !== 'sleep') v.nuzzleUntil = Math.max(v.nuzzleUntil, performance.now() + 1800);
+  }
+
+  /** a life moment just started: (horse, moment) for sounds */
+  onMoment: ((h: Horse, m: string) => void) | null = null;
+  private prevRain = 0;
+  /** horses near the camera that are asleep (for the soft breathing loop) */
+  readonly sleepers: Horse[] = [];
+
+  /** Sleep at night, shake after a wash or rain, play when very happy, nuzzle best friends. */
+  private life(v: HorseVis, dt: number, simScale: number, hour: number, rainStopped: boolean): void {
+    const h = v.horse;
+    const st = this.ctx.state;
+    const busy = h.id === this.careId || h.id === this.rideId || !!h.lesson || h.jumpT > 0 || (h.rollT ?? 0) > 0;
+    const now = performance.now();
+    // sleep: lying down at night in the stall or out in a field (sleepy horses also nap after lunch)
+    const night = hour >= 21 || hour < 5.5;
+    const nap = h.trait === 'sleepy' && hour >= 13 && hour < 14.5 && h.task === 'resting';
+    const sleep = !busy && h.gait === 'idle' && (h.task === 'resting' || h.task === 'grazing') && (night || nap) && !h.lure;
+    if (sleep) {
+      if (v.model.moment !== 'sleep') v.model.setMoment('sleep');
+      this.sleepers.push(h);
+    } else if (v.model.moment === 'sleep') v.model.setMoment('');
+    this.zzz(v, v.model.moment === 'sleep', dt);
+    if (sleep || busy) return;
+    // shake: right after a wash, and when the rain stops (horses outside)
+    if (h.task === 'washing' && h.washMinutes < 4 && !v.shook) {
+      v.shook = true;
+      v.shakeAt = now + 300;
+    }
+    if (h.task !== 'washing' && h.task !== 'toStall') v.shook = false;
+    if (rainStopped && (h.task === 'grazing' || h.task === 'training')) v.shakeAt = now + 600 + Math.random() * 5000;
+    if (v.shakeAt && now >= v.shakeAt && h.gait === 'idle') {
+      v.shakeAt = 0;
+      this.start(v, 'shake');
+      return;
+    }
+    // nuzzle: when being petted, or with a best friend grazing close by
+    if (v.nuzzleUntil > now && h.gait === 'idle') {
+      if (v.model.moment !== 'nuzzle') this.start(v, 'nuzzle');
+      return;
+    }
+    if (v.model.moment === 'nuzzle') v.model.setMoment('');
+    if (simScale <= 0 || h.task !== 'grazing' || h.gait !== 'idle' || v.model.moment) return;
+    v.lifeT -= dt * Math.min(simScale, 3);
+    if (v.lifeT > 0) return;
+    v.lifeT = 14 + Math.random() * 26;
+    const f = h.bestFriend ? this.vis.get(h.bestFriend) : undefined;
+    const fh = f?.horse;
+    if (f && fh && fh.task === 'grazing' && fh.gait === 'idle' && !f.model.moment && Math.random() < 0.55) {
+      const d = Math.hypot(fh.x - h.x, fh.z - h.z);
+      if (d > 0.9 && d < 3.2) {
+        // the nuzzle clip curls the neck to the horse's LEFT: turn so the friend stands on that side, facing us
+        h.heading = Math.atan2(-(fh.z - h.z), fh.x - h.x);
+        fh.heading = Math.atan2(h.x - fh.x, h.z - fh.z);
+        v.nuzzleUntil = now + 4000;
+        st.today && (st.today.nuzzles = (st.today.nuzzles ?? 0) + 1);
+        this.onMoment?.(h, 'nuzzle');
+        return;
+      }
+    }
+    // very happy horses (4+ hearts) sometimes buck and play
+    if (heartsOf(h) >= 4 && Math.random() < 0.45) this.start(v, 'play');
+  }
+
+  private start(v: HorseVis, m: 'shake' | 'play' | 'nuzzle'): void {
+    v.model.setMoment(m);
+    this.onMoment?.(v.horse, m);
+  }
+
+  private zzz(v: HorseVis, on: boolean, dt: number): void {
+    if (!on) {
+      if (v.zzz) v.zzz.visible = false;
+      return;
+    }
+    if (!v.zzz) {
+      v.zzz = new THREE.Sprite(new THREE.SpriteMaterial({ map: zzzTexture(), transparent: true, depthWrite: false, fog: false }));
+      v.zzz.renderOrder = 6;
+      this.root.add(v.zzz);
+    }
+    const z = v.zzz;
+    z.visible = true;
+    z.userData.t = ((z.userData.t as number) ?? Math.random() * 3) + dt;
+    const t = ((z.userData.t as number) % 3) / 3;
+    const h = v.horse;
+    const sc = v.model.root.scale.x;
+    // above the head of a lying horse (head forward of the body centre)
+    const fx = Math.sin(h.heading) * 0.75 * sc;
+    const fz = Math.cos(h.heading) * 0.75 * sc;
+    z.position.set(h.x + fx, (1.35 + t * 0.55) * sc, h.z + fz);
+    z.scale.setScalar(0.9 * sc * (0.8 + t * 0.3));
+    (z.material as THREE.SpriteMaterial).opacity = Math.sin(t * Math.PI) * 0.95;
+  }
   private tmp = new THREE.Vector3();
 
   constructor(private ctx: Ctx) {
@@ -188,7 +315,7 @@ export class HorseView {
       line.visible = false;
       line.frustumCulled = false;
       this.root.add(model.root, trainer, line);
-      const v: HorseVis = { horse: h, model, trainer, trainerRig, line, lastJump: 0, hoverK: 0, sig: lookSig(h), sparkleT: Math.random() };
+      const v: HorseVis = { horse: h, model, trainer, trainerRig, line, lastJump: 0, hoverK: 0, sig: lookSig(h), sparkleT: Math.random(), lifeT: 8 + Math.random() * 20, shook: false, shakeAt: 0, nuzzleUntil: 0, zzz: null };
       model.onFootfall = (_leg, front) => {
         if (!this.onFootfall) return;
         const hh = v.horse;
@@ -202,6 +329,10 @@ export class HorseView {
       this.root.remove(v.model.root, v.trainer, v.line);
       v.model.dispose();
       v.trainerRig?.dispose();
+      if (v.zzz) {
+        v.zzz.removeFromParent();
+        (v.zzz.material as THREE.Material).dispose();
+      }
       v.line.geometry.dispose();
       (v.line.material as THREE.Material).dispose();
       this.vis.delete(id);
@@ -215,13 +346,19 @@ export class HorseView {
       if (!r.visible || !r.parent) continue;
       const sc = r.scale.x;
       const k = Math.max(0.45, Math.min(1, 1 - (r.position.y - 0.02) * 0.5));
-      push(r.position.x, 0, r.position.z, 0.95 * sc * k, 2.2 * sc * k, r.rotation.y);
+      const lying = v.model.moment === 'sleep' ? 1.55 : 1;
+      push(r.position.x, 0, r.position.z, 0.95 * sc * k * lying, 2.2 * sc * k * (lying > 1 ? 1.1 : 1), r.rotation.y);
       if (v.trainer.visible && v.trainer.parent) push(v.trainer.position.x, 0, v.trainer.position.z, 0.6, 0.6, 0);
     }
   }
 
   update(dt: number, simScale: number): void {
     horseFx.uTime.value += dt;
+    const lifeHour = (this.ctx.state.minutes % 1440) / 60;
+    const rain = this.ctx.state.weather.rain;
+    const rainStopped = this.prevRain > 0.3 && rain < 0.06;
+    if (rain > 0.3 || rain < 0.06) this.prevRain = rain;
+    this.sleepers.length = 0;
     for (const v of this.vis.values()) {
       const h = v.horse;
       const cosy = this.winter && !h.outfit?.blanket && !h.outfit?.tack;
@@ -284,7 +421,8 @@ export class HorseView {
           }
         });
       }
-      v.model.setTack(h.task === 'toArena' || h.task === 'training');
+      this.life(v, dt, simScale, lifeHour, rainStopped);
+      v.model.setTack((h.task === 'toArena' || h.task === 'training') && v.model.moment !== 'sleep');
       v.model.update(dt, h.gait, h.id === this.careId || h.id === this.rideId ? 1 : simScale);
       if (h.id === this.careId) v.model.setTack(false);
       if (h.id === this.rideId || h.lesson) v.model.setTack(true);

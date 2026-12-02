@@ -40,7 +40,7 @@ const STEPS: Step[] = [
   {
     id: 'train',
     targets: ['[data-act="train"]:not([disabled])', '[data-panel="roster"]'],
-    done: (c) => (counters(c).sessions ?? 0) > 0 || c.state.horses.some((h) => h.task === 'toArena' || h.task === 'training'),
+    done: (c) => (counters(c).sessions ?? 0) > 0 || c.state.horses.some((h) => h.task === 'toArena' || h.task === 'training' || h.trainNext),
   },
 ];
 

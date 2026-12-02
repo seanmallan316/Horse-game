@@ -3,7 +3,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { CANTER_SPEED, TROT_SPEED, WALK_SPEED } from '../core/constants';
 import type { Gait, Outfit } from '../core/types';
 import type { CharacterAsset } from '../assets/assets';
-import type { HorseLook, HorseRig } from './horseModel';
+import { MOMENT_SECONDS, type HorseLook, type HorseRig, type Moment } from './horseModel';
 import { addRim, rimFor } from '../render/rim';
 import { PROPORTIONS, typeOf } from './breeds';
 import { mergeSkinned, disposeOwned } from '../render/colorMerge';
@@ -224,6 +224,8 @@ export class GltfHorse implements HorseRig {
   private legBones: THREE.Bone[] = [];
   private prop = PROPORTIONS.riding;
   private trickT = 0;
+  moment: Moment | '' = '';
+  private momentT = 0;
   private fid = { t: Math.random() * 10, swish: 0, swishAt: 2 + Math.random() * 4, turn: 0, turnDir: 1, turnAt: 3 + Math.random() * 5 };
 
   constructor(asset: CharacterAsset, look: HorseLook) {
@@ -291,8 +293,41 @@ export class GltfHorse implements HorseRig {
     this.setOutfit(look.outfit);
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of asset.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
+    // one-shot life moments hold their last frame until we crossfade back to idle
+    for (const n of ['shake', 'play']) {
+      const a = this.actions.get(n);
+      if (a) {
+        a.setLoop(THREE.LoopOnce, 1);
+        a.clampWhenFinished = true;
+      }
+    }
     this.play('idle', 0);
     this.applyBreed(look);
+  }
+
+  setMoment(m: Moment | ''): void {
+    if (m === this.moment) return;
+    this.moment = m;
+    this.momentT = 0;
+  }
+
+  /** length of a moment's clip (seconds) */
+  private momentLen(m: Moment): number {
+    return this.actions.get(m)?.getClip().duration || MOMENT_SECONDS[m];
+  }
+
+  /** bone-level stand-ins when the GLB has no clip for a moment */
+  private momentFallback(): void {
+    const m = this.moment;
+    if (!m || this.actions.has(m)) return;
+    const t = this.momentT;
+    const env = Math.sin(Math.min(1, t / MOMENT_SECONDS[m]) * Math.PI);
+    if (m === 'shake') this.turnBone('body', AX_Z, Math.sin(t * 34) * 0.09 * env);
+    else if (m === 'nuzzle') {
+      const k = Math.min(1, t * 2);
+      this.turnBone('neck', AX_Y, 0.4 * k);
+      this.turnBone('head', AX_Y, 0.25 * k);
+    }
   }
 
   private play(name: string, fade: number): void {
@@ -624,10 +659,20 @@ export class GltfHorse implements HorseRig {
       return;
     }
     this.model.rotation.x *= 0.8;
-    const want = gait === 'idle' ? (this.graze && this.actions.has('graze') ? 'graze' : 'idle') : gait;
+    // life moments only while standing still; walking off ends shake / play / nuzzle
+    if (gait !== 'idle' && this.moment && this.moment !== 'sleep') this.moment = '';
+    const m = gait === 'idle' ? this.moment : '';
+    if (m) {
+      this.momentT += dt * Math.max(scale, 0.25);
+      if ((m === 'shake' || m === 'play') && this.momentT >= this.momentLen(m)) this.moment = '';
+    }
+    const mClip = m && this.moment && this.actions.has(m) ? m : '';
+    const sleepless = m === 'sleep' && !mClip; // no clip: doze with the head low
+    const want = gait === 'idle' ? (mClip || ((this.graze || sleepless) && this.actions.has('graze') ? 'graze' : 'idle')) : gait;
     if (want !== this.currentName || gait !== this.gaitNow) {
       this.gaitNow = gait;
-      this.play(want, 0.3);
+      // lying down and getting up are slow; everything else blends quickly
+      this.play(want, want === 'sleep' || this.currentName === 'sleep' ? 1.2 : 0.3);
     }
     if (this.current) {
       this.current.paused = false;
@@ -635,11 +680,12 @@ export class GltfHorse implements HorseRig {
         const dur = this.current.getClip().duration || 1;
         // one clip cycle covers one stride: rate = ground speed / stride length * cycle length
         this.current.timeScale = (SPEED[gait] / this.stride[gait]) * dur;
-      } else this.current.timeScale = 1;
+      } else this.current.timeScale = sleepless ? 0.25 : 1;
     }
-    this.mixer.update(dt * scale);
+    this.mixer.update(dt * Math.max(scale, m === 'sleep' ? 0.5 : 0));
     this.scaleBones();
-    if (scale > 0 && !this.trickName) this.fidget(dt * Math.min(scale, 1.5), gait === 'idle' && !this.graze);
+    if (scale > 0 && !this.trickName && !m) this.fidget(dt * Math.min(scale, 1.5), gait === 'idle' && !this.graze);
+    this.momentFallback();
     this.applyTrick(dt);
     if (gait !== 'idle' && this.current && this.onFootfall) {
       const dur = this.current.getClip().duration || 1;

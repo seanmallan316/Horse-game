@@ -136,7 +136,7 @@ export class ShowScene {
       cancelAnimationFrame(this.raf);
       this.cleanup();
       rig.follow = null;
-      rig.minDist = prev.minDist;
+      rig.endCloseUp();
       rig.focus(prev.target.x, prev.target.z);
       rig.setZoom(prev.dist, true);
       rig.rotateTo(prev.yaw);
@@ -145,7 +145,7 @@ export class ShowScene {
     };
     (ov.querySelector('.show-skip') as HTMLElement).addEventListener('click', finish);
     this.host.sfx('cheer');
-    rig.minDist = 9;
+    rig.beginCloseUp(9);
     // look straight across the ring from the near side, framing the horse and the crowd behind it
     const lookAt = W(0, far * 2);
     rig.rotateTo(face);
@@ -277,7 +277,7 @@ export class ShowScene {
     this.host.uiRoot().classList.add('showing');
     this.overlay = ov;
     rig.follow = null;
-    rig.minDist = 9;
+    rig.beginCloseUp(9);
     rig.focus(centre.x, centre.z);
     rig.rotateTo(face);
     rig.setZoom(19, true);
@@ -293,7 +293,7 @@ export class ShowScene {
       finished = true;
       cancelAnimationFrame(this.raf);
       this.cleanup();
-      rig.minDist = prev.minDist;
+      rig.endCloseUp();
       rig.focus(prev.target.x, prev.target.z);
       rig.setZoom(prev.dist, true);
       rig.rotateTo(prev.yaw);

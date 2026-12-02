@@ -11,7 +11,7 @@ import type { GameState, Horse, Settings, ToolId } from './core/types';
 import { addBond, BOND_GAIN, heartsOf } from './core/bond';
 import { callHorse, nearPaddock, paddockGate } from './horses/horseAI';
 import { GridIndex } from './grid/grid';
-import { CameraRig } from './render/camera';
+import { CameraRig, FARM_DEFAULT_DIST } from './render/camera';
 import { HorseView } from './render/horseView';
 import { HeartPuffs } from './render/hearts';
 import { SeasonParticles, seasonOf, seasonState } from './world/seasons';
@@ -182,6 +182,8 @@ export class Game {
 
     this.renderer = createRenderer(container, this.preset);
     this.rig = new CameraRig(window.innerWidth / Math.max(1, window.innerHeight));
+    // the high farm overview; tall phone screens step back so the whole starter farm fits
+    this.rig.setZoom(Math.max(FARM_DEFAULT_DIST, this.rig.fitDistance(54)));
 
     // world
     this.sky = createSky();
@@ -436,6 +438,11 @@ export class Game {
     }
     this.ctx.bus.on('sfx', (e) => this.sfx(e.name, e.x, e.z));
     this.ctx.bus.on('fullMoon', () => this.moonMoment());
+    this.horses.onMoment = (h, m) => {
+      if (m === 'shake') this.sfx('horse_shake', h.x, h.z);
+      else if (m === 'play') this.sfx('snort', h.x, h.z);
+      else if (m === 'nuzzle' && this.audio.has('nicker')) this.audio.play('nicker', { gain: 0.35, distance: Math.max(0, Math.hypot(h.x - this.rig.target.x, h.z - this.rig.target.z) - 6) });
+    };
     this.ctx.bus.on('bondUp', ({ id, hearts }) => {
       const h = this.ctx.state.horses.find((v) => v.id === id);
       if (!h) return;
@@ -499,7 +506,7 @@ export class Game {
             const hh = this.ctx.state.horses.find((x) => x.id === id);
             return hh ? { x: hh.x, z: hh.z } : null;
           };
-          this.rig.setZoom(Math.min(this.rig.distance, 30));
+          this.rig.setZoom(Math.min(this.rig.distance, 52), true);
           this.selectHorse(id);
           this.ctx.bus.emit('toast', { text: S.toast.following(h.name), kind: 'info' });
         }
@@ -523,6 +530,7 @@ export class Game {
       setLook: (v) => {
         if (v.textSize) this.settings.textSize = v.textSize;
         if (v.bigButtons !== undefined) this.settings.bigButtons = v.bigButtons;
+        if (v.leftHanded !== undefined) this.settings.leftHanded = v.leftHanded;
         this.applyCalm();
         saveSettings(this.settings);
       },
@@ -723,6 +731,7 @@ export class Game {
     document.documentElement.classList.toggle('calm', v);
     document.documentElement.classList.toggle('text-big', this.settings.textSize === 'big');
     document.documentElement.classList.toggle('big-buttons', !!this.settings.bigButtons);
+    document.documentElement.classList.toggle('left-handed', !!this.settings.leftHanded);
   }
 
   /** Begin a brand-new farm (state is fresh): ready-made little farm or an empty field. */
@@ -731,7 +740,7 @@ export class Game {
     if (mode === 'little') {
       buildLittleFarm(this.ctx);
       this.rig.focus(-2, -8);
-      this.rig.setZoom(62);
+      this.rig.setZoom(this.rig.fitDistance(50));
     } else this.ctx.state.mode = 'empty';
     this.hud.togglePanel(null);
     // Biscuit the farm dog walks new players through their first steps (never blocks play)
@@ -768,6 +777,7 @@ export class Game {
       bump(this.ctx, 'pets');
     }
     h.morale = Math.min(100, h.morale + 1.5);
+    if (!h.bond) addBond(this.ctx, h, 20);
     addBond(this.ctx, h, BOND_GAIN.worldPet);
     this.horses.nuzzleKid(id);
     return repeat < 12;
@@ -844,6 +854,7 @@ export class Game {
         sfx: (n) => this.sfx(n),
         blip: (k) => this.audio.blip(k),
         toast: (t) => this.hud.toast(t, 'good'),
+        openAlbum: () => this.hud.openAlbum(0),
       });
     }
     this.photo.open();
@@ -855,22 +866,16 @@ export class Game {
   moonMoment(): void {
     if (this.careActive || this.photo?.active || this.ctx.state.gameOver) return;
     const rig = this.rig;
-    const prevDist = rig.distance;
     const f = new THREE.Vector3(-Math.sin(rig.yaw), 0, -Math.cos(rig.yaw));
     this.sky.uniforms.moonDir.value.set(f.x, 0.1, f.z).normalize();
     this.moonGoal = 1;
-    rig.tiltGoal = 1;
-    rig.lift = 3;
-    rig.setZoom(Math.max(rig.minDist, 28), true);
+    // (the farm view keeps its steep angle: no swoop down to the horizon; the moon shows in the sky glow)
     const cap = document.createElement('div');
     cap.className = 'sky-caption';
     cap.textContent = S.unicorn.moon;
     this.container.querySelector('.ui-layer')?.appendChild(cap);
     if (this.settings.readAloud) speak(S.unicorn.moon);
     window.setTimeout(() => {
-      rig.tiltGoal = 0;
-      rig.lift = 0;
-      rig.setZoom(prevDist, true);
       this.moonGoal = 0;
       cap.remove();
     }, 7000);
@@ -1004,7 +1009,7 @@ export class Game {
     const sandy = f.surface === 'sand';
     if (sandy || f.surface === 'path') this.decals.hoofprint(f.x, f.z, f.heading, sandy, this.time);
     if (f.gaitFast && (sandy || f.surface === 'path')) {
-      const n = sandy ? 3 : 2;
+      const n = this.settings.calmMotion ? 1 : sandy ? 3 : 2;
       this.dust.emit(f.x, 0.08, f.z, n, sandy ? 'sand' : 'dirt', (sandy ? 1 : 0.8) * (1 - 0.7 * this.ctx.state.weather.wetness));
     }
     // spatial hoofbeats: attenuate by camera distance, pan by screen side
@@ -1287,6 +1292,10 @@ export class Game {
 
     this.structures.update(realDt * Math.max(1, st.speed), this.rig.distance);
     this.horses.update(realDt, st.speed);
+    // soft breathing near sleeping horses (only when the camera is close to one)
+    let near = Infinity;
+    for (const h of this.horses.sleepers) near = Math.min(near, Math.hypot(h.x - this.rig.target.x, h.z - this.rig.target.z) + this.rig.distance * 0.35);
+    this.audio.setLoop('sleep_breath', near < 26 ? 0.5 * (1 - near / 26) : 0);
     this.staffView.update(realDt, st.speed);
     // water spray at the wash bay
     this.sprayTimer -= realDt * st.speed;
@@ -1415,7 +1424,7 @@ export class Game {
     const snowy = sn.fall === 'snow';
     this.rain.update(this.time, this.rig.target, snowy ? 0 : w.rain, this.rig.distance, this.lighting.hemi.color);
     const fallAmt = snowy ? 0.45 + w.rain * 0.55 : sn.fall === 'none' ? 0 : w.rain > 0.3 ? 0.2 : 0.7;
-    this.seasonFx.update(realDt * (st.speed === 0 ? 0.25 : 1), this.rig.target, sn.fall, this.settings.calmMotion ? fallAmt * 0.5 : fallAmt, 1 - this.lighting.nightFactor * 0.6);
+    this.seasonFx.update(realDt * (st.speed === 0 ? 0.25 : 1), this.rig.target, sn.fall, this.settings.calmMotion ? fallAmt * 0.5 : fallAmt, 1 - this.lighting.nightFactor * 0.85);
     this.audio.setRain(w.rain);
     this.terrain.uniforms.uWet.value = w.wetness;
     this.terrain.uniforms.uLush.value = st.pastureHealth / 100;

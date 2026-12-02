@@ -74,7 +74,7 @@ export interface UIHost {
   setMusic(v: number): void;
   setReadAloud(v: boolean): void;
   setCalm(v: boolean): void;
-  setLook(v: { textSize?: 'normal' | 'big'; bigButtons?: boolean }): void;
+  setLook(v: { textSize?: 'normal' | 'big'; bigButtons?: boolean; leftHanded?: boolean }): void;
   openCare(id: number, mode?: 'pet' | 'dress'): void;
 }
 
@@ -333,7 +333,15 @@ export class HUD {
     );
     bar.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach((b) =>
       b.addEventListener('click', () => {
-        this.togglePanel(b.dataset.panel as PanelId);
+        const p = b.dataset.panel as PanelId;
+        // the Next hint names a horse: open My Horses right at that horse's card
+        if (p === 'roster' && this.panel !== 'roster' && this.nextHorse && this.host.ctx.state.horses.some((h) => h.id === this.nextHorse)) {
+          const id = this.nextHorse;
+          this.host.selectHorse(id);
+          requestAnimationFrame(() => this.panelBody.querySelector(`[data-horse="${id}"]`)?.scrollIntoView({ block: 'start', behavior: this.host.settings.calmMotion ? 'auto' : 'smooth' }));
+          return;
+        }
+        this.togglePanel(p);
       }),
     );
     this.el.build = bar.querySelector('[data-k="build"]') as HTMLElement;
@@ -553,6 +561,9 @@ export class HUD {
       case 'rename':
         this.namePopup(id, false);
         return;
+      case 'album':
+        this.openAlbum(id || 0);
+        return;
       case 'readaloud':
         this.host.setReadAloud(!this.host.settings.readAloud);
         break;
@@ -626,6 +637,7 @@ export class HUD {
     if (t.dataset.act === 'readaloud') this.host.setReadAloud(t.checked);
     if (t.dataset.act === 'calm') this.host.setCalm(t.checked);
     if (t.dataset.act === 'bigbuttons') this.host.setLook({ bigButtons: t.checked });
+    if (t.dataset.act === 'lefthand') this.host.setLook({ leftHanded: t.checked });
     if (t.dataset.act === 'schedule') toggleSchedule(this.host.ctx, Number(t.dataset.id));
     if (t.dataset.act === 'venue') setVenuePref(this.host.ctx, Number(t.dataset.id), t.value as VenuePref);
     if (t.dataset.act === 'mute') {
@@ -744,7 +756,17 @@ export class HUD {
   }
 
   private jobsPeekTimer = 0;
+  /** horse the Next hint is about (My Horses opens at its card) */
+  private nextHorse = 0;
   private stickerMod: typeof import('./stickerBook') | null = null;
+
+  /** Photo album (full screen, from the Stickers screen or after a postcard). */
+  openAlbum(start = 0): void {
+    void import('./stickerBook').then((m) => {
+      this.stickerMod = m;
+      m.openAlbum({ ctx: this.host.ctx, root: this.root, sfx: (n) => this.host.sfx(n), blip: () => this.host.blip('click') }, start);
+    });
+  }
 
   /** The sticker book lives in its own chunk; the first open shows a moment of "loading". */
   private stickerBook(): string {
@@ -1163,7 +1185,9 @@ export class HUD {
     this.confettiAt = now;
     const cols = ['#ff5c8a', '#ffc53d', '#42a5f5', '#8bd46a', '#b388ff', '#ff8a3d'];
     const calm = !!this.host.settings.calmMotion;
-    for (let i = 0; i < (calm ? 14 : 90); i++) {
+    // reduce motion: no confetti burst at all (the sticker / toast still says well done)
+    if (calm) return;
+    for (let i = 0; i < 90; i++) {
       const c = this.div('confetti');
       c.style.left = `${Math.random() * 100}vw`;
       c.style.background = cols[i % cols.length];
@@ -1194,6 +1218,7 @@ export class HUD {
       const stalls = st.structures.filter((s) => s.kind === 'stable').length * 4 + st.structures.filter((s) => s.kind === 'breeding').length * 2;
       this.el.horses.textContent = `${st.horses.length}/${stalls}`;
       const ns = nextStep(this.host.ctx, this.warnings);
+      this.nextHorse = ns.horse ?? 0;
       const html = `${ICONS[ns.icon] ?? ''}<span><b>${S.next.title}</b> ${ns.text}</span>`;
       if (html !== this.lastGoal) {
         this.lastGoal = html;

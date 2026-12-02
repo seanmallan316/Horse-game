@@ -63,7 +63,6 @@ export class CareGame {
   private done: Record<GameMode, boolean> = { pet: false, brush: false, feed: false };
   private spots: Spot[] = [];
   private prevSpeed: 0 | 1 | 3 = 1;
-  private prevView = { dist: 60, yaw: 0, minDist: 14 };
   private down = false;
   private last: { x: number; y: number } | null = null;
   /** brush points gathered since the last frame (a few raycasts per frame at most) */
@@ -109,8 +108,7 @@ export class CareGame {
     }
     this.baseHeading = h.heading;
     const rig = this.host.rig;
-    this.prevView = { dist: rig.distance, yaw: rig.yaw, minDist: rig.minDist };
-    rig.minDist = 6.5;
+    rig.beginCloseUp(6.5);
     // on tall phone screens look a little lower so the horse sits above the bottom controls
     rig.lift = this.host.canvas.clientWidth < this.host.canvas.clientHeight * 0.8 ? 0.3 : 1.4;
     rig.follow = () => (this.horse ? { x: this.horse.x, z: this.horse.z } : null);
@@ -150,12 +148,10 @@ export class CareGame {
     this.layer = null;
     this.host.root().classList.remove('caring');
     const rig = this.host.rig;
-    rig.follow = null;
-    rig.lift = 0;
-    rig.minDist = this.prevView.minDist;
     for (const o of this.hidden) o.visible = true;
     this.hidden = [];
-    rig.setZoom(Math.max(rig.minDist, 26));
+    // back to the farm overview where the player was
+    rig.endCloseUp();
     this.host.setCareHorse(0);
     this.host.setSpeed(this.prevSpeed || 1);
     this.horse = null;

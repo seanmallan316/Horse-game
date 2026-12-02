@@ -20,6 +20,10 @@ export interface HorseLook {
 }
 
 /** Common interface for the procedural and the authored (GLB) horse. */
+/** horse life moments (clips "sleep", "nuzzle", "shake", "play" in horse.glb; simple fallbacks otherwise) */
+export type Moment = 'sleep' | 'nuzzle' | 'shake' | 'play';
+export const MOMENT_SECONDS: Record<Moment, number> = { sleep: 4.0, nuzzle: 2.0, shake: 1.1, play: 1.3 };
+
 export interface HorseRig {
   readonly root: THREE.Group;
   onFootfall: ((leg: number, front: boolean) => void) | null;
@@ -33,6 +37,9 @@ export interface HorseRig {
   doTrick(name: string): void;
   /** freshly brushed and washed: a glossy coat */
   setShiny(on: boolean): void;
+  /** life moment now playing ('' = none): sleep and nuzzle hold until cleared, shake and play end by themselves */
+  readonly moment: Moment | '';
+  setMoment(m: Moment | ''): void;
   update(dt: number, gait: Gait, scale: number): void;
   hoofWorld(leg: number, out: THREE.Vector3): THREE.Vector3;
   dispose(): void;
@@ -274,6 +281,46 @@ export class HorseModel implements HorseRig {
 
   private trick = '';
   private trickT = 0;
+  moment: Moment | '' = '';
+  private momentT = 0;
+  private sleepK = 0;
+
+  setMoment(m: Moment | ''): void {
+    if (m === this.moment) return;
+    this.moment = m;
+    this.momentT = 0;
+  }
+
+  /** simple model: lie down, shake, buck and nuzzle by bending the body / leg / neck groups */
+  private applyMoment(dt: number): void {
+    this.sleepK += ((this.moment === 'sleep' ? 1 : 0) - this.sleepK) * Math.min(1, dt * 1.6);
+    if (this.sleepK > 0.001) {
+      const k = this.sleepK;
+      this.body.position.y -= 0.62 * k;
+      this.legs.forEach((leg) => {
+        leg.hip.rotation.x = THREE.MathUtils.lerp(leg.hip.rotation.x, leg.front ? -1.25 : 1.1, k);
+        leg.knee.rotation.x = THREE.MathUtils.lerp(leg.knee.rotation.x, leg.front ? 2.3 : -2.0, k);
+      });
+      this.neck.rotation.x += 0.35 * k;
+      this.body.position.y += Math.sin(this.t * 1.6) * 0.008 * k; // slow breathing
+    }
+    if (!this.moment || this.moment === 'sleep') return;
+    this.momentT += dt;
+    const len = MOMENT_SECONDS[this.moment];
+    const t = this.momentT / len;
+    if (this.moment !== 'nuzzle' && t >= 1) {
+      this.moment = '';
+      return;
+    }
+    const env = Math.sin(Math.min(1, t) * Math.PI);
+    if (this.moment === 'shake') this.body.rotation.z = Math.sin(this.momentT * 34) * 0.1 * env;
+    else if (this.moment === 'play') this.body.rotation.x += 0.28 * env;
+    else if (this.moment === 'nuzzle') {
+      const k = Math.min(1, this.momentT * 2);
+      this.neck.rotation.y = 0.45 * k + Math.sin(this.momentT * 3) * 0.06;
+      this.neck.rotation.x += 0.25 * k;
+    }
+  }
 
   doTrick(name: string): void {
     this.trick = name;
@@ -396,7 +443,11 @@ export class HorseModel implements HorseRig {
     // tail swish
     this.tail.rotation.z = Math.sin(this.t * 1.7) * 0.18 * (1 - a * 0.6) + Math.sin(this.t * 0.4) * 0.08;
     this.tail.rotation.x = -0.2 * a + Math.sin(ph) * 0.15 * a;
+    if (this.moment !== 'nuzzle') this.neck.rotation.y *= 0.85;
+    if (this.moment !== 'shake') this.body.rotation.z *= 0.8;
+    if (moving && this.moment && this.moment !== 'sleep') this.moment = '';
     this.applyTrick(dt);
+    this.applyMoment(sdt > 0 ? sdt : dt * 0.25);
   }
 
   /** Approximate world position of a hoof (for dust). */

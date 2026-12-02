@@ -102,7 +102,7 @@ export class AudioEngine {
     if (info.music || name.startsWith('music')) return { kind: 'music', nominal: g * this.musicLevel };
     if (name.startsWith('hoof_')) return { kind: 'hoof', nominal: g * 0.8 * 1.44 };
     if (info.loop || name === 'snow_steps') {
-      const lv: Record<string, number> = { rain_loop: 0.55, birds_loop: 0.245, gallop_loop: 0.42, snow_steps: 0.43 };
+      const lv: Record<string, number> = { rain_loop: 0.55, birds_loop: 0.245, gallop_loop: 0.42, snow_steps: 0.43, sleep_breath: 0.5 };
       return { kind: 'loop', nominal: g * (lv[name] ?? 0.4) };
     }
     return { kind: 'one-shot', nominal: g * 0.8 };

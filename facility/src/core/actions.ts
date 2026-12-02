@@ -396,6 +396,8 @@ export function careHorse(ctx: Ctx, id: number, kind: 'pet' | 'brush' | 'treat',
   const h = ctx.state.horses.find((x) => x.id === id);
   let res = { loved: false, discovered: false };
   if (!h) return res;
+  // the very first bit of care fills the first heart straight away: a quick, happy reward
+  if (!h.bond) addBond(ctx, h, 20);
   if (kind === 'treat') res = giveTreat(ctx, h, treat);
   else addBond(ctx, h, kind === 'pet' ? BOND_GAIN.pet : BOND_GAIN.brush);
   if (kind === 'pet') {

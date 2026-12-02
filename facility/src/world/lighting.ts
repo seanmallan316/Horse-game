@@ -24,11 +24,11 @@ const NIGHT: Omit<Key, 'h'> = {
   sunI: 0.4,
   hemiSky: '#5f78b4',
   hemiGround: '#262a33',
-  hemiI: 0.62,
+  hemiI: 0.8,
   top: '#07102a',
-  horizon: '#22325a',
-  fog: '#1b2640',
-  exposure: 1.16,
+  horizon: '#26385f',
+  fog: '#1d2944',
+  exposure: 1.26,
 };
 
 const KEYS: Key[] = [

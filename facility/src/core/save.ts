@@ -77,7 +77,23 @@ export function farmName(state: GameState, slot = activeSlot()): string {
 export function saveGame(state: GameState, thumb?: string): boolean {
   const slot = activeSlot();
   try {
-    localStorage.setItem(keyFor(slot), JSON.stringify(state));
+    try {
+      localStorage.setItem(keyFor(slot), JSON.stringify(state));
+    } catch (err) {
+      // storage full: let the oldest postcards go (they can be saved to the device first) and try again
+      if (!state.photos?.length) throw err;
+      let ok = false;
+      while (state.photos.length && !ok) {
+        state.photos.pop();
+        try {
+          localStorage.setItem(keyFor(slot), JSON.stringify(state));
+          ok = true;
+        } catch {
+          /* still too big */
+        }
+      }
+      if (!ok) throw err;
+    }
     const old = slotInfos()[slot];
     writeMeta(slot, {
       name: farmName(state, slot),
@@ -135,6 +151,7 @@ export function loadSettings(): Settings {
       calmMotion: typeof s.calmMotion === 'boolean' ? s.calmMotion : prefersCalm(),
       textSize: s.textSize === 'big' ? 'big' : 'normal',
       bigButtons: !!s.bigButtons,
+      leftHanded: !!s.leftHanded,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
