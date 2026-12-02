@@ -428,7 +428,77 @@ def jump_pose(t):
     return rots, locs
 
 
+def _sm(a, b, x):
+    u = max(0.0, min(1.0, (x - a) / (b - a)))
+    return u * u * (3 - 2 * u)
+
+
+def nuzzle_pose(t):
+    # neck curled round to one side (horse's left), muzzle nudging gently: pairs of friends face each other
+    w = 2 * math.pi * t
+    nudge = 0.5 + 0.5 * math.sin(2 * w)
+    rots = {"neck": (0.55 + 0.06 * nudge, 0, 0.32 + 0.03 * math.sin(w)), "head": (0.28 + 0.14 * nudge, 0, 0.12),
+            "body": (0.02, 0, 0),
+            "tail1": (0.22, 0, 0.18 * math.sin(w)), "tail2": (0.12, 0, 0.22 * math.sin(w - 0.8))}
+    return rots, {"root": (0, -0.01 * nudge, 0)}
+
+
+def shake_pose(t):
+    # wet-dog shake after a wash or rain: fast decaying roll from the head back to the tail
+    env = math.sin(math.pi * min(1.0, t / 0.12)) if t < 0.06 else max(0.0, 1 - (t - 0.06) / 0.8) ** 1.5
+    f = 2 * math.pi * 5.5 * t
+    rots = {"body": (0, 0.16 * env * math.sin(f - 0.9), 0),
+            "neck": (0.15 * env, 0.42 * env * math.sin(f), 0.12 * env * math.sin(f + 0.5)),
+            "head": (-0.1 * env, 0.3 * env * math.sin(f + 0.4), 0),
+            "tail1": (0.3, 0, 0.5 * env * math.sin(f - 1.6)), "tail2": (0.2, 0, 0.6 * env * math.sin(f - 2.2))}
+    for k, (x, y) in LEGS.items():   # brace the legs a touch wider
+        sx = 1 if x > 0 else -1
+        rots["u_" + k] = (0, 0, -sx * 0.06 * env)
+    return rots, {"root": (0, -0.03 * env, 0)}
+
+
+def play_pose(t):
+    # a happy little buck: front hooves stay planted, rump and hind legs kick up, then a head toss.
+    # Body X rotates about the rump (bone head), positive = nose up, so pitch nose-down and lift the root
+    # by the same amount the shoulders would drop; front legs counter-rotate to stay vertical.
+    dip = _sm(0.05, 0.3, t) * (1 - _sm(0.55, 0.8, t))
+    kick = _sm(0.2, 0.4, t) * (1 - _sm(0.5, 0.72, t))
+    toss = _sm(0.66, 0.8, t) * (1 - _sm(0.86, 1.0, t))
+    a = 0.3 * kick
+    rots = {"body": (-a + 0.05 * toss, 0, 0),
+            "neck": (0.45 * dip - 0.35 * toss, 0, 0.12 * math.sin(math.pi * t * 3)),
+            "head": (0.2 * dip - 0.25 * toss, 0, 0),
+            "u_LF": (a, 0, 0), "u_RF": (a, 0, 0),
+            "tail1": (0.2 + 0.9 * kick, 0, 0.2 * math.sin(2 * math.pi * t * 2)), "tail2": (0.1 + 0.4 * kick, 0, 0.3 * math.sin(2 * math.pi * t * 2 - 1))}
+    for k in ("LH", "RH"):
+        rots["u_" + k] = (a + SIGN * -0.7 * kick, 0, 0)
+        rots["l_" + k] = (SIGN * -0.55 * kick, 0, 0)
+    return rots, {"root": (0, 1.1 * math.sin(a) - 0.02 * dip, 0)}
+
+
+def sleep_pose(t):
+    # lying down (sternal), legs folded under, head low, slow breathing. Crossfade in slowly (~1.2 s).
+    w = 2 * math.pi * t
+    br = math.sin(w)
+    rots = {"body": (0.03, 0, 0.0),
+            "neck": (0.62 + 0.03 * br, 0, 0.1), "head": (0.42, 0, 0.05),
+            "tail1": (0.75, 0, 0.12), "tail2": (0.25, 0, 0.05)}
+    for k, (x, y) in LEGS.items():
+        sx = 1 if x > 0 else -1
+        if k.endswith("F"):
+            rots["u_" + k] = (SIGN * 1.45, 0, -sx * 0.12)
+            rots["l_" + k] = (SIGN * -2.7, 0, 0)
+        else:
+            rots["u_" + k] = (SIGN * 1.25, 0, -sx * 0.4)
+            rots["l_" + k] = (SIGN * -2.5, 0, 0)
+    return rots, {"root": (0, -0.66 + 0.012 * br, 0)}
+
+
 bake_clip(harm, "idle", 3.0, idle_pose, 3)
+bake_clip(harm, "nuzzle", 2.0, nuzzle_pose, 2)
+bake_clip(harm, "shake", 1.1, shake_pose, 1, cyclic=False)
+bake_clip(harm, "play", 1.3, play_pose, 1, cyclic=False)
+bake_clip(harm, "sleep", 4.0, sleep_pose, 4)
 bake_clip(harm, "walk", clips["walk"][0], clips["walk"][1], 2)
 bake_clip(harm, "trot", clips["trot"][0], clips["trot"][1], 1)
 bake_clip(harm, "canter", clips["canter"][0], clips["canter"][1], 1)
@@ -459,7 +529,7 @@ def export_rig(arm_ob, fname, meta, extra=()):
 
 
 export_rig(harm, "horse.glb", {"strideMetres": {"walk": 1.7, "trot": 2.5, "canter": 3.3, "jump": 4.5},
-                               "clipSeconds": {"idle": 3.0, "walk": 1.15, "trot": 0.72, "canter": 0.62, "jump": 1.4, "graze": 2.4},
+                               "clipSeconds": {"idle": 3.0, "walk": 1.15, "trot": 0.72, "canter": 0.62, "jump": 1.4, "graze": 2.4, "nuzzle": 2.0, "shake": 1.1, "play": 1.3, "sleep": 4.0},
                                "withers": WZ,
                                "note": "hide mark_*, tack and acc_* by default; show per horse. Accessories: acc_horn, acc_flower_crown, acc_bow, acc_blanket, acc_party_hat"})
 

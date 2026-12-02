@@ -107,7 +107,11 @@
         "trot": 0.72,
         "canter": 0.62,
         "jump": 1.4,
-        "graze": 2.4
+        "graze": 2.4,
+        "nuzzle": 2.0,
+        "shake": 1.1,
+        "play": 1.3,
+        "sleep": 4.0
       },
       "withers": 1.55,
       "note": "hide mark_*, tack and acc_* by default; show per horse. Accessories: acc_horn, acc_flower_crown, acc_bow, acc_blanket, acc_party_hat"
