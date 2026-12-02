@@ -352,6 +352,9 @@ func _toast_box() -> StyleBoxEmpty:
 func realm_splash(d: Dictionary) -> void:
 	if splash:
 		splash.queue_free()
+		splash = null
+	if "--nosplash" in OS.get_cmdline_user_args():
+		return
 	splash = VBoxContainer.new()
 	splash.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	splash.offset_left = -500

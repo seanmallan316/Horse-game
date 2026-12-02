@@ -12,6 +12,7 @@ const PATH := "user://equinox_save.json"
 const VERSION := 1
 
 var state: Dictionary = {}
+var no_save := false            # capture/test runs must not touch the player's save
 var _autosave_t := 0.0
 
 
@@ -50,6 +51,8 @@ func has_save() -> bool:
 
 
 func save_game() -> void:
+	if no_save:
+		return
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
 		push_warning("Could not save: %s" % FileAccess.get_open_error())

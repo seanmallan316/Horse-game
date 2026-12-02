@@ -96,6 +96,11 @@ func _build(d: Dictionary) -> void:
 		var dv := dir_of(deg)
 		var pts := PackedVector2Array([dv * (plaza - 2.0), dv * float(t.avenue_len)])
 		streets.append({"pts": pts, "w": aw, "closed": false, "kind": "avenue", "setback": sb, "deg": deg})
+	# narrower lanes between the avenues (from the ring road out to the edge)
+	for ln in t.get("lanes", []):
+		var dl := dir_of(ln[0])
+		streets.append({"pts": PackedVector2Array([dl * float(ln[1]), dl * float(ln[2])]), "w": float(ln[3]), "closed": false,
+			"kind": "lane", "setback": sb * 0.5, "deg": ln[0]})
 	if float(t.ring) > 0.0:
 		var ring := PackedVector2Array()
 		for i in 48:
@@ -342,7 +347,7 @@ func _lots_along(s: Dictionary, rng: RandomNumberGenerator, plaza_ring: bool) ->
 					if plaza_ring:
 						shop = rng.randf() < 0.75
 					lots.append({"c": c, "yaw": yaw, "w": w, "d": dd, "floors": floors, "shop": shop,
-						"seed": rng.randi(), "kind": s.kind})
+						"seed": rng.randi(), "kind": s.kind, "sides": _street_sides(c, yaw, w, dd)})
 					_stamp_lot(c, yaw, w, dd, BUILDING)
 					tpos += w + rng.randf_range(gr[0], gr[1])
 				else:
@@ -367,7 +372,7 @@ func _fill_back_lots(rng: RandomNumberGenerator) -> void:
 		var yaw := _yaw_to_nearest_street(c)
 		if _lot_fits(c, yaw, w, dd, 2.5):
 			lots.append({"c": c, "yaw": yaw, "w": w, "d": dd, "floors": rng.randi_range(int(fl[0]), int(fl[1])),
-				"shop": false, "seed": rng.randi(), "kind": "back"})
+				"shop": false, "seed": rng.randi(), "kind": "back", "sides": _street_sides(c, yaw, w, dd)})
 			_stamp_lot(c, yaw, w, dd, BUILDING)
 
 
@@ -412,10 +417,27 @@ func _lot_fits(c: Vector2, yaw: float, w: float, d: float, margin := 0.6) -> boo
 			if i < 0 or j < 0 or i >= N or j >= N:
 				return false
 			var rel := Vector2(i - HALF + 0.5, j - HALF + 0.5) - c
-			if absf(rel.dot(right)) <= hw and absf(rel.dot(fwd)) <= hd:
-				if grid[j * N + i] != FREE:
+			var ax := absf(rel.dot(right))
+			var az := absf(rel.dot(fwd))
+			if ax <= hw and az <= hd:
+				var v := grid[j * N + i]
+				if ax <= w * 0.5 and az <= d * 0.5:
+					if v != FREE:
+						return false
+				elif v == BUILDING or v == PROP or v == WATER:
 					return false
 	return true
+
+
+## Which faces of a lot look onto open street: [front, back, right, left].
+func _street_sides(c: Vector2, yaw: float, w: float, d: float) -> Array:
+	var fwd := Vector2(sin(yaw), cos(yaw))
+	var right := Vector2(fwd.y, -fwd.x)
+	var out := []
+	for probe in [fwd * (d * 0.5 + 3.0), -fwd * (d * 0.5 + 3.0), right * (w * 0.5 + 3.0), -right * (w * 0.5 + 3.0)]:
+		var q: Vector2 = c + probe
+		out.append(cell(q.x, q.y) == PAVED)
+	return out
 
 
 func _stamp_lot(c: Vector2, yaw: float, w: float, d: float, v: int) -> void:
@@ -506,7 +528,7 @@ func _place_plaza_props(rng: RandomNumberGenerator) -> void:
 				snowmen.append(p)
 				_stamp_disc(p, 0.9, PROP)
 			for i in 6:
-				var a := TAU * (i + 0.5) / 6.0
+				var a := TAU * i / 6.0
 				var p := Vector2(cos(a), sin(a)) * (plaza - 4.0)
 				trees.append({"p": p, "kind": "pine", "s": 0.8})
 				_stamp_disc(p, 1.0, PROP)
@@ -531,7 +553,7 @@ func _place_plaza_props(rng: RandomNumberGenerator) -> void:
 
 
 func _place_stalls(rng: RandomNumberGenerator) -> void:
-	var n := 12
+	var n := 16
 	for i in n:
 		var a := TAU * (i + 0.5) / n
 		var p := Vector2(cos(a), sin(a)) * (plaza - 3.2)
@@ -646,5 +668,17 @@ func pave_image() -> Image:
 	var data := PackedByteArray()
 	data.resize(N * N)
 	for k in N * N:
-		data[k] = 255 if grid[k] == PAVED else 0
+		var v := grid[k]
+		if v == PAVED:
+			data[k] = 255
+		elif v == PROP and style != "rainy":
+			# tree pits, lamp bases and the like sit in the paving
+			var i := k % N
+			var j := k / N
+			var px := i - HALF + 0.5
+			var pz := j - HALF + 0.5
+			if px * px + pz * pz < plaza * plaza:
+				data[k] = 255
+			elif i > 2 and j > 2 and i < N - 3 and j < N - 3 and (grid[k - 3] == PAVED or grid[k + 3] == PAVED or grid[k - 3 * N] == PAVED or grid[k + 3 * N] == PAVED):
+				data[k] = 255
 	return Image.create_from_data(N, N, false, Image.FORMAT_R8, data)

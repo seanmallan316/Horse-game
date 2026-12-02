@@ -35,6 +35,7 @@ var xf := Transform3D.IDENTITY
 var _stack: Array[Transform3D] = []
 var ground_y := 0.0
 var ao := true
+var _sides: Array = [true, false, false, false]
 
 static var _mats := {}
 static var night := 0.0
@@ -57,6 +58,9 @@ static func mat(key: String) -> Material:
 			sm.normal_texture = load(base + "nor_gl_1k.jpg")
 			sm.normal_scale = 1.0
 		sm.roughness = TEX[key][2]
+		# the plaster scans are grey; lift them so painted colours stay bright
+		var lift: float = {"plaster": 1.5, "adobe": 1.25, "snow": 1.15}.get(key, 1.0)
+		sm.albedo_color = Color(lift, lift, lift)
 		sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		m = sm
 	else:
@@ -217,33 +221,50 @@ func cyl(key: String, c: Vector3, r0: float, r1: float, h: float, seg := 10, col
 			tri(key, c + Vector3(0, h, 0), c + d0 * r1 + Vector3(0, h, 0), c + d1 * r1 + Vector3(0, h, 0), col)
 
 
-## Low-poly sphere (lat-long), optionally squashed; jitter roughens foliage.
+## Smooth-shaded sphere (lat-long), optionally squashed; jitter roughens foliage.
+## col_top (if alpha > 0) blends toward the top; lower > 0 cuts off the bottom part.
 func blob(key: String, c: Vector3, r: Vector3, col: Color, seg := 6, rings := 4, jitter := 0.0, seed_v := 0, col_top := Color(0, 0, 0, 0), lower := 0.0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
-	var pts := []
-	for j in rings + 1:
-		var row := []
+	var rows := rings - int(lower * rings)
+	var bk := _b(key)
+	var base := bk.v.size()
+	var s: float = 1.0 / float(TEX[key][1]) if TEX.has(key) else 1.0
+	var jit := []
+	for i in seg:
+		jit.append(1.0 + rng.randf_range(-jitter, jitter))
+	for j in rows + 1:
 		var th := PI * j / rings
+		var ring_k := 1.0 + rng.randf_range(-jitter, jitter) * 0.5
 		for i in seg + 1:
 			var ph := TAU * i / seg
 			var dv := Vector3(sin(th) * sin(ph), cos(th), sin(th) * cos(ph))
-			var k := 1.0 + (rng.randf_range(-jitter, jitter) if (i != seg and j != 0 and j != rings) else 0.0)
-			row.append(dv * k)
-		row[seg] = row[0]
-		pts.append(row)
-	var start := int(lower * rings)
-	for j in range(0, rings - start):
-		for i in seg:
-			var p00: Vector3 = pts[j][i]
-			var p01: Vector3 = pts[j][i + 1]
-			var p10: Vector3 = pts[j + 1][i]
-			var p11: Vector3 = pts[j + 1][i + 1]
+			var k: float = 1.0
+			if j != 0 and j != rings:
+				k = jit[i % seg] * ring_k
+			var lp := c + dv * r * k
+			var wp := xf * lp
+			var nl := Vector3(dv.x / maxf(r.x, 0.001), dv.y / maxf(r.y, 0.001), dv.z / maxf(r.z, 0.001)).normalized()
+			var wn := (xf.basis * nl).normalized()
+			var tg := (xf.basis * Vector3(cos(ph), 0, -sin(ph))).normalized()
+			bk.v.append(wp)
+			bk.n.append(wn)
+			bk.tg.append(tg.x); bk.tg.append(tg.y); bk.tg.append(tg.z); bk.tg.append(1.0)
+			bk.uv.append(Vector2(ph * 0.5, th) * s * maxf(r.x, r.y) * 2.0)
 			var cc := col
 			if col_top.a > 0.0:
-				cc = col.lerp(col_top, clampf(p00.y * 1.6, 0.0, 1.0))
-			# a: lower ring (j+1); seen from outside the quad runs p10 -> p11 -> p01 -> p00
-			quad(key, c + p10 * r, c + p11 * r, c + p01 * r, c + p00 * r, cc)
+				cc = col.lerp(col_top, clampf(dv.y * 0.8 + 0.4, 0.0, 1.0))
+			bk.c.append(_shade(cc, wp.y))
+	var row := seg + 1
+	for j in rows:
+		for i in seg:
+			var a := base + j * row + i
+			var b := a + 1
+			var cidx := a + row
+			var d := cidx + 1
+			# clockwise seen from outside
+			bk.idx.append(a); bk.idx.append(b); bk.idx.append(cidx)
+			bk.idx.append(b); bk.idx.append(d); bk.idx.append(cidx)
 
 
 func commit() -> ArrayMesh:
@@ -273,8 +294,8 @@ func commit() -> ArrayMesh:
 func frame(key: String, cx: float, y0: float, w: float, h: float, t := 0.11, depth := 0.13, col := Color.WHITE) -> void:
 	var x0 := cx - w * 0.5
 	var x1 := cx + w * 0.5
-	box(key, Vector3(x0 - t * 0.5, y0 + h * 0.5, depth * 0.5), Vector3(t, h + t * 2.0, depth), col, 0b011111)
-	box(key, Vector3(x1 + t * 0.5, y0 + h * 0.5, depth * 0.5), Vector3(t, h + t * 2.0, depth), col, 0b011111)
+	box(key, Vector3(x0 - t * 0.5, y0 + h * 0.5, depth * 0.5), Vector3(t, h + t * 2.0, depth), col, 0b010011)
+	box(key, Vector3(x1 + t * 0.5, y0 + h * 0.5, depth * 0.5), Vector3(t, h + t * 2.0, depth), col, 0b010011)
 	box(key, Vector3(cx, y0 + h + t * 0.5, depth * 0.5), Vector3(w, t, depth), col, 0b011100)
 	box(key, Vector3(cx, y0 - t * 0.5, depth * 0.5), Vector3(w, t, depth), col, 0b011100)
 
@@ -287,12 +308,14 @@ func window(cx: float, y0: float, w: float, h: float, o: Dictionary, rng: Random
 	quad("glass", Vector3(cx - w * 0.5, y0, 0.03), Vector3(cx + w * 0.5, y0, 0.03), Vector3(cx + w * 0.5, y0 + h, 0.03), Vector3(cx - w * 0.5, y0 + h, 0.03), Color(lit, rng.randf(), 0.0))
 	frame(trim_key, cx, y0, w, h, 0.1, 0.13, trim)
 	# glazing bars
-	box(trim_key, Vector3(cx, y0 + h * 0.5, 0.06), Vector3(0.05, h, 0.05), trim, 0b010111)
+	box(trim_key, Vector3(cx, y0 + h * 0.5, 0.06), Vector3(0.05, h, 0.05), trim, 0b010011)
 	if h > 1.0:
 		box(trim_key, Vector3(cx, y0 + h * 0.62, 0.06), Vector3(w, 0.05, 0.05), trim, 0b010100)
 	# sill
 	var sill_key: String = o.get("sill_key", trim_key)
 	box(sill_key, Vector3(cx, y0 - 0.14, 0.13), Vector3(w + 0.34, 0.08, 0.26), o.get("sill", trim), 0b011111)
+	if o.get("simple", false):
+		return
 	if o.get("lintel", false):
 		box("stone", Vector3(cx, y0 + h + 0.2, 0.07), Vector3(w + 0.5, 0.26, 0.14), o.get("lintel_col", Color(0.9, 0.88, 0.85)), 0b011111)
 	if o.get("shutters", false):
@@ -304,14 +327,13 @@ func window(cx: float, y0: float, w: float, h: float, o: Dictionary, rng: Random
 		var fy := y0 - 0.34
 		box("wood", Vector3(cx, fy, 0.2), Vector3(w + 0.16, 0.24, 0.28), o.get("box_col", Color(0.45, 0.3, 0.2)), 0b011111)
 		var cols: Array = o.get("flower_cols", [Color(0.95, 0.35, 0.55), Color(0.98, 0.85, 0.3)])
-		var nf := int(w / 0.18)
+		# a cushion of leaves with flower heads poking out of it
+		blob("leaf", Vector3(cx, fy + 0.12, 0.2), Vector3(w * 0.5, 0.16, 0.16), Color(0.14, 0.32, 0.08), 6, 3, 0.25, rng.randi(), Color(0.2, 0.42, 0.12), 0.5)
+		var nf := int(w / 0.3)
 		for i in nf:
 			var fx := cx - w * 0.5 + (i + 0.5) * w / nf
-			blob("flat", Vector3(fx, fy + 0.15 + rng.randf() * 0.06, 0.2 + rng.randf_range(-0.06, 0.06)), Vector3(0.11, 0.09, 0.11),
-				Color(0.16, 0.36, 0.1) if i % 3 == 1 else cols[rng.randi() % cols.size()], 4, 2, 0.2, rng.randi())
-		# trailing greenery
-		for i in 3:
-			blob("flat", Vector3(cx + rng.randf_range(-w * 0.4, w * 0.4), fy - 0.18, 0.3), Vector3(0.1, 0.18, 0.06), Color(0.14, 0.32, 0.08), 4, 2, 0.2, rng.randi())
+			blob("flat", Vector3(fx, fy + 0.24 + rng.randf() * 0.05, 0.22 + rng.randf_range(-0.05, 0.08)), Vector3(0.1, 0.08, 0.1),
+				cols[rng.randi() % cols.size()], 4, 2, 0.2, rng.randi())
 
 
 func door(cx: float, y0: float, o: Dictionary, rng: RandomNumberGenerator) -> void:
@@ -372,8 +394,8 @@ func roof_tri(key: String, under: String, a: Vector3, b: Vector3, c: Vector3, t:
 
 # --- houses ------------------------------------------------------------------------------
 
-const PASTELS := [Color(0.98, 0.78, 0.8), Color(0.99, 0.86, 0.68), Color(0.98, 0.93, 0.66), Color(0.76, 0.92, 0.8),
-	Color(0.74, 0.86, 0.97), Color(0.86, 0.8, 0.95), Color(0.98, 0.95, 0.88), Color(0.99, 0.72, 0.62)]
+const PASTELS := [Color(1.0, 0.7, 0.76), Color(1.0, 0.8, 0.56), Color(1.0, 0.9, 0.5), Color(0.66, 0.9, 0.72),
+	Color(0.62, 0.8, 0.98), Color(0.82, 0.7, 0.96), Color(1.0, 0.95, 0.85), Color(1.0, 0.62, 0.52), Color(0.98, 0.6, 0.7)]
 const DOORS := [Color(0.2, 0.45, 0.38), Color(0.55, 0.15, 0.18), Color(0.18, 0.28, 0.5), Color(0.85, 0.6, 0.2),
 	Color(0.45, 0.28, 0.16), Color(0.35, 0.55, 0.7)]
 const SHOP_NAMES := ["Bakery", "Flowers", "Tea Room", "Toys", "Sweets", "Saddlery", "Books", "Cakes", "Hats", "Ribbons",
@@ -389,6 +411,7 @@ func house(lot: Dictionary, style: String, y: float) -> Dictionary:
 	var d: float = lot.d
 	var floors: int = lot.floors
 	var c2: Vector2 = lot.c
+	_sides = lot.get("sides", [true, false, false, false])
 	var t := Transform3D(Basis(Vector3.UP, float(lot.yaw)), Vector3(c2.x, y, c2.y))
 	push(t)
 	ground_y = y
@@ -550,10 +573,15 @@ func _bloom_house(w: float, d: float, floors: int, shop: bool, rng: RandomNumber
 	_facade(0, w, d, plinth, fh, floors, o, rng, "shop" if shop else "door", out)
 	var o_back := o.duplicate()
 	o_back.flowers = false
-	_facade(1, w, d, plinth, fh, floors, o_back, rng, "window", out)
-	if rng.randf() < 0.6:
-		_facade(2, w, d, plinth, fh, floors, o_back, rng, "none", out)
-		_facade(3, w, d, plinth, fh, floors, o_back, rng, "none", out)
+	o_back.shutters = false
+	o_back.simple = true
+	_facade(1, w, d, plinth, fh, floors, o if _sides[1] else o_back, rng, "window", out)
+	var side_any := rng.randf() < 0.6
+	for f in [2, 3]:
+		if _sides[f]:
+			_facade(f, w, d, plinth, fh, floors, o, rng, "window", out)
+		elif side_any:
+			_facade(f, w, d, plinth, fh, floors, o_back, rng, "none", out)
 	var roof_col := Color(1, 1, 1).lerp(Color(1.0, 0.85, 0.8), rng.randf())
 	var under := Color(0.95, 0.93, 0.88)
 	var kind := rng.randf()
@@ -610,9 +638,12 @@ func _snow_house(w: float, d: float, floors: int, rng: RandomNumberGenerator, ou
 		"door_col": [Color(0.55, 0.12, 0.14), Color(0.18, 0.32, 0.22), Color(0.2, 0.25, 0.45), Color(0.4, 0.25, 0.15)][rng.randi() % 4],
 		"win_w": 1.0, "win_h": 1.35, "bay": 2.4, "sill": Color(1, 1, 1), "sill_key": "snow"}
 	_facade(0, w, d, plinth, fh, floors, o, rng, "door", out)
-	_facade(1, w, d, plinth, fh, floors, o, rng, "window", out)
-	_facade(2, w, d, plinth, fh, floors, o, rng, "window", out)
-	_facade(3, w, d, plinth, fh, floors, o, rng, "window", out)
+	var o_s := o.duplicate()
+	o_s.simple = true
+	o_s.shutters = false
+	_facade(1, w, d, plinth, fh, floors, o_s, rng, "window", out)
+	_facade(2, w, d, plinth, fh, floors, o_s, rng, "window", out)
+	_facade(3, w, d, plinth, fh, floors, o_s, rng, "window", out)
 	var pitch := deg_to_rad(rng.randf_range(44, 52))
 	var yr := _gable_roof(w, d, H, pitch, 0.55, 0.4, "roof_slate", "roof_slate", Color.WHITE, Color(0.55, 0.55, 0.6), true)
 	_gable_ends("plaster" if not stone_base or floors > 1 else "stone", w, d, H, yr, wall if not stone_base or floors > 1 else Color(0.9, 0.88, 0.86))
@@ -653,9 +684,13 @@ func _desert_house(w: float, d: float, floors: int, shop: bool, rng: RandomNumbe
 			[Color(0.9, 0.7, 0.2), Color(0.75, 0.3, 0.25)], [Color(0.45, 0.3, 0.55), Color(0.98, 0.9, 0.75)]],
 		"shop_col": Color(0.5, 0.36, 0.24)}
 	_facade(0, w, d, 0.0, fh, 1, o, rng, "shop" if shop else "door", out)
-	_facade(1, w, d, 0.0, fh, 1, o, rng, "window", out)
-	_facade(2, w, d, 0.0, fh, 1, o, rng, "window", out)
-	_facade(3, w, d, 0.0, fh, 1, o, rng, "window", out)
+	var o_s := o.duplicate()
+	o_s.simple = true
+	o_s.shutters = false
+	o_s.lintel = false
+	_facade(1, w, d, 0.0, fh, 1, o_s, rng, "window", out)
+	_facade(2, w, d, 0.0, fh, 1, o_s, rng, "window", out)
+	_facade(3, w, d, 0.0, fh, 1, o_s, rng, "window", out)
 	var top := H
 	if floors > 1:
 		# a smaller upper storey set back behind a roof terrace
@@ -704,7 +739,7 @@ func _rainy_house(w: float, d: float, floors: int, rng: RandomNumberGenerator, o
 				var k := 0
 				while yq < H - 0.3:
 					var lx := 0.55 if k % 2 == 0 else 0.35
-					box("stone", Vector3(sx * (w * 0.5 - lx * 0.5 + 0.03), yq + 0.15, sz * (d * 0.5 - 0.2 + 0.03)), Vector3(lx, 0.3, 0.46), Color(1.05, 1.03, 1.0), 0b110111)
+					box("stone", Vector3(sx * (w * 0.5 - lx * 0.5 + 0.03), yq + 0.15, sz * (d * 0.5 - 0.2 + 0.03)), Vector3(lx, 0.3, 0.46), Color(1.05, 1.03, 1.0), (1 if sx > 0 else 2) | (16 if sz > 0 else 32) | 4)
 					yq += 0.32
 					k += 1
 	var dc: Color = [Color(0.2, 0.42, 0.3), Color(0.6, 0.15, 0.15), Color(0.2, 0.3, 0.5), Color(0.85, 0.65, 0.2), Color(0.3, 0.5, 0.55)][rng.randi() % 5]
@@ -712,7 +747,10 @@ func _rainy_house(w: float, d: float, floors: int, rng: RandomNumberGenerator, o
 		"lintel": not white, "lintel_col": Color(0.85, 0.83, 0.8), "sill_key": "stone", "sill": Color(0.85, 0.83, 0.8),
 		"flowers": rng.randf() < 0.3, "flower_cols": [Color(0.95, 0.3, 0.4), Color(0.98, 0.98, 0.95), Color(0.6, 0.4, 0.9)]}
 	_facade(0, w, d, plinth, fh, floors, o, rng, "door", out)
-	_facade(1, w, d, plinth, fh, floors, o, rng, "window", out)
+	var o_s := o.duplicate()
+	o_s.simple = true
+	o_s.flowers = false
+	_facade(1, w, d, plinth, fh, floors, o_s, rng, "window", out)
 	var pitch := deg_to_rad(rng.randf_range(38, 46))
 	var slate := Color(0.85, 0.88, 0.92)
 	var yr := _gable_roof(w, d, H, pitch, 0.35, 0.25, "roof_slate", "roof_slate", slate, Color(0.4, 0.42, 0.45))
@@ -764,13 +802,18 @@ static func prop_mesh(kind: String) -> ArrayMesh:
 				k.box("metal", Vector3(sx * 0.16, 4.15, 0), Vector3(0.03, 0.52, 0.32), Color(0.12, 0.13, 0.14))
 			if kind == "lamp_basket":
 				k.box("metal", Vector3(0.45, 3.35, 0), Vector3(0.9, 0.05, 0.05), Color(0.12, 0.13, 0.14))
-				k.blob("flat", Vector3(0.85, 2.95, 0), Vector3(0.36, 0.3, 0.36), Color(0.2, 0.4, 0.12), 8, 4, 0.2, 3)
+				k.cyl("metal", Vector3(0.85, 2.8, 0), 0.2, 0.38, 0.25, 10, Color(0.15, 0.12, 0.1))
+				k.blob("leaf", Vector3(0.85, 3.05, 0), Vector3(0.42, 0.3, 0.42), Color(0.16, 0.36, 0.1), 10, 5, 0.22, 3, Color(0.25, 0.48, 0.15))
 				var cols := [Color(0.95, 0.3, 0.55), Color(0.98, 0.65, 0.8), Color(0.98, 0.9, 0.4), Color(0.85, 0.25, 0.3), Color(0.98, 0.98, 0.95)]
-				for i in 26:
+				for i in 30:
 					var a := rng.randf() * TAU
-					var e := rng.randf_range(-0.9, 0.7)
-					var p := Vector3(cos(a) * cos(e) * 0.38, sin(e) * 0.32, sin(a) * cos(e) * 0.38) + Vector3(0.85, 2.95, 0)
-					k.blob("flat", p, Vector3(0.08, 0.07, 0.08), cols[i % cols.size()], 4, 2, 0.2, i)
+					var e := rng.randf_range(-0.7, 0.9)
+					var p := Vector3(cos(a) * cos(e) * 0.42, sin(e) * 0.3, sin(a) * cos(e) * 0.42) + Vector3(0.85, 3.05, 0)
+					k.blob("flat", p, Vector3(0.075, 0.06, 0.075), cols[i % cols.size()], 6, 3, 0.1, i)
+				# trailing ivy below the basket
+				for i in 6:
+					var a := TAU * i / 6.0
+					k.blob("leaf", Vector3(0.85 + cos(a) * 0.3, 2.65, sin(a) * 0.3), Vector3(0.09, 0.3, 0.09), Color(0.14, 0.32, 0.09), 6, 4, 0.2, 40 + i)
 			if kind == "lamp_snow":
 				k.blob("snow", Vector3(0, 4.5, 0), Vector3(0.22, 0.07, 0.22), Color.WHITE, 6, 3, 0.1, 2, Color(0, 0, 0, 0), 0.5)
 		"bench":
@@ -783,7 +826,7 @@ static func prop_mesh(kind: String) -> ArrayMesh:
 				k.box("metal", Vector3(sx, 0.7, -0.32), Vector3(0.06, 0.5, 0.05), Color(0.12, 0.13, 0.14))
 		"blossom", "oak":
 			var bark := Color(0.32, 0.24, 0.2) if kind == "blossom" else Color(0.3, 0.25, 0.2)
-			var tall := 2.4 if kind == "blossom" else 3.2
+			var tall := 3.3 if kind == "blossom" else 3.6
 			k.cyl("wood", Vector3.ZERO, 0.24, 0.16, tall, 7, bark, false)
 			for i in 4:
 				var a := TAU * i / 4.0 + 0.4
@@ -798,13 +841,13 @@ static func prop_mesh(kind: String) -> ArrayMesh:
 			else:
 				cols = [Color(0.2, 0.38, 0.12), Color(0.25, 0.42, 0.14), Color(0.18, 0.32, 0.1)]
 			var sc := 1.0 if kind == "blossom" else 1.45
-			for i in 9:
+			for i in 11:
 				var a := rng.randf() * TAU
-				var r := rng.randf_range(0.6, 1.5) * sc
-				var p := Vector3(cos(a) * r, tall + 0.9 * sc + rng.randf_range(-0.3, 0.8) * sc, sin(a) * r)
-				var rs := rng.randf_range(0.9, 1.3) * sc
+				var r := rng.randf_range(0.5, 1.6) * sc
+				var p := Vector3(cos(a) * r, tall + 0.8 * sc + rng.randf_range(-0.2, 1.0) * sc, sin(a) * r)
+				var rs := rng.randf_range(0.85, 1.25) * sc
 				var cc: Color = cols[rng.randi() % cols.size()]
-				k.blob("leaf", p, Vector3(rs, rs * 0.78, rs), cc * 0.8, 8, 5, 0.22, rng.randi(), cc)
+				k.blob("leaf", p, Vector3(rs, rs * 0.8, rs), cc * 0.72, 10, 6, 0.16, rng.randi(), cc)
 		"pine":
 			k.cyl("wood", Vector3.ZERO, 0.22, 0.1, 2.0, 6, Color(0.28, 0.2, 0.15), false)
 			for i in 5:

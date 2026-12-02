@@ -57,6 +57,13 @@ func _ready() -> void:
 		_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if _args.has("quality"):
 		Game.quality = int(_args.quality)
+	if _args.has("fresh"):
+		# a brand-new game that is never saved (screenshots, tests)
+		SaveData.no_save = true
+		SaveData.state = SaveData.new_game_state()
+		Horses._ready()
+		Worlds.current = SaveData.state.realm
+		WorldGen.configure(WorldDefs.get_def(Worlds.current))
 	if _args.has("realm"):
 		var rid := WorldDefs.canonical(_args.realm)
 		Worlds.unlock(rid)
@@ -652,7 +659,7 @@ func _prismara_arrives() -> void:
 	ph.rig.speed = 16.0
 	# film from beside the rider, looking up at the sky she comes from
 	var cam := Camera3D.new()
-	cam.fov = 58.0
+	cam.fov = 50.0
 	cam.far = 7000.0
 	add_child(cam)
 	var cam_pos := hp - fwd * 7.0 + side * -4.0 + Vector3(0, 2.4, 0)
@@ -665,7 +672,8 @@ func _prismara_arrives() -> void:
 	var trail := _crystal_burst(40, 0.6, 2.2, false)
 	ph.add_child(trail)
 	trail.position = Vector3(0, 1.4, 0)
-	var t := 0.0
+	print("PRISMARA arrives")
+	var t := float(_args.get("cut_t", "0.0"))   # capture helper: start part-way through
 	var dur := 7.5
 	var prev := start
 	while t < dur:
@@ -698,14 +706,15 @@ func _prismara_arrives() -> void:
 	ph.heading = atan2(-(hp.x - land.x), -(hp.z - land.z))
 	ph.rotation.y = ph.heading
 	trail.emitting = false
-	var burst := _crystal_burst(160, 1.6, 9.0, true)
+	var burst := _crystal_burst(220, 2.4, 8.0, true)
 	add_child(burst)
 	burst.global_position = land + Vector3(0, 0.6, 0)
 	burst.emitting = true
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(0.6, 0.85, 1.0)
-	flash.omni_range = 30.0
-	flash.light_energy = 9.0
+	flash.omni_range = 16.0
+	flash.light_energy = 3.0
+	flash.light_volumetric_fog_energy = 0.05
 	add_child(flash)
 	flash.global_position = land + Vector3(0, 2.5, 0)
 	create_tween().tween_property(flash, "light_energy", 0.0, 2.2)
@@ -719,10 +728,13 @@ func _prismara_arrives() -> void:
 	# swing round to a hero shot of her
 	var hero := land + Vector3(0, 1.6, 0)
 	var c0 := cam.global_position
-	var c1 := land + (hp - land).normalized() * 6.5 + side * 2.5 + Vector3(0, 1.4, 0)
+	var to_rider := (hp - land)
+	to_rider.y = 0.0
+	to_rider = to_rider.normalized()
+	var c1 := land + to_rider.rotated(Vector3.UP, 0.75) * 7.0 + Vector3(0, 1.7, 0)
 	var tt := 0.0
-	while tt < 2.0:
-		var k2 := smoothstep(0.0, 1.0, tt / 2.0)
+	while tt < 1.2:
+		var k2 := smoothstep(0.0, 1.0, tt / 1.2)
 		cam.global_position = c0.lerp(c1, k2)
 		cam.look_at(hero)
 		await get_tree().process_frame
@@ -744,6 +756,7 @@ func _prismara_arrives() -> void:
 	ui.hud.visible = true
 	await ui.fade(0.0, 1.0)
 	ui.show_stable()
+	print("PRISMARA in stable: ", Horses.owns_template("prismara"))
 	ui.toast("Prismara is waiting for you in the stable. Ride her and hold Jump at speed to fly!", "reward")
 
 
@@ -902,6 +915,7 @@ func _run_demo(demo: String) -> void:
 			for rc in Races.races_for(Worlds.current).slice(0, 2):
 				rr.race_best[rc.id] = 1
 			Worlds.check_goal(Worlds.current)
+			_prismara_queued = not Horses.owns_template("prismara")
 		"pause":
 			ui.show_pause()
 			ui.toast("Bramble nickers softly. Your bond grows.", "reward")
