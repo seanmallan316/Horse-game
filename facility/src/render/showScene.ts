@@ -62,35 +62,42 @@ export class ShowScene {
     this.host.setSpeed(0);
     this.host.scene.add(this.group);
 
-    // crowd along the front fence, a grandstand behind them, bunting on the rails
     const W = (x: number, z: number): THREE.Vector3 => {
       const p = localToWorld(venue!, x, z);
       return new THREE.Vector3(p.x, 0, p.z);
     };
+    // crowd, grandstand and podium go on the far side of the ring so they never block the view
+    const cam = rig.camera.position;
+    const c0 = W(0, 0);
+    const toCam = new THREE.Vector2(cam.x - c0.x, cam.z - c0.z);
+    const a = venue.rot * (Math.PI / 2);
+    const camLocalZ = toCam.x * Math.sin(a) + toCam.y * Math.cos(a);
+    const far = camLocalZ > 0 ? -1 : 1; // local z sign of the far side
+    const face = rotY(venue.rot) + (far > 0 ? Math.PI : 0); // look towards the ring centre
     const n = 12;
     for (let i = 0; i < n; i++) {
       const lx = -half.x + 2 + ((half.x * 2 - 4) * i) / (n - 1) + (Math.random() - 0.5) * 0.6;
-      if (kind !== 'dressage' && Math.abs(lx + 1) < 2.2) continue; // keep the gate clear
-      const p = W(lx, half.z + 1.3 + Math.random() * 0.8);
+      if (far > 0 && kind !== 'dressage' && Math.abs(lx + 1) < 2.2) continue; // keep the gate clear
+      const p = W(lx, far * (half.z + 1.3 + Math.random() * 0.8));
       const rp = createPersonRig('groom', i * 7 + 3, SHIRTS[i % SHIRTS.length]);
       rp.root.position.copy(p);
-      rp.root.rotation.y = rotY(venue.rot) + Math.PI;
+      rp.root.rotation.y = face;
       this.group.add(rp.root);
       this.crowd.push({ rig: rp, base: p.clone(), phase: Math.random() * 6 });
     }
     const stand = assets.prop('grandstand');
     if (stand) {
       const o = cloneWithMaterials(stand);
-      o.position.copy(W(half.x - 5, half.z + 4.6));
-      o.rotation.y = rotY(venue.rot) + Math.PI; // its front (+Z) faces the ring
+      o.position.copy(W(half.x - 5, far * (half.z + 4.6)));
+      o.rotation.y = face; // its front (+Z) faces the ring
       this.group.add(o);
     }
     const bunt = assets.prop('bunting');
     for (const lx of [-half.x + 3, 0.5 + half.x / 2]) {
       if (!bunt) break;
       const o = cloneWithMaterials(bunt);
-      o.position.copy(W(lx, half.z + 0.5));
-      o.rotation.y = rotY(venue.rot);
+      o.position.copy(W(lx, far * (half.z + 0.5)));
+      o.rotation.y = face;
       this.group.add(o);
     }
 
@@ -116,7 +123,7 @@ export class ShowScene {
     let lastJump = 0;
     let podium = false;
     let finished = false;
-    const prizeAt = W(-half.x + 4, half.z - 2.4);
+    const prizeAt = W(-half.x + 4, far * (half.z - 2.4));
     const finish = (): void => {
       if (finished) return;
       finished = true;
@@ -133,8 +140,11 @@ export class ShowScene {
     (ov.querySelector('.show-skip') as HTMLElement).addEventListener('click', finish);
     this.host.sfx('cheer');
     rig.minDist = 9;
-    rig.follow = () => (this.horse ? { x: this.horse.root.position.x, z: this.horse.root.position.z } : null);
-    rig.setZoom(24, true);
+    // look straight across the ring from the near side, framing the horse and the crowd behind it
+    const lookAt = W(0, far * 2);
+    rig.follow = () => (this.horse ? { x: (this.horse.root.position.x + lookAt.x) / 2, z: (this.horse.root.position.z + lookAt.z) / 2 } : null);
+    rig.rotateTo(face);
+    rig.setZoom(27, true);
     let lastT = performance.now();
     const loop = (): void => {
       this.raf = requestAnimationFrame(loop);
@@ -170,12 +180,12 @@ export class ShowScene {
         if (pod) {
           const o = cloneWithMaterials(pod);
           o.position.copy(prizeAt);
-          o.rotation.y = rotY(venue!.rot);
+          o.rotation.y = face;
           this.group.add(o);
         }
         // the horse trots over and stands proudly by the podium
-        this.horse!.root.position.copy(W(-half.x + 4, half.z - 4.2));
-        this.horse!.root.rotation.y = rotY(venue!.rot) + Math.PI / 2;
+        this.horse!.root.position.copy(W(-half.x + 4, far * (half.z - 4.4)));
+        this.horse!.root.rotation.y = face + Math.PI / 2;
         if (r.placing <= 3) {
           const src = assets.prop(r.placing === 1 ? 'trophy' : 'rosette');
           if (src) {

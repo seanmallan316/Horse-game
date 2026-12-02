@@ -1,8 +1,10 @@
 # Meadowbrook Equestrian: Architecture
 
 A browser-based isometric builder / management game for a horse training facility.
-Three.js 0.170 + Vite 5 + TypeScript 5 (strict). No external runtime assets: every texture is
-drawn to a canvas at startup and every sound is synthesized with Web Audio.
+Three.js 0.170 + Vite 5 + TypeScript 5 (strict). No external runtime downloads: textures are
+drawn to canvases at startup, and the authored GLB models, audio samples and title art are
+local files in `public/`. Every model and sound has a procedural / synthesized fallback, so the
+game also runs with an empty manifest.
 
 ## Folder structure
 

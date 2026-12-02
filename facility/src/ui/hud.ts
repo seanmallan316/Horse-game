@@ -145,7 +145,11 @@ export class HUD {
     });
     bus.on('log', () => this.markDirty(['ledger']));
     bus.on('newDay', () => this.markDirty(['shows', 'ledger', 'market', 'staff', 'breeding', 'facility']));
-    bus.on('competition', (r) => (this.beforeResult ? this.beforeResult(r, () => this.showCompetition(r)) : this.showCompetition(r)));
+    bus.on('competition', (r) => {
+      this.togglePanel(null); // the results card gets the stage to itself
+      if (this.beforeResult) this.beforeResult(r, () => this.showCompetition(r));
+      else this.showCompetition(r);
+    });
     bus.on('sticker', (id) => this.stickerPop(id));
     bus.on('foalBorn', (id) => this.namePopup(id, true));
     bus.on('gameOver', () => this.showGameOver());
@@ -757,9 +761,28 @@ export class HUD {
   }
 
   /** "New sticker!" pop with confetti (doesn't block play). */
+  private stickerQueue: string[] = [];
+  private stickerShowing = false;
+  private stickerTimer = 0;
+
+  /** New stickers pop one at a time, and wait until no card, show or care screen is in the way. */
   stickerPop(id: string): void {
-    const def = STICKERS.find((s) => s.id === id);
-    if (!def) return;
+    if (!STICKERS.some((s) => s.id === id)) return;
+    this.stickerQueue.push(id);
+    this.markDirty(['stickers']);
+    this.pumpStickers();
+  }
+
+  private pumpStickers(): void {
+    if (this.stickerShowing || !this.stickerQueue.length) return;
+    const busy = this.root.querySelector('.modal-wrap') || this.root.classList.contains('showing') || this.root.classList.contains('caring');
+    if (busy) {
+      clearTimeout(this.stickerTimer);
+      this.stickerTimer = window.setTimeout(() => this.pumpStickers(), 700);
+      return;
+    }
+    const def = STICKERS.find((s) => s.id === this.stickerQueue.shift())!;
+    this.stickerShowing = true;
     const el = this.div('sticker-pop');
     el.innerHTML = `<div class="sticker big" style="--bg:${def.bg}">${ICONS[def.icon] ?? ICONS.star}</div><div><span class="lbl">${S.stickers.newOne}</span><b>${def.name}</b><span class="meta">${def.how}</span></div>`;
     this.root.appendChild(el);
@@ -767,13 +790,17 @@ export class HUD {
     this.host.sfx('star');
     if (this.host.settings.readAloud) speak(`${S.stickers.newOne} ${def.name}!`);
     setTimeout(() => el.classList.add('out'), 3800);
-    setTimeout(() => el.remove(), 4400);
-    this.markDirty(['stickers']);
+    setTimeout(() => {
+      el.remove();
+      this.stickerShowing = false;
+      this.pumpStickers();
+    }, 4400);
   }
 
   /** Gentle bedtime summary. */
   storyCard(title: string, lines: string[], tomorrow: string, onClose: () => void): void {
     const T = S.story;
+    this.togglePanel(null);
     const body = `<div class="story-moon">${ICONS.moon}</div><p class="big-text"><b>${T.intro}</b></p><ul class="story-list">${lines.map((l) => `<li>${ICONS.star}<span>${l}</span></li>`).join('')}</ul>
       <p class="story-tomorrow"><b>${T.tomorrow}</b> ${tomorrow}</p>${canSpeak() ? `<button class="btn small speak-btn" data-story="speak">${ICONS.sound}${S.speak.button}</button>` : ''}`;
     const w = this.modal(title, body, [{ label: T.night, cls: 'primary big', onClick: onClose }]);

@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { Ctx } from '../core/context';
 import { careHorse } from '../core/actions';
 import type { Horse } from '../core/types';
-import { localToWorld, rotY } from '../grid/grid';
-import { stallLayout } from '../structures/defs';
+import { footprintCenter, localToWorld, rotY } from '../grid/grid';
+import { DEFS, stallLayout } from '../structures/defs';
 import type { CameraRig } from '../render/camera';
 import { esc, ICONS } from './icons';
 import { S } from './strings';
@@ -22,9 +22,13 @@ export interface CareHost {
   sfx(name: string, x?: number, z?: number): void;
   confetti(): void;
   sparkle(x: number, y: number, z: number, big?: boolean): void;
+  structureGroup(id: number): THREE.Object3D | undefined;
 }
 
 type Mode = 'pet' | 'brush' | 'feed';
+
+/** Close-up camera distance (the rig tilts to 30 degrees this close). */
+const CARE_DIST = 9.5;
 
 interface Spot {
   local: THREE.Vector3;
@@ -53,6 +57,7 @@ export class CareGame {
   private dragKind = '';
   private raf = 0;
   private v = new THREE.Vector3();
+  private hidden: THREE.Object3D[] = [];
 
   constructor(private host: CareHost) {}
 
@@ -71,7 +76,8 @@ export class CareGame {
       const s = st.structures.find((x) => x.id === h.stableId);
       const lay = s ? stallLayout(s.kind) : null;
       if (s && lay) {
-        const p = localToWorld(s, lay.x[h.stall] ?? 0, lay.walkZ + 0.6);
+        // out in front of the barn, clear of the overhang posts
+        const p = localToWorld(s, lay.x[h.stall] ?? 0, lay.walkZ + 2.3);
         h.x = p.x;
         h.z = p.z;
         h.heading = rotY(s.rot) + Math.PI / 2;
@@ -80,9 +86,13 @@ export class CareGame {
     const rig = this.host.rig;
     this.prevView = { dist: rig.distance, yaw: rig.yaw, minDist: rig.minDist };
     rig.minDist = 6.5;
+    rig.lift = 1.4;
     rig.follow = () => (this.horse ? { x: this.horse.x, z: this.horse.z } : null);
-    rig.rotateTo(h.heading + Math.PI / 2);
-    rig.setZoom(8.5, true);
+    // camera on the horse's left (local -X): for a stabled horse that is the open front side
+    const yaw = h.heading - Math.PI / 2;
+    rig.rotateTo(yaw);
+    rig.setZoom(CARE_DIST, true);
+    this.hideOccluders(h, yaw);
     this.host.setCareHorse(h.id);
     this.progress = { pet: 0, brush: 0, feed: 0 };
     this.done = { pet: false, brush: false, feed: false };
@@ -102,11 +112,37 @@ export class CareGame {
     this.host.root().classList.remove('caring');
     const rig = this.host.rig;
     rig.follow = null;
+    rig.lift = 0;
     rig.minDist = this.prevView.minDist;
+    for (const o of this.hidden) o.visible = true;
+    this.hidden = [];
     rig.setZoom(Math.max(rig.minDist, 26));
     this.host.setCareHorse(0);
     this.host.setSpeed(this.prevSpeed || 1);
     this.horse = null;
+  }
+
+  /** Hide small decorations (lamps, benches...) standing between the close-up camera and the horse. */
+  private hideOccluders(h: Horse, yaw: number): void {
+    const flat = Math.cos(THREE.MathUtils.degToRad(30)) * CARE_DIST;
+    const cx = h.x + Math.sin(yaw) * flat;
+    const cz = h.z + Math.cos(yaw) * flat;
+    const dx = cx - h.x;
+    const dz = cz - h.z;
+    const len2 = dx * dx + dz * dz;
+    for (const s of this.host.ctx.state.structures) {
+      if (!DEFS[s.kind].decor) continue;
+      const c = footprintCenter(s.kind, s.gx, s.gz, s.rot);
+      const t = THREE.MathUtils.clamp(((c.x - h.x) * dx + (c.z - h.z) * dz) / len2, 0, 1);
+      if (t < 0.08) continue;
+      const d = Math.hypot(h.x + dx * t - c.x, h.z + dz * t - c.z);
+      if (d > 1.7) continue;
+      const g = this.host.structureGroup(s.id);
+      if (g && g.visible) {
+        g.visible = false;
+        this.hidden.push(g);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- UI
@@ -177,13 +213,13 @@ export class CareGame {
 
   private makeSpots(): void {
     const pts = [
-      [0.36, 1.25, 0.35],
-      [0.38, 1.15, -0.15],
-      [0.36, 1.3, -0.55],
-      [0.3, 0.95, 0.2],
-      [0.32, 1.45, 0.05],
-      [0.25, 0.55, 0.55],
-      [0.25, 0.5, -0.6],
+      [-0.36, 1.25, 0.35],
+      [-0.38, 1.15, -0.15],
+      [-0.36, 1.3, -0.55],
+      [-0.3, 0.95, 0.2],
+      [-0.32, 1.45, 0.05],
+      [-0.25, 0.55, 0.55],
+      [-0.25, 0.5, -0.6],
     ];
     const stage = this.layer!.querySelector('.care-stage') as HTMLElement;
     for (const [x, y, z] of pts) {
@@ -311,11 +347,13 @@ export class CareGame {
   // ---------------------------------------------------------------- per frame
   private frame(): void {
     if (!this.layer || !this.horse) return;
+    const stage = this.spots[0]?.el.parentElement?.getBoundingClientRect();
     for (const s of this.spots) {
       const p = this.screenOf(s.local);
-      if (!p) continue;
-      s.el.style.left = `${p.x}px`;
-      s.el.style.top = `${p.y}px`;
+      if (!p || !stage) continue;
+      // screenOf gives page coordinates; the spots live inside the (inset) stage
+      s.el.style.left = `${p.x - stage.left}px`;
+      s.el.style.top = `${p.y - stage.top}px`;
       s.el.style.opacity = String(Math.max(0, s.dirt));
       s.el.style.width = s.el.style.height = `${this.pxPerMetre() * 0.32}px`;
     }

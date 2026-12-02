@@ -41,6 +41,10 @@ export function buildLittleFarm(ctx: Ctx): void {
   st.log.length = 0;
   addLog(ctx, S.start.littleLog, 0);
   st.mode = 'little';
+  // fresh album: first stickers (first horse, first helper) pop up shortly after play starts
+  st.stickers = {};
+  st.counters = {};
+  st.today = {};
   ctx.bus.emit = emit;
   ctx.bus.emit('funds', st.funds);
 }

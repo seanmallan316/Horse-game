@@ -21,6 +21,8 @@ export class CameraRig {
 
   /** When set, the camera keeps following this point until the player pans. */
   follow: (() => { x: number; z: number } | null) | null = null;
+  /** Height of the followed point (close-ups look at a horse's body, not its hooves). */
+  lift = 0;
 
   rotate(steps: number): void {
     this.goalYaw += (steps * Math.PI) / 2;
@@ -64,15 +66,17 @@ export class CameraRig {
   }
 
   focus(x: number, z: number): void {
+    this.lift = 0;
     this.goalTarget.set(x, 0, z);
   }
 
   update(dt: number): void {
     if (this.follow) {
       const p = this.follow();
-      if (p) this.goalTarget.set(p.x, 0, p.z);
+      if (p) this.goalTarget.set(p.x, this.lift, p.z);
       else this.follow = null;
     }
+    this.goalTarget.y = this.lift;
     const k = 1 - Math.exp(-dt * 9);
     this.yaw += (this.goalYaw - this.yaw) * (1 - Math.exp(-dt * 7));
     this.distance += (this.goalDistance - this.distance) * k;

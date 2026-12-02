@@ -198,6 +198,7 @@ export class Game {
       sfx: (n, x, z) => this.sfx(n, x, z),
       confetti: () => this.hud.confetti(),
       sparkle: (x, y, z, big) => this.sparkles.emit(x, y, z, big ? 24 : 8, 'sparkle', big ? 1.3 : 0.8),
+      structureGroup: (id) => this.structures.structureGroup(id),
     });
     this.show = new ShowScene({
       ctx: this.ctx,
