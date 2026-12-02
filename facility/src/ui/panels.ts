@@ -436,7 +436,8 @@ export function renderSettings(s: Settings, ctx: Ctx): string {
     <p class="panel-note" style="margin-top:8px">${T.weatherNote}</p></div>
     <div class="card"><h4 class="section-title" style="margin-top:0">${T.sound}</h4>
     <div class="actions"><label class="switch" style="margin-left:0"><input type="checkbox" data-act="mute" ${s.muted ? '' : 'checked'}/><span class="knob"></span>${T.soundOn}</label>
-    <input type="range" class="vol" style="width:140px;margin-left:auto" min="0" max="100" value="${round(s.volume * 100)}" data-act="volume"/></div></div>
+    <input type="range" class="vol" style="width:140px;margin-left:auto" min="0" max="100" value="${round(s.volume * 100)}" data-act="volume"/></div>
+    <div class="actions"><span class="il">${ICONS.music}<span>${T.music}</span></span><input type="range" class="vol" style="width:140px;margin-left:auto" min="0" max="100" value="${round(s.music * 100)}" data-act="music"/></div></div>
     <div class="card"><h4 class="section-title" style="margin-top:0">${T.game}</h4>
     <div class="actions"><button class="btn primary" data-act="save">${ICONS.save}${T.save}</button><button class="btn" data-act="guide">${ICONS.star}${T.guide}</button><button class="btn danger" data-act="newgame">${T.newGame}</button></div>
     <p class="panel-note" style="margin-top:6px">${T.autosave}</p></div>

@@ -338,6 +338,7 @@ export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number):
       if (followRoute(h, 'walk', simSec)) {
         h.task = 'washing';
         h.washMinutes = WASH_MINUTES;
+        ctx.bus.emit('sfx', { name: 'wash', x: h.x, z: h.z });
         const bay = structureById(ctx, h.washId);
         if (bay) h.heading = rotY(bay.rot) + Math.PI;
         ctx.bus.emit('horseUpdated', h);

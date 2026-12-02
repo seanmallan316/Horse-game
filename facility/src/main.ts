@@ -15,11 +15,13 @@ async function boot(): Promise<void> {
   loading.innerHTML = `<div class="loading-card"><div class="loading-horse"></div><h1>${S.gameTitle}</h1><p data-k="msg">Getting the ponies ready...</p><div class="loading-bar"><i></i></div></div>`;
   app.appendChild(loading);
   const bar = loading.querySelector('.loading-bar > i') as HTMLElement;
+  const sounds = soundPreload();
   await assets.load('./models/', (done, total) => {
     bar.style.width = `${total ? (done / total) * 100 : 100}%`;
   });
   try {
     const game = new Game(app);
+    void sounds.then((fn) => fn(game));
     game.start();
   } catch (err) {
     console.error(err);
@@ -28,6 +30,11 @@ async function boot(): Promise<void> {
   }
   loading.classList.add('done');
   setTimeout(() => loading.remove(), 600);
+}
+
+/** Fetch the sample files while models load; hand them to the game's audio engine afterwards. */
+function soundPreload(): Promise<(g: Game) => void> {
+  return Promise.resolve((g: Game) => void g.audio.preload('./audio/'));
 }
 
 void boot();

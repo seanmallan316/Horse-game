@@ -57,7 +57,10 @@ button { font: inherit; cursor: pointer; color: inherit; }
   min-height: 60px; border-radius: 22px;
   display: flex; align-items: center; gap: 10px; padding: 6px 10px;
 }
-.crest { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.crest { display: flex; align-items: center; gap: 8px; flex: none; }
+.crest-text { flex: none; }
+#topbar > * { flex-shrink: 0; }
+#topbar > .spacer { flex: 1 1 0; min-width: 0; }
 .crest .title { font-family: var(--display); font-weight: 600; font-size: 21px; color: var(--barn); white-space: nowrap; line-height: 1; text-shadow: 0 2px 0 #fff; }
 .crest .sub { font-size: 12px; color: var(--grass-dark); }
 .stat-chip {
@@ -377,7 +380,9 @@ button { font: inherit; cursor: pointer; color: inherit; }
 
 /* ---------- tablets & phones ---------- */
 @media (max-width: 1366px) {
-  .crest > div { display: none; }
+  .crest .sub { display: none; }
+  .crest .title { font-size: 18px; }
+  #topbar .vol { display: none; }
   .tool { width: 78px; }
 }
 @media (min-width: 1180px) {
@@ -386,8 +391,10 @@ button { font: inherit; cursor: pointer; color: inherit; }
   .pal-item.decor { flex-direction: column; text-align: center; gap: 3px; }
   .pal-item.decor .meta { display: none; }
 }
+@media (max-width: 1180px) {
+  .crest-text { display: none; }
+}
 @media (max-width: 1100px) {
-  .crest > div { display: none; }
   .vol { display: none; }
   #topbar { gap: 6px; }
   .stat-chip { padding: 3px 9px 3px 5px; }

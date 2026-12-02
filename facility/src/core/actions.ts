@@ -56,6 +56,7 @@ export function placeStructure(ctx: Ctx, kind: StructureKind, gx: number, gz: nu
   ctx.bus.emit('toast', { text: def.decor ? S.toast.pretty(def.name) : S.toast.built(def.name), kind: 'money' });
   const c = gridToWorld(gx, gz);
   ctx.bus.emit('celebrate', { x: c.x, z: c.z, big: !def.decor });
+  ctx.bus.emit('sfx', { name: 'build', x: c.x, z: c.z });
   ctx.bus.emit('structuresChanged', undefined);
   ctx.bus.emit('pathsChanged', undefined);
   checkConnectivity(ctx);
@@ -196,6 +197,7 @@ export function buyHorse(ctx: Ctx, marketIndex: number): boolean {
   }
   const nh = addHorse(ctx, spec, slot, null);
   ctx.bus.emit('celebrate', { x: nh.x, z: nh.z, big: true });
+  ctx.bus.emit('sfx', { name: 'neigh', x: nh.x, z: nh.z });
   ctx.state.market.splice(marketIndex, 1);
   changeFunds(ctx, -spec.price, `Bought ${spec.name}`);
   ctx.bus.emit('toast', { text: S.toast.arrived(spec.name), kind: 'good' });
@@ -210,6 +212,7 @@ export function sellHorse(ctx: Ctx, id: number): void {
   ctx.state.pregnancies = ctx.state.pregnancies.filter((p) => p.mareId !== h.id);
   ctx.state.horses = ctx.state.horses.filter((x) => x !== h);
   changeFunds(ctx, value, `Sold ${h.name}`);
+  ctx.bus.emit('sfx', { name: 'coin' });
   ctx.bus.emit('toast', { text: S.toast.sold(h.name, fmtMoney(value)), kind: 'money' });
   ctx.bus.emit('horsesChanged', undefined);
 }
@@ -224,6 +227,8 @@ export function feedHorse(ctx: Ctx, id: number): void {
   h.hunger = 0;
   h.morale = clamp(h.morale + 4, 0, 100);
   ctx.bus.emit('celebrate', { x: h.x, z: h.z });
+  ctx.bus.emit('sfx', { name: 'chew', x: h.x, z: h.z });
+  setTimeout(() => ctx.bus.emit('sfx', { name: 'snort', x: h.x, z: h.z }), 900);
   ctx.bus.emit('toast', { text: S.toast.fed(h.name), kind: 'good' });
   changeFunds(ctx, -EXTRA_FEED_COST, `Extra feed for ${h.name}`);
   ctx.bus.emit('horseUpdated', h);

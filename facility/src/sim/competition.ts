@@ -93,7 +93,12 @@ export function enterCompetition(ctx: Ctx, id: number, discipline: Discipline = 
   h.morale = clamp(h.morale + (placing <= 3 ? 8 : -4), 0, 100);
   if (placing === 1) h.wins++;
   if (prize) changeFunds(ctx, prize, `Prize: ${h.name} ${ordinal(placing)}, ${T.name} ${D.name}`);
-  if (placing <= 3) ctx.bus.emit('celebrate', { x: h.x, z: h.z, big: true });
+  if (placing <= 3) {
+    ctx.bus.emit('celebrate', { x: h.x, z: h.z, big: true });
+    ctx.bus.emit('sfx', { name: 'cheer' });
+    ctx.bus.emit('sfx', { name: 'fanfare' });
+    if (prize) setTimeout(() => ctx.bus.emit('sfx', { name: 'coin' }), 1200);
+  }
   if (placing <= 3) ctx.state.trophies.unshift({ day, horse: h.name, discipline, tier, placing, prize });
   if (ctx.state.trophies.length > 80) ctx.state.trophies.length = 80;
   setReputation(ctx, rep + repGain);

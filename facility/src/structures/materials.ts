@@ -175,7 +175,7 @@ let lampLevel = 0;
 export function setLampLevel(v: number): void {
   lampLevel = v;
   materials().lamp.emissiveIntensity = v;
-  for (const m of extraLampMats) m.emissiveIntensity = v;
+  for (const m of extraLampMats) m.emissiveIntensity = v * 0.55;
 }
 
 /** Register a GLB structure's roof/lamp materials (call once per placed building). */
@@ -200,8 +200,8 @@ export function registerStructureMaterials(roofParts: THREE.Object3D[], lamps: T
       for (const mat of ([] as THREE.Material[]).concat(m.material)) {
         const sm = mat as THREE.MeshStandardMaterial;
         if (!sm.isMeshStandardMaterial || sm === materials().lamp) continue;
-        sm.emissive.set('#ffc46b');
-        sm.emissiveIntensity = lampLevel;
+        sm.emissive.set('#ffb35c');
+        sm.emissiveIntensity = lampLevel * 0.55;
         extraLampMats.add(sm);
       }
     });

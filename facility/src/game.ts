@@ -152,7 +152,7 @@ export class Game {
       const lines = S.pets[hit.kind];
       const p = hit.pos.project(this.rig.camera);
       this.hud.bubble(lines[Math.floor(Math.random() * lines.length)], r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height);
-      this.audio.blip(hit.kind === 'dog' ? 'woof' : 'meow');
+      if (!this.audio.play(hit.kind)) this.audio.blip(hit.kind === 'dog' ? 'woof' : 'meow');
       this.sparkles.emit(hit.pos.x, hit.pos.y, hit.pos.z, 10, 'sparkle', 0.8);
     });
     this.sparkles = new DustSystem(Math.round(this.preset.particles * 0.6), true);
@@ -162,6 +162,7 @@ export class Game {
       this.lampLights.push(l);
       this.scene.add(l);
     }
+    this.ctx.bus.on('sfx', (e) => this.sfx(e.name, e.x, e.z));
     this.ctx.bus.on('celebrate', (c) => this.sparkles.emit(c.x, 1.6, c.z, c.big ? 40 : 14, 'sparkle', c.big ? 1.6 : 1));
     this.ctx.bus.on('pathsChanged', () => this.placePuddles());
     this.ctx.bus.on('structuresChanged', () => this.placePuddles());
@@ -222,6 +223,12 @@ export class Game {
       cycleWeather: () => cycleWeather(this.ctx),
       setWeather: (k) => setWeather(this.ctx, k),
       blip: (k) => this.audio.blip(k),
+      sfx: (n) => this.sfx(n),
+      setMusic: (v) => {
+        this.settings.music = v;
+        this.audio.setMusic(v);
+        saveSettings(this.settings);
+      },
     });
 
     this.input = new InputController({
@@ -242,6 +249,7 @@ export class Game {
     });
 
     this.audio.setVolume(this.settings.volume);
+    this.audio.setMusic(this.settings.music);
     this.audio.setMuted(this.settings.muted);
     window.addEventListener('resize', () => this.resize());
     // never lose progress: save when the tab is hidden and every two minutes of play
@@ -352,6 +360,23 @@ export class Game {
     }
   }
 
+  /** Positioned sample if available (distance from camera, pan by screen side), else a synth blip. */
+  sfx(name: string, x?: number, z?: number): void {
+    let distance: number | undefined;
+    let pan = 0;
+    if (x !== undefined && z !== undefined) {
+      const cam = this.rig.camera;
+      const dx = x - cam.position.x;
+      const dz = z - cam.position.z;
+      distance = Math.max(0, Math.hypot(dx, cam.position.y, dz) - 18);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+      pan = (dx * right.x + dz * right.z) / 30;
+    }
+    if (this.audio.play(name, { distance, pan })) return;
+    const fallback: Record<string, 'build' | 'cash' | 'click'> = { build: 'build', coin: 'cash', cheer: 'cash', fanfare: 'cash', star: 'cash' };
+    if (fallback[name]) this.audio.blip(fallback[name]);
+  }
+
   private resize(): void {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -360,6 +385,7 @@ export class Game {
     this.dust.setViewportHeight(h * this.renderer.getPixelRatio());
     this.sparkles?.setViewportHeight(h * this.renderer.getPixelRatio());
     this.post?.setSize(w, h);
+    this.critters?.setViewport(h * this.renderer.getPixelRatio(), this.rig.camera.fov);
   }
 
   start(): void {

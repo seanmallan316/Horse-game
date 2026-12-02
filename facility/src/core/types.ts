@@ -203,5 +203,6 @@ export type Quality = 'performance' | 'ultra';
 export interface Settings {
   quality: Quality;
   volume: number; // 0..1
+  music: number; // 0..1
   muted: boolean;
 }

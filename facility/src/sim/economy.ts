@@ -41,6 +41,7 @@ export function runDailyEconomy(ctx: Ctx): void {
   if (b.wages) changeFunds(ctx, -b.wages, S.ledger.pay);
   if (b.lessons) changeFunds(ctx, b.lessons, S.ledger.lessons);
   if (b.boarding) changeFunds(ctx, b.boarding, S.ledger.visitors);
+  if (b.net > 0) ctx.bus.emit('sfx', { name: 'coin' });
   if (b.feed || b.upkeep || b.lessons || b.wages || b.boarding) {
     ctx.bus.emit('toast', {
       text: S.toast.daily(fmtMoney(Math.abs(b.net)), b.net >= 0),

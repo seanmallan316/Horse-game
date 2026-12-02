@@ -58,6 +58,8 @@ export interface UIHost {
   cycleWeather(): void;
   setWeather(k: WeatherKind | 'auto'): void;
   blip(kind: 'build' | 'cash' | 'error' | 'click'): void;
+  sfx(name: string): void;
+  setMusic(v: number): void;
 }
 
 const BUILD_HINT = (k: StructureKind): string => S.hints.build(DEFS[k].name);
@@ -157,7 +159,7 @@ export class HUD {
     bar.id = 'topbar';
     const H = S.hud;
     bar.innerHTML = `
-      <div class="crest">${CREST}<div><div class="title">${S.gameTitle}</div><div class="sub">${S.gameSub}</div></div></div>
+      <div class="crest" title="${S.gameTitle}">${CREST}<div class="crest-text"><div class="title">${S.gameShort}</div><div class="sub">${S.gameSub}</div></div></div>
       <div class="stat-chip money" title="${H.money}">${ICONS.coin}<div><span class="lbl">${H.money}</span><span class="val" data-k="funds">$0</span></div></div>
       <button class="stat-chip chip-btn starchip" data-k="ratingchip" title="${H.starsTip}">${ICONS.star}<div><span class="lbl">${H.stars}</span><span class="val" data-k="rating"></span></div></button>
       <div class="stat-chip" title="${H.horses}">${ICONS.horse}<div><span class="lbl">${H.horses}</span><span class="val" data-k="horses">0/0</span></div></div>
@@ -239,7 +241,10 @@ export class HUD {
     const pc = (v: number): string => `${Math.round(v * 100)}%`;
     const F = S.facility;
     this.el.ratingchip.title = `${S.hud.starsTip}\n${F.clean} ${pc(b.cleanliness)} · ${F.care} ${pc(b.care)} · ${F.wins} ${pc(b.wins)} · ${F.staff} ${pc(b.staff)}`;
-    if (rising && Math.floor(r * 2) > Math.floor((r - 0.05) * 2)) this.sparkleAt(this.el.ratingchip);
+    if (rising && Math.floor(r * 2) > Math.floor((r - 0.05) * 2)) {
+      this.sparkleAt(this.el.ratingchip);
+      this.host.sfx('star');
+    }
     if (crossed) {
       this.renderPalette();
       this.markDirty(['breeding', 'shows']);
@@ -357,6 +362,7 @@ export class HUD {
     this.panelBody.addEventListener('change', (e) => this.onPanelChange(e));
     this.panelBody.addEventListener('input', (e) => {
       const t = e.target as HTMLInputElement;
+      if (t.dataset.act === 'music') this.host.setMusic(Number(t.value) / 100);
       if (t.dataset.act === 'volume') {
         this.host.setVolume(Number(t.value) / 100);
         (this.el.vol as HTMLInputElement).value = t.value;

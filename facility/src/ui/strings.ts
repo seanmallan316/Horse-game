@@ -11,6 +11,7 @@ export const S = {
   plural,
   gameTitle: 'Meadowbrook Stables',
   gameSub: 'Your horse farm',
+  gameShort: 'Meadowbrook',
 
   // ---------------------------------------------------------------- top bar
   hud: {
@@ -304,6 +305,7 @@ export const S = {
     weatherNote: 'Rain slows training outside, but not in the Dance Ring. Rain makes the grass green and the horses happy.',
     sound: 'Sound',
     soundOn: 'Sound on',
+    music: 'Music',
     game: 'Game',
     save: 'Save',
     newGame: 'Start over',

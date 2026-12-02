@@ -15,6 +15,8 @@ export class Critters {
     uDay: { value: 1 },
     uNight: { value: 0 },
     uLight: { value: new THREE.Color(1, 1, 1) },
+    /** pixels per metre at 1 m distance (viewport height / (2 tan(fov/2))) */
+    uPx: { value: 1200 },
   };
 
   constructor(density: number) {
@@ -43,7 +45,7 @@ export class Critters {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       vertexShader: `
-        attribute float aSeed; uniform float uTime; uniform float uNight; varying float vA;
+        attribute float aSeed; uniform float uTime; uniform float uNight; uniform float uPx; varying float vA;
         void main() {
           vec3 p = position;
           p.x += sin(uTime * 0.4 + aSeed) * 1.2;
@@ -52,7 +54,7 @@ export class Critters {
           float blink = pow(max(0.0, sin(uTime * (1.3 + fract(aSeed) * 1.5) + aSeed)), 6.0);
           vA = blink * uNight;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = (6.0 + blink * 6.0) * 300.0 / -mv.z;
+          gl_PointSize = clamp((0.12 + blink * 0.22) * uPx / -mv.z, 1.5, 14.0);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
@@ -161,6 +163,10 @@ export class Critters {
     const birds = new THREE.Mesh(birdGeom, birdMat);
     birds.frustumCulled = false;
     this.group.add(birds);
+  }
+
+  setViewport(heightPx: number, fovDeg: number): void {
+    this.uniforms.uPx.value = heightPx / (2 * Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2));
   }
 
   update(time: number, day: number, night: number, rain: number, light: THREE.Color): void {

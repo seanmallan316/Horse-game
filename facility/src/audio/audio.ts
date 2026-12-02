@@ -1,5 +1,12 @@
 import type { Surface } from '../core/types';
 
+interface SampleInfo {
+  file: string;
+  gain?: number;
+  loop?: boolean;
+  music?: boolean;
+}
+
 /**
  * Fully synthesized ambience: wind (filtered noise with gusts), birdsong chirps,
  * hoofbeats whose timbre depends on the surface. Starts on the first user gesture.
@@ -22,6 +29,150 @@ export class AudioEngine {
   private rainLevel = 0;
   private patterTimer = 0;
   daylight = 1;
+  // ---- authored samples (public/audio/sounds.json), preferred over synthesis
+  private manifest: Record<string, SampleInfo> = {};
+  private raw = new Map<string, ArrayBuffer>();
+  private buffers = new Map<string, AudioBuffer>();
+  private musicGain: GainNode | null = null;
+  private musicLevel = 0.45;
+  private musicTimer = 1.5;
+  private musicPlaying = false;
+  private duck = 1;
+  private rainLoopGain: GainNode | null = null;
+  private birdsLoopGain: GainNode | null = null;
+
+  /** Fetch the sample manifest and raw files (decoding happens once audio starts). Never throws. */
+  async preload(base = './audio/'): Promise<void> {
+    try {
+      const res = await fetch(`${base}sounds.json`, { cache: 'no-cache' });
+      if (!res.ok) return;
+      this.manifest = (await res.json()) as Record<string, SampleInfo>;
+    } catch {
+      return;
+    }
+    await Promise.all(
+      Object.entries(this.manifest).map(async ([name, info]) => {
+        if (!info?.file) return;
+        try {
+          const r = await fetch(`${base}${info.file}`);
+          if (r.ok) this.raw.set(name, await r.arrayBuffer());
+        } catch {
+          /* missing sample: synthesis fallback */
+        }
+      }),
+    );
+    if (this.ctx) this.decodeAll();
+  }
+
+  private decodeAll(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    for (const [name, data] of this.raw) {
+      this.raw.delete(name);
+      ctx.decodeAudioData(data.slice(0)).then(
+        (buf) => {
+          this.buffers.set(name, buf);
+          this.startLoops();
+        },
+        () => undefined,
+      );
+    }
+  }
+
+  has(name: string): boolean {
+    return this.buffers.has(name);
+  }
+
+  /** Names of loaded samples starting with a prefix (e.g. "hoof_sand"). */
+  private variants(prefix: string): string[] {
+    return [...this.buffers.keys()].filter((k) => k === prefix || k.startsWith(`${prefix}_`));
+  }
+
+  /**
+   * Play a one-shot sample: random pitch +-5%, optional stereo pan and distance attenuation.
+   * Returns false when the sample isn't available (callers then use synthesis).
+   */
+  play(name: string, opts: { gain?: number; pan?: number; distance?: number; pitch?: number } = {}): boolean {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || this.muted) return this.buffers.has(name);
+    const names = this.variants(name);
+    if (!names.length) return false;
+    const pick = names[Math.floor(Math.random() * names.length)];
+    const buf = this.buffers.get(pick)!;
+    const info = this.manifest[pick] ?? this.manifest[name] ?? { file: '' };
+    const att = opts.distance === undefined ? 1 : 1 / (1 + Math.pow(opts.distance / 22, 2));
+    if (att < 0.02) return true;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = (opts.pitch ?? 1) * (1 + (Math.random() - 0.5) * 0.1);
+    const g = ctx.createGain();
+    g.gain.value = (info.gain ?? 1) * (opts.gain ?? 1) * att * 0.8;
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, opts.pan ?? 0));
+    src.connect(g).connect(p).connect(this.master);
+    src.start();
+    src.onended = () => {
+      src.disconnect();
+      g.disconnect();
+      p.disconnect();
+    };
+    if (name === 'fanfare' || name === 'cheer') this.duckMusic(buf.duration);
+    return true;
+  }
+
+  private duckMusic(seconds: number): void {
+    if (!this.ctx || !this.musicGain) return;
+    const t = this.ctx.currentTime;
+    this.duck = 0.25;
+    this.musicGain.gain.setTargetAtTime(this.musicLevel * 0.25, t, 0.15);
+    setTimeout(() => {
+      this.duck = 1;
+      if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(this.musicLevel, this.ctx.currentTime, 0.8);
+    }, seconds * 1000);
+  }
+
+  setMusic(v: number): void {
+    this.musicLevel = v;
+    if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(v * this.duck, this.ctx.currentTime, 0.2);
+  }
+
+  /** Seamless loops (trimmed of MP3 encoder padding) for rain and birds. */
+  private startLoops(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const mk = (name: string): GainNode | null => {
+      const buf = this.buffers.get(name);
+      if (!buf) return null;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.loopStart = 0.03;
+      src.loopEnd = Math.max(0.1, buf.duration - 0.03);
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      src.connect(g).connect(this.master!);
+      src.start(0, 0.03);
+      return g;
+    };
+    if (!this.rainLoopGain) this.rainLoopGain = mk('rain_loop');
+    if (!this.birdsLoopGain) this.birdsLoopGain = mk('birds_loop');
+  }
+
+  private playMusic(): void {
+    const ctx = this.ctx;
+    const buf = this.buffers.get('music_farm') ?? [...this.buffers.entries()].find(([k]) => this.manifest[k]?.music)?.[1];
+    if (!ctx || !buf || !this.musicGain) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.musicGain);
+    src.start();
+    this.musicPlaying = true;
+    src.onended = () => {
+      src.disconnect();
+      this.musicPlaying = false;
+      this.musicTimer = 2 + Math.random() * 2; // a short breather between plays
+    };
+  }
 
   get started(): boolean {
     return !!this.ctx;
@@ -43,6 +194,10 @@ export class AudioEngine {
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : this.volume;
     this.master.connect(ctx.destination);
+    this.musicGain = ctx.createGain();
+    this.musicGain.gain.value = this.musicLevel;
+    this.musicGain.connect(this.master);
+    this.decodeAll();
 
     // shared 2 s white noise buffer
     const len = ctx.sampleRate * 2;
@@ -119,8 +274,19 @@ export class AudioEngine {
     this.windGain.gain.setTargetAtTime(0.025 + this.wind * 0.07, t, 0.3);
     this.windFilter.frequency.setTargetAtTime(260 + this.wind * 520, t, 0.4);
 
-    this.rainGain?.gain.setTargetAtTime(this.rainLevel * 0.16, t, 0.8);
-    if (this.rainLevel > 0.1) {
+    // music: loop with a short pause between plays
+    if (!this.musicPlaying && this.musicLevel > 0) {
+      this.musicTimer -= dt;
+      if (this.musicTimer <= 0) {
+        this.musicTimer = 1e9;
+        this.playMusic();
+      }
+    }
+    const rainLoop = !!this.rainLoopGain;
+    this.rainLoopGain?.gain.setTargetAtTime(this.rainLevel * 0.55, t, 0.8);
+    this.birdsLoopGain?.gain.setTargetAtTime(simRunning ? Math.max(0, this.daylight - 0.3) * (1 - this.rainLevel) * 0.35 : 0, t, 1.2);
+    this.rainGain?.gain.setTargetAtTime(this.rainLevel * (rainLoop ? 0.04 : 0.16), t, 0.8);
+    if (this.rainLevel > 0.1 && !rainLoop) {
       this.patterTimer -= dt;
       if (this.patterTimer <= 0) {
         this.patterTimer = 0.03 + Math.random() * (0.25 / this.rainLevel);
@@ -128,7 +294,7 @@ export class AudioEngine {
       }
     }
 
-    if (simRunning && this.daylight > 0.3 && this.rainLevel < 0.4) {
+    if (simRunning && this.daylight > 0.3 && this.rainLevel < 0.4 && !this.birdsLoopGain) {
       this.birdTimer -= dt;
       if (this.birdTimer <= 0) {
         this.birdTimer = 1.5 + Math.random() * 6;
@@ -214,6 +380,11 @@ export class AudioEngine {
     const att = 1 / (1 + Math.pow(distance / 14, 2));
     if (att < 0.03) return;
     this.hoofBudget -= 1;
+    const set = surface === 'sand' ? 'hoof_sand' : 'hoof_dirt';
+    if (this.variants(set).length) {
+      this.play(set, { gain: (fast ? 0.9 : 0.5) * att * 1.6, pan, pitch: surface === 'stall' ? 1.1 : 1 });
+      return;
+    }
     const t = ctx.currentTime + Math.random() * 0.01;
     const vol = att * (fast ? 0.55 : 0.35);
 

@@ -119,6 +119,7 @@ export function dailyBreeding(ctx: Ctx): void {
     foal.morale = 85;
     st.pregnancies = st.pregnancies.filter((x) => x !== p);
     ctx.bus.emit('celebrate', { x: foal.x, z: foal.z, big: true });
+    ctx.bus.emit('sfx', { name: 'foal', x: foal.x, z: foal.z });
     ctx.bus.emit('toast', { text: S.toast.born(mare.name, foal.name, phenotype(spec.genes!).color.toLowerCase(), spec.sex === 'mare' ? S.sex.filly : S.sex.colt), kind: 'good' });
   }
 }
