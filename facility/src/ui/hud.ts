@@ -325,6 +325,14 @@ export class HUD {
       mgmt('ledger', ICONS.ledger, T.ledger.name, T.ledger.sub),
     ].join('');
     this.root.appendChild(bar);
+    // everything that floats above the bar (jobs, hint, Biscuit, toasts) is placed from its real height
+    const measure = (): void => {
+      const r = bar.getBoundingClientRect();
+      if (r.height) this.root.style.setProperty('--bar-h', `${Math.round(window.innerHeight - r.top)}px`);
+    };
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(bar);
+    window.addEventListener('resize', measure);
+    requestAnimationFrame(measure);
     bar.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) =>
       b.addEventListener('click', () => {
         this.palette.classList.add('hidden');

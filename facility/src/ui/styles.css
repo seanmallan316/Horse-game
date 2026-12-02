@@ -957,8 +957,6 @@ html.big-buttons .ride-jump { width: 140px; height: 140px; }
 .hearts-row .meta { font-size: 12.5px; }
 .hearts-row .heart-bar { display: inline-block; width: 64px; height: 9px; margin: 0; }
 /* round 10: left-handed players get the bottom bar mirrored */
-html.left-handed #toolbar { flex-direction: row-reverse; }
-html.left-handed #toolbar .tool-sep { order: 0; }
 /* round 10: postcards and the Photo album */
 .photo-stickers { display: flex; gap: 5px; max-width: 360px; overflow-x: auto; scrollbar-width: none; }
 .photo-st { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--bg, #fff); display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; font-weight: 800; color: var(--ink-soft); }
@@ -991,3 +989,28 @@ button.polaroid { font: inherit; color: inherit; cursor: pointer; text-align: ce
 }
 /* round 10: cards (naming a new horse, letters, results) always sit above the open panel */
 .modal-wrap { z-index: 45; }
+
+/* ---- fix: phone / tablet bottom bar. The tool buttons sit in two tidy rows and nothing ever covers them:
+   the jobs chip, the hint line, Biscuit and toasts all stack above the bar (--bar-h is measured in JS). */
+@media (max-width: 900px) {
+  .jobs-card { bottom: calc(var(--bar-h, 140px) + 8px) !important; top: auto !important; }
+  #hint { bottom: calc(var(--bar-h, 140px) + 8px) !important; left: 8px !important; right: auto !important; transform: none !important; max-width: calc(100vw - 240px); white-space: normal; text-align: left; }
+  .biscuit { bottom: calc(var(--bar-h, 140px) + 58px) !important; }
+  .jobs-card:not(.folded) ~ .biscuit { bottom: calc(var(--bar-h, 140px) + 230px) !important; }
+  #toasts { bottom: calc(var(--bar-h, 140px) + 64px) !important; }
+}
+@media (max-width: 520px) {
+  #toolbar { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)); width: calc(100vw - 12px) !important; left: 6px !important; right: 6px; transform: none !important; gap: 4px; padding: 5px; bottom: 6px; overflow: visible; }
+  #toolbar .tool-sep { display: none; }
+  #toolbar .tool { width: auto; min-width: 0; min-height: 52px; padding: 4px 1px; }
+  #toolbar .tool .name { font-size: 10.5px; line-height: 1.05; white-space: normal; overflow-wrap: anywhere; }
+  #toolbar .tool .cost { display: none; }
+  .jobs-card { width: 172px; right: 6px; }
+  #hint { max-width: calc(100vw - 196px); font-size: 12px; }
+}
+html.left-handed #toolbar { direction: rtl; }
+html.left-handed #toolbar .tool { direction: ltr; }
+@media (max-width: 900px) {
+  .ui-layer:has(.biscuit) > #hint { display: none !important; }
+  .biscuit { bottom: calc(var(--bar-h, 140px) + 62px) !important; }
+}
