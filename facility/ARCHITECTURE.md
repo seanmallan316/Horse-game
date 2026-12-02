@@ -233,3 +233,38 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
 * Juice: squash on press, pop-in panels with overshoot, money counter roll, star sparkles when the
   farm rating rises, confetti on podium finishes, 3D sparkles on happy events (`celebrate` event).
 * First-time picture guide (5 steps, skippable, replayable from Settings) and the "Next:" helper.
+
+## Polish round 1
+
+* **Start screen** (`ui/startScreen.ts`): Ken Burns pan over `public/ui/title.jpg`, bouncing horseshoe
+  logo, drifting sparkles; Play / New farm / Settings. New farm offers *Little farm* (default;
+  `core/starter.ts` builds barn, ring, grassy field, paths, decorations, a calm horse and a groom) or
+  *Empty field*. Starting a new farm over an existing save reloads with a `sessionStorage` flag.
+  The loading screen shows the same picture blurred.
+* **Gentle early game**: the first 7 days bills are half price (`starterWeek()`), and a one-time
+  $10,000 gift arrives if money drops below $3,000 in the first month.
+* **Grassy Field (paddock, 6x6)**: resting horses are turned out during the day (`maybeTurnOut`) or
+  sent with the Field button. Tasks `toPasture` / `grazing`: wander, play-trot/canter, roll, graze
+  (GLB `graze` clip or procedural head-down), then walk home at dusk. Training can fetch a horse
+  straight from the field.
+* **Ground cover** (`world/groundCover.ts`): instanced swaying grass tufts and wildflower patches,
+  density by quality, hidden on tiles with buildings/paths (re-filtered on layout changes), tinted by
+  pasture health. Terrain shader adds drifting cloud shadows (clear weather, daytime).
+* **Readability**: hover name tags for horses / staff / buildings (footprint glow for buildings,
+  warm emissive tint for horses), heart-and-star selection ring, fresnel rim light on coats
+  (`render/rim.ts`, stronger for dark coats and at night). Fireflies are now sized in world units.
+* **Jumps**: fences are placed perpendicular to the track at the logical jump positions; the horse's
+  arc is centred on the fence (lift 1.15 m, nose-up/nose-down pitch, jump clip scrubbed by `jumpT`).
+  Take-off plays the jump sample; landing kicks up dust and, on a clear jump, sparkles and an
+  occasional "Yay!" bubble.
+* **Performance**: adaptive pixel ratio (drops when frames exceed ~32 ms, rises after sustained
+  <18 ms), shadow map re-rendered only when the sun/view moved or (every 2nd/3rd frame) while
+  horses or staff move, static meshes of procedural buildings merged per material
+  (`render/mergeStatic.ts`), instanced vegetation with instance-aware bounding spheres. Debug overlay:
+  `?debug` (FPS, ms, pixel ratio, draw calls) and `?fixedres`.
+* **Audio samples** (`public/audio/sounds.json`): decoded with WebAudio and preferred over synthesis;
+  one-shots get ±5% pitch, stereo pan and distance attenuation; `hoof_dirt_N` / `hoof_sand_N`
+  variants per footfall; `rain_loop` / `birds_loop` loop with trimmed MP3 padding; `music_farm`
+  plays with a 2-4 s gap, its own volume slider, and ducks under cheers/fanfares. Game events emit
+  `sfx` on the bus (feed -> chew+snort, buy -> neigh, foal -> foal, build, coin, show win -> cheer +
+  fanfare, wash, jump, star). Synthesized UI clicks are kept.

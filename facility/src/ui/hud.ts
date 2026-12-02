@@ -715,13 +715,13 @@ export class HUD {
       this.el.date.textContent = formatDate(st.minutes).replace(' · ', ' ');
       const h = hourOf(st.minutes);
       this.el.sky.innerHTML = nightFactor > 0.5 || h < 5.5 || h > 20.5 ? ICONS.moon : ICONS.sun;
-      const stalls = st.structures.filter((s) => s.kind === 'stable').length * 4 + st.structures.filter((s) => s.kind === 'breeding').length * 2;
-      this.el.horses.textContent = `${st.horses.length}/${stalls}`;
       this.updateRating();
     }
     this.refreshTimer -= dt;
     if (this.refreshTimer <= 0) {
       this.refreshTimer = 0.3;
+      const stalls = st.structures.filter((s) => s.kind === 'stable').length * 4 + st.structures.filter((s) => s.kind === 'breeding').length * 2;
+      this.el.horses.textContent = `${st.horses.length}/${stalls}`;
       const ns = nextStep(this.host.ctx, this.warnings);
       const html = `${ICONS[ns.icon] ?? ''}<span><b>${S.next.title}</b> ${ns.text}</span>`;
       if (html !== this.lastGoal) {

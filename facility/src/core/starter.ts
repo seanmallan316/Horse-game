@@ -10,6 +10,12 @@ import { S } from '../ui/strings';
  */
 export function buildLittleFarm(ctx: Ctx): void {
   const st = ctx.state;
+  // build quietly: no toasts, sounds or sparkles for the ready-made farm
+  const emit = ctx.bus.emit.bind(ctx.bus);
+  const QUIET = new Set(['toast', 'sfx', 'celebrate']);
+  ctx.bus.emit = ((type: string, payload: unknown) => {
+    if (!QUIET.has(type)) (emit as (t: string, p: unknown) => void)(type, payload);
+  }) as typeof ctx.bus.emit;
   st.funds = 1_000_000; // temporary, so everything can be placed
   placeStructure(ctx, 'stable', 19, 13, 0);
   placeStructure(ctx, 'arena', 16, 22, 2);
@@ -35,5 +41,6 @@ export function buildLittleFarm(ctx: Ctx): void {
   st.log.length = 0;
   addLog(ctx, S.start.littleLog, 0);
   st.mode = 'little';
+  ctx.bus.emit = emit;
   ctx.bus.emit('funds', st.funds);
 }
