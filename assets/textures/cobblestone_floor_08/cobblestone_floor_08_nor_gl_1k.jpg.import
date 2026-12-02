@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://c2debs2otaj8w"
+path="res://.godot/imported/cobblestone_floor_08_nor_gl_1k.jpg-dced852739bf059b0bc7b6865836cd0f.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/cobblestone_floor_08/cobblestone_floor_08_nor_gl_1k.jpg"
+dest_files=["res://.godot/imported/cobblestone_floor_08_nor_gl_1k.jpg-dced852739bf059b0bc7b6865836cd0f.ctex"]
 
 [params]
 

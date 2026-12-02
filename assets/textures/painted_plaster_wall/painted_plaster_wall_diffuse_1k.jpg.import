@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://csqr85cxjc2xc"
+path="res://.godot/imported/painted_plaster_wall_diffuse_1k.jpg-091868fe9362d2cad07b6a0736e4df06.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/painted_plaster_wall/painted_plaster_wall_diffuse_1k.jpg"
+dest_files=["res://.godot/imported/painted_plaster_wall_diffuse_1k.jpg-091868fe9362d2cad07b6a0736e4df06.ctex"]
 
 [params]
 

@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dqwh7qv8aohfa"
+path="res://.godot/imported/old_stone_wall_nor_gl_1k.jpg-abbe9a30e0f6b24655b587149237fe11.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/old_stone_wall/old_stone_wall_nor_gl_1k.jpg"
+dest_files=["res://.godot/imported/old_stone_wall_nor_gl_1k.jpg-abbe9a30e0f6b24655b587149237fe11.ctex"]
 
 [params]
 

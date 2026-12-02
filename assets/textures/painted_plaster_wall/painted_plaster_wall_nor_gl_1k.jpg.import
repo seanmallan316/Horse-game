@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://lsvs3njmgngf"
+path="res://.godot/imported/painted_plaster_wall_nor_gl_1k.jpg-5235b2faea9271b58fb9e68009407fe5.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg"
+dest_files=["res://.godot/imported/painted_plaster_wall_nor_gl_1k.jpg-5235b2faea9271b58fb9e68009407fe5.ctex"]
 
 [params]
 

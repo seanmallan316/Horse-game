@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dimqne1kihmyt"
+path="res://.godot/imported/old_sandstone_02_diffuse_1k.jpg-9287451a9431fd41f371a4e529c5d6cd.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/old_sandstone_02/old_sandstone_02_diffuse_1k.jpg"
+dest_files=["res://.godot/imported/old_sandstone_02_diffuse_1k.jpg-9287451a9431fd41f371a4e529c5d6cd.ctex"]
 
 [params]
 

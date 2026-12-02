@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://f4p754r3k0y3"
+path="res://.godot/imported/roof_slates_02_diffuse_1k.jpg-43dd1f08c8f6ceb62622f1c5ea6ac551.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/roof_slates_02/roof_slates_02_diffuse_1k.jpg"
+dest_files=["res://.godot/imported/roof_slates_02_diffuse_1k.jpg-43dd1f08c8f6ceb62622f1c5ea6ac551.ctex"]
 
 [params]
 

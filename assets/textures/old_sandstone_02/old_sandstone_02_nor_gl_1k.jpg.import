@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://b31xe14mqsgbr"
+path="res://.godot/imported/old_sandstone_02_nor_gl_1k.jpg-ea48fca15e8cf9ab501508d83cb865aa.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/old_sandstone_02/old_sandstone_02_nor_gl_1k.jpg"
+dest_files=["res://.godot/imported/old_sandstone_02_nor_gl_1k.jpg-ea48fca15e8cf9ab501508d83cb865aa.ctex"]
 
 [params]
 

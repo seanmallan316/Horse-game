@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://s8pyff2q5tuc"
+path="res://.godot/imported/planks_brown_10_nor_gl_1k.jpg-0aea9dc5e16ab89e6279ea96e1a5aec1.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/planks_brown_10/planks_brown_10_nor_gl_1k.jpg"
+dest_files=["res://.godot/imported/planks_brown_10_nor_gl_1k.jpg-0aea9dc5e16ab89e6279ea96e1a5aec1.ctex"]
 
 [params]
 

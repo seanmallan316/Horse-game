@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://cs3canh6q6h0a"
+path="res://.godot/imported/patterned_clay_plaster_nor_gl_1k.jpg-1258885c43aeb803dc85466f21fcdd70.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/patterned_clay_plaster/patterned_clay_plaster_nor_gl_1k.jpg"
+dest_files=["res://.godot/imported/patterned_clay_plaster_nor_gl_1k.jpg-1258885c43aeb803dc85466f21fcdd70.ctex"]
 
 [params]
 

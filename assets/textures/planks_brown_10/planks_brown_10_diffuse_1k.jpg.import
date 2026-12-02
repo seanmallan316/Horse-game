@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://biench6h3f85d"
+path="res://.godot/imported/planks_brown_10_diffuse_1k.jpg-e9242647baf638ca7bff2fa2868e07bc.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/planks_brown_10/planks_brown_10_diffuse_1k.jpg"
+dest_files=["res://.godot/imported/planks_brown_10_diffuse_1k.jpg-e9242647baf638ca7bff2fa2868e07bc.ctex"]
 
 [params]
 

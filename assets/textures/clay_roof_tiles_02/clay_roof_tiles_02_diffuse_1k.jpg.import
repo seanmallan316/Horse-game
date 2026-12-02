@@ -2,10 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dlsivkq7aa7wa"
+path="res://.godot/imported/clay_roof_tiles_02_diffuse_1k.jpg-fdf2e13116eef5ec255372ae8f694adb.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/textures/clay_roof_tiles_02/clay_roof_tiles_02_diffuse_1k.jpg"
+dest_files=["res://.godot/imported/clay_roof_tiles_02_diffuse_1k.jpg-fdf2e13116eef5ec255372ae8f694adb.ctex"]
 
 [params]
 
