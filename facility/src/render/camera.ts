@@ -4,13 +4,13 @@ import { HALF } from '../core/constants';
 /** Isometric-style perspective rig: pan, clamped zoom, 90-degree animated rotation. */
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
-  readonly target = new THREE.Vector3(0, 0, 4);
-  private goalTarget = new THREE.Vector3(0, 0, 4);
+  readonly target = new THREE.Vector3(0, 0, 6);
+  private goalTarget = new THREE.Vector3(0, 0, 6);
   yaw = Math.PI / 4;
   private goalYaw = Math.PI / 4;
   private pitch = THREE.MathUtils.degToRad(48);
-  distance = 70;
-  private goalDistance = 70;
+  distance = 92;
+  private goalDistance = 92;
   readonly minDist = 14;
   readonly maxDist = 135;
 
@@ -18,6 +18,9 @@ export class CameraRig {
     this.camera = new THREE.PerspectiveCamera(32, aspect, 0.5, 1400);
     this.apply();
   }
+
+  /** When set, the camera keeps following this point until the player pans. */
+  follow: (() => { x: number; z: number } | null) | null = null;
 
   rotate(steps: number): void {
     this.goalYaw += (steps * Math.PI) / 2;
@@ -39,6 +42,7 @@ export class CameraRig {
 
   /** Pan along camera-aligned ground axes (right, forward) in metres. */
   panWorld(right: number, forward: number): void {
+    this.follow = null;
     const cy = Math.cos(this.goalYaw);
     const sy = Math.sin(this.goalYaw);
     this.goalTarget.x += right * cy - forward * sy;
@@ -53,6 +57,11 @@ export class CameraRig {
   }
 
   update(dt: number): void {
+    if (this.follow) {
+      const p = this.follow();
+      if (p) this.goalTarget.set(p.x, 0, p.z);
+      else this.follow = null;
+    }
     const k = 1 - Math.exp(-dt * 9);
     this.yaw += (this.goalYaw - this.yaw) * (1 - Math.exp(-dt * 7));
     this.distance += (this.goalDistance - this.distance) * k;

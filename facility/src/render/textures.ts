@@ -71,7 +71,7 @@ export function grassTexture(): THREE.CanvasTexture {
       const n = tileNoise(x, y, S, S, 0.03, 4);
       const f = tileNoise(x, y, S, S, 0.18, 2);
       const t = n * 0.7 + f * 0.3;
-      return [Math.round(78 + t * 52), Math.round(112 + t * 58), Math.round(44 + t * 26)];
+      return [Math.round(82 + t * 58), Math.round(120 + t * 56), Math.round(46 + t * 28)];
     });
     const rand = mulberry32(11);
     // grass blades

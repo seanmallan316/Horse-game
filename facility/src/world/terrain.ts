@@ -70,11 +70,11 @@ float gNoise(vec2 p){
   float n = gNoise(wp * 0.03) * 0.55 + gNoise(wp * 0.09) * 0.3 + gNoise(wp * 0.4) * 0.15;
   vec3 lush = vec3(0.80, 0.98, 0.66);
   vec3 dry  = vec3(1.16, 1.04, 0.70);
-  diffuseColor.rgb *= mix(lush, dry, smoothstep(0.32, 0.78, n));
+  diffuseColor.rgb *= mix(lush, dry, smoothstep(0.38, 0.66, n));
   // mown lawn stripes on the property
   float inside = 1.0 - smoothstep(uHalf + 1.0, uHalf + 4.0, max(abs(wp.x), abs(wp.y)));
   float stripe = step(0.5, fract(wp.x / 8.0));
-  diffuseColor.rgb *= 1.0 + inside * (stripe * 0.07 - 0.02);
+  diffuseColor.rgb *= 1.0 + inside * (stripe * 0.1 - 0.03);
   // slightly darker, cooler grass on the hills far away
   float far = smoothstep(uHalf + 10.0, uHalf + 120.0, length(wp));
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.94, 0.9), far);

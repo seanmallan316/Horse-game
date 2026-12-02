@@ -14,12 +14,15 @@ interface Key {
   exposure: number;
 }
 
+const SUN_SCALE = 2.35;
+const HEMI_SCALE = 2.3;
+
 const NIGHT: Omit<Key, 'h'> = {
-  sun: '#7f9bd0',
-  sunI: 0.38,
-  hemiSky: '#2a3a62',
-  hemiGround: '#10160f',
-  hemiI: 0.42,
+  sun: '#8fa6d8',
+  sunI: 0.26,
+  hemiSky: '#34456f',
+  hemiGround: '#0c100c',
+  hemiI: 0.3,
   top: '#040817',
   horizon: '#17233f',
   fog: '#121a2c',
@@ -35,7 +38,7 @@ const KEYS: Key[] = [
   { h: 12.5, sun: '#fff0d6', sunI: 3.2, hemiSky: '#b6cfee', hemiGround: '#5a4a2e', hemiI: 0.8, top: '#3f78c6', horizon: '#d9e5ee', fog: '#d8e1e4', exposure: 1.0 },
   { h: 16.2, sun: '#ffdcaa', sunI: 3.0, hemiSky: '#b0c8e6', hemiGround: '#5a4a2c', hemiI: 0.76, top: '#4479c2', horizon: '#ecdcc0', fog: '#e2d8c4', exposure: 1.0 },
   { h: 18.0, sun: '#ffb366', sunI: 2.7, hemiSky: '#b4b8d6', hemiGround: '#5c4428', hemiI: 0.68, top: '#5276bb', horizon: '#ffc07a', fog: '#efc392', exposure: 1.02 },
-  { h: 19.3, sun: '#ff7a3e', sunI: 1.5, hemiSky: '#8a7ca8', hemiGround: '#3c2a1c', hemiI: 0.52, top: '#3a4785', horizon: '#ff8a4e', fog: '#c27a58', exposure: 1.05 },
+  { h: 19.3, sun: '#ff9550', sunI: 1.6, hemiSky: '#9a8cb8', hemiGround: '#3c2e1e', hemiI: 0.6, top: '#3a4785', horizon: '#ff9a5a', fog: '#cf8c66', exposure: 1.08 },
   { h: 20.3, sun: '#c86a7a', sunI: 0.45, hemiSky: '#4e4a7a', hemiGround: '#20181a', hemiI: 0.45, top: '#1c2450', horizon: '#7a4a68', fog: '#4a3a50', exposure: 1.0 },
   { h: 21.4, ...NIGHT },
   { h: 24, ...NIGHT },
@@ -105,8 +108,8 @@ export function createLighting(scene: THREE.Scene, sky: Sky, lampMat: THREE.Mesh
       const sunUp = THREE.MathUtils.smoothstep(sunDir.y, -0.02, 0.1);
       const dir = sunDir.clone().lerp(moonDir, 1 - sunUp).normalize();
       // keep shadows from getting absurdly long near the horizon
-      if (dir.y < 0.22) {
-        dir.y = 0.22;
+      if (dir.y < 0.34) {
+        dir.y = 0.34;
         dir.normalize();
       }
       sun.position.copy(focus).addScaledVector(dir, 200);
@@ -114,10 +117,11 @@ export function createLighting(scene: THREE.Scene, sky: Sky, lampMat: THREE.Mesh
       sun.target.updateMatrixWorld();
 
       mixHex(a.sun, b.sun, t, sun.color);
-      sun.intensity = THREE.MathUtils.lerp(a.sunI, b.sunI, t);
+      const rawSun = THREE.MathUtils.lerp(a.sunI, b.sunI, t);
+      sun.intensity = rawSun * SUN_SCALE;
       mixHex(a.hemiSky, b.hemiSky, t, hemi.color);
       mixHex(a.hemiGround, b.hemiGround, t, hemi.groundColor);
-      hemi.intensity = THREE.MathUtils.lerp(a.hemiI, b.hemiI, t);
+      hemi.intensity = THREE.MathUtils.lerp(a.hemiI, b.hemiI, t) * HEMI_SCALE;
       mixHex(a.top, b.top, t, sky.uniforms.topColor.value);
       mixHex(a.horizon, b.horizon, t, sky.uniforms.horizonColor.value);
       mixHex(a.fog, b.fog, t, fog.color);
@@ -126,7 +130,7 @@ export function createLighting(scene: THREE.Scene, sky: Sky, lampMat: THREE.Mesh
       sky.uniforms.sunColor.value.copy(mixHex(a.sun, b.sun, t, tmp));
       rig.exposure = THREE.MathUtils.lerp(a.exposure, b.exposure, t);
 
-      const night = 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.4, 1.6);
+      const night = 1 - THREE.MathUtils.smoothstep(rawSun, 0.4, 1.6);
       rig.nightFactor = night;
       sky.uniforms.night.value = night;
       lampMat.emissiveIntensity = night * 3.2;
