@@ -434,6 +434,8 @@ export const S = {
     calm: 'It was a calm, quiet day. The horses had a lovely rest.',
     tomorrow: 'Tomorrow:',
     night: 'Good night!',
+    farmDay: 'Farm Day',
+    tiles: { eggs: 'eggs', rides: 'rides', lessons: 'lessons', shows: 'shows', tricks: 'tricks', money: 'earned' },
   },
   show: {
     skip: 'Skip',
@@ -635,6 +637,7 @@ export const S = {
     welcomeBack: 'Welcome back to your farm!',
     following: (n: string) => `Following ${n}. Drag to stop.`,
     busy: (n: string) => `${n} is busy right now.`,
+    shiny: (n: string) => `${n} is brushed and washed. So shiny!`,
     tooTired: (n: string) => `${n} is too tired. Let them nap first!`,
     cantTrain: (n: string, why: string) => `${n} can't train: ${why}.`,
     noVenue: (n: string) => `${n} needs a place to train. Build a Riding Ring!`,

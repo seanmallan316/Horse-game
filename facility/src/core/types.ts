@@ -134,6 +134,11 @@ export interface Horse extends HorseSpec {
   nickerAt?: number;
   /** personality (given once) */
   trait?: Trait;
+  /** game minute of the last full brush and of the last wash */
+  lastBrush?: number;
+  lastWash?: number;
+  /** shiny clean coat until this game minute (after a brush and a wash on the same day) */
+  shinyUntil?: number;
   /** trick progress 0..100 (100 = learned) */
   tricks?: Record<string, number>;
   /** game minute of the last trick practice */
@@ -261,6 +266,8 @@ export interface GameState {
   lessonDay?: number;
   /** today's riding lesson, if any */
   lesson?: { day: number; horseId: number; kids: number; phase: 'arrive' | 'ride' | 'leave'; since: number; prevPref: string } | null;
+  /** farm friends' positions per home id (and whether they are tucked up in bed) */
+  animals?: Record<number, { x: number; z: number; h: number; in?: boolean }[]>;
   /** Grandma Rose's letters */
   letters?: { shown: string[]; gifts: string[]; lastDay: number };
   /** free decorations still to place (gifts) */

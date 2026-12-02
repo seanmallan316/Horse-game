@@ -17,7 +17,7 @@ export const HOME_OF: Record<FriendKind, { species: Species; count: number }> = 
   duckpond: { species: 'duck', count: 3 },
 };
 /** how far from home each species likes to wander (metres) */
-const ROAM: Record<Species, number> = { chicken: 4.5, goat: 0, bunny: 7, duck: 4.5 };
+const ROAM: Record<Species, number> = { chicken: 0, goat: 0, bunny: 6, duck: 3.5 };
 /** per-individual colour multipliers for the main body material */
 const TINTS: Partial<Record<Species, string[]>> = {
   chicken: ['#ffffff', '#d9a066', '#f2e2c4', '#b8743c'],
@@ -79,9 +79,68 @@ function placeholder(species: Species): THREE.BufferGeometry {
 const geoCache = new Map<Species, THREE.BufferGeometry>();
 let phMat: THREE.MeshStandardMaterial | null = null;
 
+type Pt = [number, number];
+
+/** Where things are inside a home (local metres, +Z = front). From the GLB manifest when loaded. */
+interface Layout {
+  hx: number;
+  hz: number;
+  /** swimming water: centre, radii (already shrunk to stay inside the rim) and surface height */
+  pond?: { cx: number; cz: number; rx: number; rz: number; y: number };
+  /** square ducks keep out of while swimming */
+  avoid?: { x0: number; x1: number; z0: number; z1: number };
+  /** foot of the ramp, and the spot inside the house where the animal "disappears" for the night */
+  door?: Pt;
+  house?: Pt;
+  /** [x, z, topY] places goats can climb */
+  perches: [number, number, number][];
+  /** a log tunnel bunnies hop through */
+  tunnel?: Pt;
+  /** where eggs are laid */
+  eggs: Pt[];
+}
+
+function layoutOf(home: Structure): Layout {
+  const kind = home.kind as FriendKind;
+  const area = FRIEND_AREA[kind];
+  const meta = assets.structures.has(kind) ? assets.structureMeta.get(kind) : undefined;
+  const L: Layout = { hx: area.hx, hz: area.hz, perches: [], eggs: [] };
+  const eggsNear = (x: number, z: number): Pt[] => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [x + (k % 3) * 0.17, z + Math.floor(k / 3) * 0.17] as Pt);
+  if (kind === 'coop') {
+    const door = (meta?.doorway as Pt | undefined) ?? [-0.8, 0.1];
+    L.door = door;
+    L.house = meta ? [0.3, -0.95] : [-0.8, -0.85];
+    // eggs in a nest of straw beside the henhouse doorway
+    L.eggs = meta ? eggsNear(door[0] + 0.45, door[1] - 0.2) : eggsNear(0.55, 0.4);
+  } else if (kind === 'hutch') {
+    const door = (meta?.doorway as Pt | undefined) ?? [-0.6, -0.35];
+    L.door = door;
+    L.house = meta ? [door[0], -1.05] : [-0.6, -1.1];
+    if (meta) L.tunnel = [-1.0, 0.95];
+  } else if (kind === 'goatpen') {
+    L.perches = (meta?.perches as [number, number, number][] | undefined) ?? [
+      [1.3, -1.3, 0.5],
+      [1.6, -1.35, 0.95],
+      [-0.6, 1.6, 0.5],
+    ];
+    L.door = meta ? [-1.25, -0.6] : [-1.6, -1.1];
+  } else if (kind === 'duckpond') {
+    const w = meta?.water as { y: number; rx: number; rz: number; cx: number; cz: number } | undefined;
+    L.pond = w ? { cx: w.cx, cz: w.cz, rx: w.rx * 0.82, rz: w.rz * 0.82, y: w.y } : { cx: 0, cz: 0, rx: 1.75, rz: 1.75, y: 0.06 };
+    const dh = meta?.duckHouse as Pt | undefined;
+    if (dh) {
+      L.avoid = { x0: dh[0] - 0.5, x1: dh[0] + 0.5, z0: dh[1] - 0.45, z1: dh[1] + 0.45 };
+      L.house = dh;
+    } else L.house = [2.1, -2.2];
+  }
+  return L;
+}
+
 interface Animal {
   species: Species;
   home: Structure;
+  layout: Layout;
+  index: number;
   root: THREE.Group;
   inner: THREE.Object3D;
   mixer: THREE.AnimationMixer | null;
@@ -93,15 +152,24 @@ interface Animal {
   heading: number;
   target: THREE.Vector2;
   wait: number;
-  mode: 'idle' | 'walk' | 'peck' | 'hop' | 'swim' | 'climb';
+  mode: 'idle' | 'walk' | 'peck' | 'hop' | 'climb' | 'bed' | 'sleep';
+  /** in bed for the night (hidden inside the coop / hutch) */
+  inside: boolean;
+  bedStep: number;
   t: number;
   bounce: number;
+  /** current perch height (goats) */
+  perchY: number;
 }
 
+const FIREFLIES_PER_SPOT = 14;
+
 /**
- * The farm friends: chickens, goats, bunnies and ducks living around their homes. Purely visual
- * (positions are not saved). Uses the authored GLB (manifest entries with "animal": true) when
- * present, otherwise a small toy placeholder. Wanders with simple steering that avoids buildings.
+ * The farm friends: chickens, goats, bunnies and ducks living around their homes. Uses the authored
+ * GLBs (manifest "animal": true) when present, otherwise small toy placeholders, and the homes'
+ * layout (doorways, perches, water) from the manifest. Wanders with simple steering that avoids
+ * buildings; at dusk hens and bunnies go to bed inside and ducks doze on the water. Positions are
+ * saved (`GameState.animals`).
  */
 export class AnimalView {
   readonly group = new THREE.Group();
@@ -110,13 +178,49 @@ export class AnimalView {
   private eggs: THREE.InstancedMesh;
   private eggSpots = new Map<number, THREE.Vector3[]>();
   private tmpM = new THREE.Matrix4();
+  private tmpV = new THREE.Vector3();
   private flowers: THREE.Vector2[] = [];
+  private fireflies: THREE.Points;
+  private ffUniforms = { uTime: { value: 0 }, uOn: { value: 0 } };
 
   constructor(private ctx: Ctx) {
     this.eggs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 10, 8).scale(1, 1.3, 1), new THREE.MeshStandardMaterial({ color: '#fff4dc', roughness: 0.5 }), 64);
     this.eggs.count = 0;
     this.eggs.castShadow = true;
     this.group.add(this.eggs);
+    this.fireflies = new THREE.Points(
+      new THREE.BufferGeometry(),
+      new THREE.ShaderMaterial({
+        uniforms: this.ffUniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: `
+          attribute float aSeed; uniform float uTime; uniform float uOn; varying float vA;
+          void main() {
+            vec3 p = position;
+            p.x += sin(uTime * 0.5 + aSeed) * 0.9;
+            p.z += cos(uTime * 0.4 + aSeed * 1.7) * 0.9;
+            p.y += sin(uTime * 0.8 + aSeed * 2.3) * 0.3;
+            float blink = pow(max(0.0, sin(uTime * (1.4 + fract(aSeed) * 1.6) + aSeed)), 5.0);
+            vA = blink * uOn;
+            vec4 mv = modelViewMatrix * vec4(p, 1.0);
+            gl_PointSize = clamp((0.14 + blink * 0.26) * 900.0 / -mv.z, 1.5, 14.0);
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader: `
+          varying float vA;
+          void main() {
+            float d = length(gl_PointCoord - 0.5);
+            float a = smoothstep(0.5, 0.0, d) * vA;
+            if (a < 0.01) discard;
+            gl_FragColor = vec4(vec3(1.0, 0.95, 0.45) * 1.6, a);
+          }`,
+      }),
+    );
+    this.fireflies.frustumCulled = false;
+    this.fireflies.visible = false;
+    this.group.add(this.fireflies);
     ctx.bus.on('structuresChanged', () => this.sync());
     this.sync();
   }
@@ -134,11 +238,16 @@ export class AnimalView {
       alive.add(s.id);
       if (this.homes.has(s.id)) continue;
       this.homes.add(s.id);
-      for (let i = 0; i < home.count; i++) this.animals.push(this.spawn(home.species, s, i));
-      if (s.kind === 'coop') this.eggSpots.set(s.id, [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
-        const p = localToWorld(s, 0.55 + (k % 3) * 0.22, 0.4 + Math.floor(k / 3) * 0.22);
-        return new THREE.Vector3(p.x, 0.17, p.z);
-      }));
+      const layout = layoutOf(s);
+      for (let i = 0; i < home.count; i++) this.animals.push(this.spawn(home.species, s, layout, i));
+      if (s.kind === 'coop')
+        this.eggSpots.set(
+          s.id,
+          layout.eggs.map(([x, z]) => {
+            const p = localToWorld(s, x, z);
+            return new THREE.Vector3(p.x, 0.1, p.z);
+          }),
+        );
     }
     for (const id of [...this.homes]) {
       if (alive.has(id)) continue;
@@ -146,15 +255,37 @@ export class AnimalView {
       this.eggSpots.delete(id);
       for (const a of this.animals.filter((x) => x.home.id === id)) this.group.remove(a.root);
       this.animals = this.animals.filter((x) => x.home.id !== id);
+      if (st.animals) delete st.animals[id];
     }
     this.flowers = st.structures.filter((s) => s.kind === 'flowerbed').map((s) => {
       const p = localToWorld(s, 0, 0);
       return new THREE.Vector2(p.x, p.z);
     });
     for (const a of this.animals) a.home = st.structures.find((s) => s.id === a.home.id) ?? a.home;
+    // fireflies dance over the ponds and the flower beds on summer nights
+    const spots: THREE.Vector3[] = [];
+    for (const s of st.structures) {
+      if (s.kind !== 'duckpond' && s.kind !== 'flowerbed') continue;
+      const c = localToWorld(s, 0, 0);
+      spots.push(new THREE.Vector3(c.x, 0, c.z));
+    }
+    const n = Math.min(400, spots.length * FIREFLIES_PER_SPOT);
+    const pos = new Float32Array(n * 3);
+    const seed = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const c = spots[Math.floor(i / FIREFLIES_PER_SPOT)];
+      const a = Math.random() * Math.PI * 2;
+      const r = 1 + Math.random() * 2.6;
+      pos.set([c.x + Math.cos(a) * r, 0.4 + Math.random() * 1.6, c.z + Math.sin(a) * r], i * 3);
+      seed[i] = Math.random() * 100;
+    }
+    const g = this.fireflies.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    g.setDrawRange(0, n);
   }
 
-  private spawn(species: Species, home: Structure, i: number): Animal {
+  private spawn(species: Species, home: Structure, layout: Layout, i: number): Animal {
     const asset = assets.animals.get(species) ?? null;
     const root = new THREE.Group();
     let inner: THREE.Object3D;
@@ -191,42 +322,85 @@ export class AnimalView {
     }
     root.add(inner);
     root.traverse((o) => (o.userData.animal = species));
-    // a generous invisible tap target
-    const hit = new THREE.Mesh(new THREE.SphereGeometry(species === 'goat' ? 0.7 : 0.45, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+    // a big invisible tap target, so small fingers can catch even a little chick
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(species === 'goat' ? 1.0 : 0.75, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.y = 0.35;
     hit.userData.animal = species;
     root.add(hit);
-    const p = this.homePoint(home, species, i * 1.7 + home.id);
+    // back where it was last time (saved), else somewhere at home
+    const saved = this.ctx.state.animals?.[home.id]?.[i];
+    const p = saved ? new THREE.Vector2(saved.x, saved.z) : this.homePoint(home, layout, species, i * 1.7 + home.id);
     const a: Animal = {
-      species, home, root, inner, mixer, actions, clip: '', asset,
-      x: p.x, z: p.y, heading: Math.random() * Math.PI * 2, target: p.clone(), wait: Math.random() * 3, mode: 'idle', t: Math.random() * 10, bounce: 0,
+      species, home, layout, index: i, root, inner, mixer, actions, clip: '', asset,
+      x: p.x, z: p.y, heading: saved?.h ?? Math.random() * Math.PI * 2, target: p.clone(), wait: Math.random() * 3, mode: 'idle',
+      inside: !!saved?.in, bedStep: 0, t: Math.random() * 10, bounce: 0, perchY: 0,
     };
+    root.visible = !a.inside;
     root.userData.animalRef = a;
     this.group.add(root);
     return a;
   }
 
+  /** Keep each animal's position (and whether it is in bed) in the save. */
+  save(): void {
+    const out: Record<number, { x: number; z: number; h: number; in?: boolean }[]> = {};
+    for (const a of this.animals) {
+      (out[a.home.id] ??= [])[a.index] = { x: Math.round(a.x * 100) / 100, z: Math.round(a.z * 100) / 100, h: Math.round(a.heading * 100) / 100, ...(a.inside ? { in: true } : {}) };
+    }
+    this.ctx.state.animals = out;
+  }
+
+  private local(home: Structure, p: Pt): THREE.Vector2 {
+    const w = localToWorld(home, p[0], p[1]);
+    return new THREE.Vector2(w.x, w.z);
+  }
+
   /** A random point where this animal likes to be. */
-  private homePoint(home: Structure, species: Species, seed = Math.random() * 1000): THREE.Vector2 {
-    const area = FRIEND_AREA[home.kind as FriendKind];
+  private homePoint(home: Structure, L: Layout, species: Species, seed = Math.random() * 1000): THREE.Vector2 {
     const r = (n: number): number => {
       const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453;
       return v - Math.floor(v);
     };
-    if (species === 'bunny' && this.flowers.length && r(1) < 0.6) {
-      const f = this.flowers[Math.floor(r(2) * this.flowers.length)];
-      const c = localToWorld(home, 0, 0);
-      if (Math.hypot(f.x - c.x, f.y - c.z) < ROAM.bunny + 4) return new THREE.Vector2(f.x + (r(3) - 0.5) * 1.6, f.y + (r(4) - 0.5) * 1.6);
+    if (species === 'bunny') {
+      if (this.flowers.length && r(1) < 0.45) {
+        const f = this.flowers[Math.floor(r(2) * this.flowers.length)];
+        const c = localToWorld(home, 0, 0);
+        if (Math.hypot(f.x - c.x, f.y - c.z) < ROAM.bunny + 4) return new THREE.Vector2(f.x + (r(3) - 0.5) * 1.6, f.y + (r(4) - 0.5) * 1.6);
+      }
+      // through the log tunnel and back again
+      if (L.tunnel && r(10) < 0.3) return this.local(home, [L.tunnel[0] + (r(11) < 0.5 ? -0.6 : 0.6), L.tunnel[1]]);
+    }
+    if (species === 'duck' && L.pond && r(12) < 0.65) {
+      // somewhere on the water, but not in the duck house
+      for (let k = 0; k < 6; k++) {
+        const a = r(13 + k) * Math.PI * 2;
+        const d = Math.sqrt(r(20 + k));
+        const x = L.pond.cx + Math.cos(a) * L.pond.rx * d;
+        const z = L.pond.cz + Math.sin(a) * L.pond.rz * d;
+        if (!L.avoid || x < L.avoid.x0 || x > L.avoid.x1 || z < L.avoid.z0 || z > L.avoid.z1) return this.local(home, [x, z]);
+      }
     }
     const roam = ROAM[species];
-    if (roam > 0 && r(5) < 0.5) {
+    if (roam > 0 && r(5) < 0.45) {
       const c = localToWorld(home, 0, 0);
       const ang = r(6) * Math.PI * 2;
-      const d = 2.5 + r(7) * roam;
+      const d = 2.8 + r(7) * roam;
       return new THREE.Vector2(c.x + Math.cos(ang) * d, c.z + Math.sin(ang) * d);
     }
-    const p = localToWorld(home, (r(8) * 2 - 1) * area.hx, (r(9) * 2 - 1) * area.hz);
-    return new THREE.Vector2(p.x, p.z);
+    return this.local(home, [(r(8) * 2 - 1) * L.hx, (r(9) * 2 - 1) * L.hz]);
+  }
+
+  private onPond(a: Animal): boolean {
+    const P = a.layout.pond;
+    if (!P) return false;
+    const c = localToWorld(a.home, P.cx, P.cz);
+    // test in the home's local frame (ellipse)
+    const dx = a.x - c.x;
+    const dz = a.z - c.z;
+    const rot = (a.home.rot * Math.PI) / 2;
+    const lx = dx * Math.cos(rot) - dz * Math.sin(rot);
+    const lz = dx * Math.sin(rot) + dz * Math.cos(rot);
+    return (lx / (P.rx / 0.82)) ** 2 + (lz / (P.rz / 0.82)) ** 2 < 1;
   }
 
   /** Is (x, z) blocked for this animal (another building; its own home is fine)? */
@@ -258,33 +432,91 @@ export class AnimalView {
     a.clip = name;
   }
 
-  update(dt: number, running: boolean): void {
+  /** Decide what to do next (called when an animal has finished waiting). */
+  private nextTarget(a: Animal, night: boolean): void {
+    const L = a.layout;
+    // bed time: hens and bunnies walk to the ramp, then up into the house
+    if (night && L.door && L.house && (a.species === 'chicken' || a.species === 'bunny')) {
+      a.mode = 'bed';
+      a.bedStep = 0;
+      a.target.copy(this.local(a.home, L.door));
+      return;
+    }
+    if (night && a.species === 'duck' && L.pond) {
+      if (this.onPond(a)) {
+        a.mode = 'sleep';
+        a.wait = 20 + Math.random() * 20;
+        return;
+      }
+      a.target.copy(this.homePoint(a.home, L, 'duck', Math.random() * 1000));
+      a.mode = 'walk';
+      return;
+    }
+    const r = Math.random();
+    if (a.species === 'goat' && L.perches.length && r < 0.35) {
+      const p = L.perches[Math.floor(Math.random() * L.perches.length)];
+      a.target.copy(this.local(a.home, [p[0], p[1]]));
+      a.mode = 'climb';
+      return;
+    }
+    // ducks sometimes waddle up to their house and back
+    if (a.species === 'duck' && L.house && r < 0.12) {
+      a.target.copy(this.local(a.home, [L.house[0], L.house[1] + 0.7]));
+      a.mode = 'walk';
+      return;
+    }
+    a.target.copy(this.homePoint(a.home, L, a.species));
+    a.mode = 'walk';
+  }
+
+  /** dt real seconds; running = farm not paused; hour of day and whether it is summer */
+  update(dt: number, running: boolean, hour = 12, summer = false): void {
     const step = running ? dt : 0;
+    const night = hour >= 19.75 || hour < 6.25;
+    this.ffUniforms.uTime.value += dt;
+    const ffOn = summer && (hour >= 20.5 || hour < 5) ? 1 : 0;
+    this.ffUniforms.uOn.value += (ffOn - this.ffUniforms.uOn.value) * Math.min(1, dt);
+    this.fireflies.visible = this.ffUniforms.uOn.value > 0.02;
     for (const a of this.animals) {
       a.t += dt;
       const sp = SPEED[a.species];
+      // good morning: out of bed and down the ramp
+      if (a.inside) {
+        if (night || !running) continue;
+        a.inside = false;
+        a.root.visible = true;
+        const d = this.local(a.home, a.layout.door ?? [0, 0]);
+        a.x = d.x;
+        a.z = d.y;
+        a.wait = Math.random() * 4;
+        a.mode = 'idle';
+      }
+      if (a.mode === 'sleep' && !night) {
+        a.mode = 'idle';
+        a.wait = 1;
+      }
+      if (night && (a.mode === 'idle' || a.mode === 'peck') && a.wait > 3 && a.species !== 'goat') a.wait = 3;
       if (a.wait > 0) {
         a.wait -= step;
-        if (a.wait <= 0) {
-          const r = Math.random();
-          // goats sometimes climb onto their hay bales
-          if (a.species === 'goat' && r < 0.3) {
-            const p = localToWorld(a.home, 1.45, -1.33);
-            a.target.set(p.x, p.z);
-            a.mode = 'climb';
-          } else {
-            a.target.copy(this.homePoint(a.home, a.species));
-            a.mode = 'walk';
-          }
-        }
-      } else if (a.mode === 'walk' || a.mode === 'climb') {
+        if (a.wait <= 0) this.nextTarget(a, night);
+      } else if (a.mode === 'walk' || a.mode === 'climb' || a.mode === 'bed') {
         const dx = a.target.x - a.x;
         const dz = a.target.y - a.z;
         const d = Math.hypot(dx, dz);
         if (d < 0.15) {
+          if (a.mode === 'bed') {
+            if (a.bedStep === 0 && a.layout.house) {
+              a.bedStep = 1;
+              a.target.copy(this.local(a.home, a.layout.house));
+            } else {
+              a.inside = true;
+              a.root.visible = false;
+              a.mode = 'idle';
+            }
+            continue;
+          }
           a.wait = 2 + Math.random() * 5;
           if (a.mode === 'climb') {
-            // a happy goat pronk on top of the hay
             a.mode = 'hop';
             this.pronk(a);
           } else a.mode = a.species === 'chicken' && Math.random() < 0.6 ? 'peck' : 'idle';
@@ -296,9 +528,8 @@ export class AnimalView {
           const v = Math.min(d, sp * step);
           const nx = a.x + Math.sin(a.heading) * v;
           const nz = a.z + Math.cos(a.heading) * v;
-          if (this.blocked(a, nx + Math.sin(a.heading) * 0.4, nz + Math.cos(a.heading) * 0.4)) {
-            // steer round it: pick somewhere else
-            a.target.copy(this.homePoint(a.home, a.species));
+          if (a.mode !== 'bed' && this.blocked(a, nx + Math.sin(a.heading) * 0.4, nz + Math.cos(a.heading) * 0.4)) {
+            a.target.copy(this.homePoint(a.home, a.layout, a.species));
             a.heading += Math.PI * 0.5;
           } else {
             a.x = nx;
@@ -306,25 +537,29 @@ export class AnimalView {
           }
         }
       }
-      const moving = a.wait <= 0 && running;
-      // water: ducks swim on the pond
-      const area = FRIEND_AREA[a.home.kind as FriendKind];
+      const moving = a.wait <= 0 && running && a.mode !== 'sleep' && a.mode !== 'idle' && a.mode !== 'peck' && a.mode !== 'hop';
+      const L = a.layout;
       let y = heightAt(a.x, a.z);
-      let onWater = false;
-      if (area.pond) {
-        const c = localToWorld(a.home, 0, 0);
-        onWater = Math.hypot(a.x - c.x, a.z - c.z) < area.pond;
-        // swimming: the authored duck floats with its root ~9 cm under the water surface
-        if (onWater) y = a.mixer ? 0.06 - 0.09 : 0;
-      }
-      // goats on the hay
-      if (a.species === 'goat') {
-        const hb = localToWorld(a.home, 1.45, -1.33);
-        if (Math.hypot(a.x - hb.x, a.z - hb.z) < 0.55) y += 0.95;
+      const onWater = this.onPond(a);
+      // swimming: the authored duck floats with its root ~9 cm under the water surface
+      if (onWater && L.pond) y = a.mixer ? L.pond.y - 0.09 : L.pond.y - 0.04;
+      // walking up the ramp into the house
+      if (a.mode === 'bed' && a.bedStep === 1) y += 0.35;
+      // goats standing on a perch
+      if (a.species === 'goat' && L.perches.length) {
+        let top = 0;
+        for (const p of L.perches) {
+          const w = localToWorld(a.home, p[0], p[1]);
+          if (Math.hypot(a.x - w.x, a.z - w.z) < 0.4) top = Math.max(top, p[2]);
+        }
+        a.perchY += (top - a.perchY) * Math.min(1, dt * 6);
+        y += a.perchY;
       }
       // placeholder bunnies hop as they go (the authored bunny has its own hop clip)
       const hopY = moving && a.species === 'bunny' && !a.mixer ? Math.abs(Math.sin(a.t * 7)) * 0.22 : 0;
-      a.root.position.set(a.x, y + hopY, a.z);
+      // sleeping ducks: a slow, low bob
+      const bob = a.mode === 'sleep' ? Math.sin(a.t * 0.8) * 0.01 : 0;
+      a.root.position.set(a.x, y + hopY + bob, a.z);
       a.root.rotation.y = a.heading;
       if (a.bounce > 0) {
         a.bounce = Math.max(0, a.bounce - dt * 1.8);
@@ -332,19 +567,21 @@ export class AnimalView {
       }
       if (a.mixer) {
         const pronking = a.clip === 'hop' && a.species === 'goat' && (a.actions.get('hop')?.isRunning() ?? false);
-        const name = pronking ? 'hop' : onWater && a.actions.has('swim') ? 'swim' : moving ? (a.actions.has('walk') ? 'walk' : 'hop') : a.mode === 'peck' && a.actions.has('peck') ? 'peck' : 'idle';
+        const name = pronking ? 'hop' : a.mode === 'sleep' ? 'idle' : onWater && a.actions.has('swim') ? 'swim' : moving ? (a.actions.has('walk') ? 'walk' : 'hop') : a.mode === 'peck' && a.actions.has('peck') ? 'peck' : 'idle';
         this.play(a, name);
         const act = a.actions.get(a.clip);
         if (act && moving && (name === 'walk' || (name === 'hop' && a.species !== 'goat') || name === 'swim')) {
           // one clip cycle covers one stride: cycles per second = speed / stride (feet stay planted)
           const stride = a.asset?.strideMetres[name] ?? 0.4;
           act.timeScale = (sp / stride) * act.getClip().duration;
-        } else if (act) act.timeScale = 1;
+        } else if (act) act.timeScale = a.mode === 'sleep' ? 0.05 : name === 'swim' ? 0.4 : 1;
         a.mixer.update(dt);
+        // a dozing duck tucks its head down a little
+        a.inner.rotation.x = a.mode === 'sleep' ? 0.18 : 0;
       } else {
         // placeholder life: waddle when walking, little pecks when idle
         a.inner.rotation.z = moving ? Math.sin(a.t * 10) * 0.08 : 0;
-        a.inner.rotation.x = a.mode === 'peck' && !moving ? Math.max(0, Math.sin(a.t * 5)) * 0.6 : 0;
+        a.inner.rotation.x = a.mode === 'peck' && !moving ? Math.max(0, Math.sin(a.t * 5)) * 0.6 : a.mode === 'sleep' ? 0.25 : 0;
         a.inner.position.y = onWater ? Math.sin(a.t * 2) * 0.02 : 0;
       }
     }
@@ -372,12 +609,41 @@ export class AnimalView {
         for (const [id, spots] of this.eggSpots) if (spots.some((p) => p.distanceTo(hit.point) < 0.6)) return { eggsOf: id, pos: hit.point.clone() };
       }
     }
-    const hits = ray.intersectObjects(this.animals.map((a) => a.root), true);
+    const hits = ray.intersectObjects(this.animals.filter((a) => !a.inside).map((a) => a.root), true);
     if (!hits.length) return null;
     let o: THREE.Object3D | null = hits[0].object;
     while (o && !o.userData.animalRef) o = o.parent;
     const a = o?.userData.animalRef as Animal | undefined;
-    if (!a) return null;
+    return a ? this.poke(a) : null;
+  }
+
+  /** Touch: the animal (or eggs) nearest to a tap within `px` screen pixels. */
+  pickNear(x: number, y: number, px: number, camera: THREE.Camera, rect: DOMRect): { animal?: Species; eggsOf?: number; pos: THREE.Vector3 } | null {
+    const scr = (p: THREE.Vector3): number => {
+      const v = this.tmpV.copy(p).project(camera);
+      if (v.z > 1) return 1e9;
+      return Math.hypot(rect.left + ((v.x + 1) / 2) * rect.width - x, rect.top + ((1 - v.y) / 2) * rect.height - y);
+    };
+    let best: Animal | null = null;
+    let bd = px;
+    for (const a of this.animals) {
+      if (a.inside) continue;
+      const d = scr(a.root.position.clone().setY(a.root.position.y + 0.3));
+      if (d < bd) {
+        bd = d;
+        best = a;
+      }
+    }
+    for (const [id, spots] of this.eggSpots) {
+      const coop = this.ctx.state.structures.find((s) => s.id === id);
+      if (!coop?.eggs) continue;
+      const d = scr(spots[0]);
+      if (d < bd * 0.8) return { eggsOf: id, pos: spots[0].clone() };
+    }
+    return best ? this.poke(best) : null;
+  }
+
+  private poke(a: Animal): { animal: Species; pos: THREE.Vector3 } {
     a.bounce = 1;
     a.wait = Math.max(a.wait, 1.5);
     return { animal: a.species, pos: a.root.position.clone().add(new THREE.Vector3(0, 0.9, 0)) };

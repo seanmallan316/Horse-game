@@ -377,6 +377,20 @@ export function renameHorse(ctx: Ctx, id: number, name: string): void {
 }
 
 /** Care mini-game results (petting, brushing, treats). */
+/** Brushed and washed within a day: the coat shines for the next day. */
+export function maybeShiny(ctx: Ctx, h: Horse): void {
+  const now = ctx.state.minutes;
+  if (h.lastBrush === undefined || h.lastWash === undefined) return;
+  if (now - h.lastBrush > 1440 || now - h.lastWash > 1440) return;
+  const was = (h.shinyUntil ?? 0) > now;
+  h.shinyUntil = now + 1440;
+  if (!was) {
+    ctx.bus.emit('toast', { text: S.toast.shiny(h.name), kind: 'good' });
+    ctx.bus.emit('celebrate', { x: h.x, z: h.z, big: true });
+    bump(ctx, 'shiny');
+  }
+}
+
 export function careHorse(ctx: Ctx, id: number, kind: 'pet' | 'brush' | 'treat'): void {
   const h = ctx.state.horses.find((x) => x.id === id);
   if (!h) return;
@@ -386,6 +400,8 @@ export function careHorse(ctx: Ctx, id: number, kind: 'pet' | 'brush' | 'treat')
     bump(ctx, 'pets');
   } else if (kind === 'brush') {
     h.morale = clamp(h.morale + 8, 0, 100);
+    h.lastBrush = ctx.state.minutes;
+    maybeShiny(ctx, h);
     const s = structureById(ctx, h.stableId);
     if (s?.clean) s.clean[h.stall] = clamp(s.clean[h.stall] + 40, 0, 100);
     bump(ctx, 'brushes');

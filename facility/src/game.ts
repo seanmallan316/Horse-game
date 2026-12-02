@@ -352,7 +352,7 @@ export class Game {
         return;
       }
       // farm friends: a happy noise and a heart; tapping eggs collects them
-      const ah = this.animals.pick(ray);
+      const ah = this.animals.pick(ray) ?? (e.pointerType === 'touch' ? this.animals.pickNear(e.clientX, e.clientY, 48, this.rig.camera, r) : null);
       if (ah) {
         const q = ah.pos.clone().project(this.rig.camera);
         const sx = r.left + ((q.x + 1) / 2) * r.width;
@@ -677,6 +677,7 @@ export class Game {
         /* keep the old picture */
       }
     }
+    this.animals?.save();
     return saveGame(this.ctx.state, this.lastThumb);
   }
 
@@ -1243,7 +1244,7 @@ export class Game {
         this.hud.letterCard(due.id, due.gift, () => this.setSpeed(prev || 1));
       }
     }
-    this.animals.update(realDt, st.speed > 0);
+    this.animals.update(realDt, st.speed > 0, hourOf(st.minutes), this.season.season === 'summer');
     // a rainbow for ~30 s when the rain stops in daylight
     const wr = st.weather.rain;
     if (wr > 0.35) this.wasRaining = true;

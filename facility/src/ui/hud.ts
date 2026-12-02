@@ -643,7 +643,40 @@ export class HUD {
     this.el.banners.innerHTML = html;
   }
 
+  private celebrateQueue: { text: string; kind: 'good' | 'money' }[] = [];
+  private celebrateBusyUntil = 0;
+  private celebrateTimer = 0;
+
+  /** Is a celebration (sticker pop, cheerful toast, confetti) happening right now? */
+  private get celebrating(): boolean {
+    return performance.now() < this.celebrateBusyUntil || !!this.root.querySelector('.sticker-pop');
+  }
+
+  /** Happy news shows one at a time, a moment apart, never on top of a sticker pop. */
+  private pumpCelebrations(): void {
+    clearTimeout(this.celebrateTimer);
+    if (!this.celebrateQueue.length) return;
+    if (this.celebrating) {
+      this.celebrateTimer = window.setTimeout(() => this.pumpCelebrations(), 600);
+      return;
+    }
+    const next = this.celebrateQueue.shift()!;
+    this.celebrateBusyUntil = performance.now() + 1800;
+    this.showToast(next.text, next.kind);
+    if (this.celebrateQueue.length) this.celebrateTimer = window.setTimeout(() => this.pumpCelebrations(), 1900);
+  }
+
   toast(text: string, kind: 'info' | 'good' | 'bad' | 'money' = 'info'): void {
+    if (kind === 'good' || kind === 'money') {
+      this.celebrateQueue.push({ text, kind });
+      if (this.celebrateQueue.length > 4) this.celebrateQueue.shift();
+      this.pumpCelebrations();
+      return;
+    }
+    this.showToast(text, kind);
+  }
+
+  private showToast(text: string, kind: 'info' | 'good' | 'bad' | 'money'): void {
     const t = this.div(`toast ${kind}`);
     t.textContent = text;
     if (canSpeak()) {
@@ -935,7 +968,7 @@ export class HUD {
 
   private pumpStickers(): void {
     if (this.stickerShowing || !this.stickerQueue.length) return;
-    const busy = this.root.querySelector('.modal-wrap') || this.root.classList.contains('showing') || this.root.classList.contains('caring');
+    const busy = this.root.querySelector('.modal-wrap') || this.root.classList.contains('showing') || this.root.classList.contains('caring') || performance.now() < this.celebrateBusyUntil;
     if (busy) {
       clearTimeout(this.stickerTimer);
       this.stickerTimer = window.setTimeout(() => this.pumpStickers(), 700);
@@ -965,6 +998,7 @@ export class HUD {
       }
     }
     this.stickerWaits = 0;
+    this.celebrateBusyUntil = performance.now() + 4400;
     this.confetti();
     this.host.sfx('star');
     if (this.host.settings.readAloud) speak(`${S.stickers.newOne} ${def.name}!`);
@@ -1064,7 +1098,20 @@ export class HUD {
   storyCard(title: string, lines: string[], tomorrow: string, onClose: () => void): void {
     const T = S.story;
     this.togglePanel(null);
-    const body = `<div class="story-moon">${ICONS.moon}</div><p class="big-text"><b>${T.intro}</b></p><ul class="story-list">${lines.map((l) => `<li>${ICONS.star}<span>${l}</span></li>`).join('')}</ul>
+    // "Farm Day" at a glance: big friendly numbers with little pictures
+    const t = this.host.ctx.state.today ?? {};
+    const tiles: [string, number | string, string][] = [
+      ['egg', t.eggs ?? 0, T.tiles.eggs],
+      ['ride', t.rides ?? 0, T.tiles.rides],
+      ['staff', t.lessons ?? 0, T.tiles.lessons],
+      ['trophy', t.shows ?? 0, T.tiles.shows],
+      ['sparkle', t.trickPractice ?? 0, T.tiles.tricks],
+      ['coin', fmtMoney(t.earned ?? 0), T.tiles.money],
+    ];
+    const grid = `<div class="farm-day"><b class="fd-title">${T.farmDay}</b><div class="fd-grid">${tiles
+      .map(([ic, n, label]) => `<div class="fd-tile ${n === 0 ? 'zero' : ''}">${ICONS[ic] ?? ICONS.star}<b>${n}</b><span>${label}</span></div>`)
+      .join('')}</div></div>`;
+    const body = `<div class="story-moon">${ICONS.moon}</div>${grid}<p class="big-text"><b>${T.intro}</b></p><ul class="story-list">${lines.map((l) => `<li>${ICONS.star}<span>${l}</span></li>`).join('')}</ul>
       <p class="story-tomorrow"><b>${T.tomorrow}</b> ${tomorrow}</p>${canSpeak() ? `<button class="btn small speak-btn" data-story="speak">${ICONS.sound}${S.speak.button}</button>` : ''}`;
     const w = this.modal(title, body, [{ label: T.night, cls: 'primary big', onClick: onClose }]);
     w.classList.add('story');
@@ -1100,7 +1147,13 @@ export class HUD {
   }
 
   /** Confetti shower for show wins. */
+  private confettiAt = -1e9;
+
   confetti(): void {
+    // one confetti shower at a time (several happy things at once share it)
+    const now = performance.now();
+    if (now - this.confettiAt < 3500) return;
+    this.confettiAt = now;
     const cols = ['#ff5c8a', '#ffc53d', '#42a5f5', '#8bd46a', '#b388ff', '#ff8a3d'];
     const calm = !!this.host.settings.calmMotion;
     for (let i = 0; i < (calm ? 14 : 90); i++) {

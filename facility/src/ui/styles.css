@@ -922,3 +922,13 @@ html.big-buttons .ride-jump { width: 140px; height: 140px; }
 .type-chip.t-draft { background: #e8dccb; }
 .type-chip.t-arabian { background: #fff1a8; }
 @media (max-width: 520px) { #palette { grid-template-columns: 1fr !important; } #palette .pal-item .meta.dim { display: none; } }
+
+/* ---------------------------------------------------------------- round 8: Farm Day summary */
+.farm-day { margin: 4px 0 10px; }
+.fd-title { display: block; font-family: var(--display); font-size: 18px; color: var(--barn); margin-bottom: 6px; }
+.fd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fd-tile { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; background: #fff; border: 2.5px solid var(--ink); border-radius: 16px; box-shadow: var(--shadow-sm); }
+.fd-tile .ico { width: 30px; height: 30px; }
+.fd-tile b { font-family: var(--display); font-weight: 600; font-size: 28px; line-height: 1.1; }
+.fd-tile span { font-size: 12.5px; color: var(--ink-soft); }
+.fd-tile.zero { opacity: 0.55; }

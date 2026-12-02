@@ -267,6 +267,7 @@ export class GltfHorse implements HorseRig {
             this.bodyMesh = m as THREE.SkinnedMesh;
           }
         } else if (name.startsWith('mane')) {
+          this.maneMats.push(c);
           c.color.set(look.mane);
           if (this.unicorn) addRainbow(c);
           else addRim(c, rimFor(look.mane) * 0.7);
@@ -306,6 +307,21 @@ export class GltfHorse implements HorseRig {
     else this.current?.stop();
     this.current = next;
     this.currentName = name;
+  }
+
+  private shiny = false;
+  private maneMats: THREE.MeshStandardMaterial[] = [];
+
+  setShiny(on: boolean): void {
+    if (on === this.shiny) return;
+    this.shiny = on;
+    for (const m of [this.coatMat, ...this.maneMats]) {
+      if (!m) continue;
+      m.userData.baseRough ??= m.roughness;
+      m.roughness = on ? 0.2 : (m.userData.baseRough as number);
+      m.envMapIntensity = on ? 1.7 : 1;
+      m.metalness = on ? 0.08 : 0;
+    }
   }
 
   setTack(v: boolean): void {

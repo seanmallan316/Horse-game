@@ -215,6 +215,13 @@ export class HorseView {
         v.sig = sig;
         v.model.setOutfit(cosy ? { ...h.outfit, blanket: '#c8463c' } : h.outfit);
       }
+      // shiny clean coat: glossy, with a rare little glint
+      const shiny = (h.shinyUntil ?? 0) > this.ctx.state.minutes;
+      v.model.setShiny(shiny);
+      if (shiny && !h.unicorn && this.onSparkle && Math.random() < dt * 0.6) {
+        const sc = v.model.root.scale.x;
+        this.onSparkle(h.x + (Math.random() - 0.5) * 0.9 * sc, (1.0 + Math.random() * 0.5) * sc, h.z + (Math.random() - 0.5) * 0.9 * sc);
+      }
       if (h.unicorn && this.onSparkle) {
         v.sparkleT -= dt;
         if (v.sparkleT <= 0) {

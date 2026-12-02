@@ -9,6 +9,7 @@ import { DEFS, isVenue, PADDOCK_CAPACITY, PADDOCK_ROAM, stallLayout, WASH_SPOTS 
 import { figureFor, figurePoint, jumpPhase, MODE_INFO, modesFor, nearestS } from './venues';
 import { S } from '../ui/strings';
 import { bump } from '../core/progress';
+import { maybeShiny } from '../core/actions';
 import { friendInField, traitOf } from './personality';
 
 export { structureById };
@@ -499,6 +500,10 @@ export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number):
       h.morale = clamp(h.morale + 0.09 * simMin, 0, 100);
       h.fatigue = clamp(h.fatigue - 0.25 * simMin, 0, 100);
       if (h.washMinutes <= 0 || !structureById(ctx, h.washId)) {
+        if (h.washMinutes <= 0) {
+          h.lastWash = ctx.state.minutes;
+          maybeShiny(ctx, h);
+        }
         h.route = routeHomeFrom(ctx, h, structureById(ctx, h.washId));
         h.routeIdx = 0;
         h.task = 'toStall';

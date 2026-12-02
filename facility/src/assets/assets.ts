@@ -38,7 +38,7 @@ export type VegetationAsset =
   | 'jump_vertical'
   | 'jump_oxer';
 
-const STRUCTURE_KINDS: StructureKind[] = ['stable', 'arena', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
+const STRUCTURE_KINDS: StructureKind[] = ['stable', 'arena', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding', 'coop', 'goatpen', 'hutch', 'duckpond'];
 
 /** Farm animal (chicken, goat, bunny, duck...) with its clips and stride lengths. */
 export interface AnimalAsset {
@@ -60,6 +60,8 @@ class AssetStore {
   readonly vegetation = new Map<VegetationAsset, THREE.Object3D>();
   horse: CharacterAsset | null = null;
   person: CharacterAsset | null = null;
+  /** extra layout data from the manifest for authored buildings (doorways, perches, water...) */
+  readonly structureMeta = new Map<StructureKind, Record<string, unknown>>();
   /** farm animals flagged "animal": true in the manifest */
   readonly animals = new Map<string, AnimalAsset>();
   readonly failed: string[] = [];
@@ -88,7 +90,10 @@ class AssetStore {
       m.vegetation ??= {};
       for (const [name, entry] of Object.entries(m.models)) {
         if (!entry?.file) continue;
-        if ((STRUCTURE_KINDS as string[]).includes(name)) m.structures[name as StructureKind] = entry.file;
+        if ((STRUCTURE_KINDS as string[]).includes(name)) {
+          m.structures[name as StructureKind] = entry.file;
+          this.structureMeta.set(name as StructureKind, entry as unknown as Record<string, unknown>);
+        }
         else if (name === 'horse') m.horse = { file: entry.file, strideMetres: entry.strideMetres };
         else if (name === 'person') m.person = { file: entry.file };
         else if (entry.animal) {

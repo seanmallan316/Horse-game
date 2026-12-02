@@ -31,6 +31,8 @@ export interface HorseRig {
   setOutfit(o: Outfit | undefined): void;
   /** play a trick (bow, spin, wave, nod) on top of the idle pose */
   doTrick(name: string): void;
+  /** freshly brushed and washed: a glossy coat */
+  setShiny(on: boolean): void;
   update(dt: number, gait: Gait, scale: number): void;
   hoofWorld(leg: number, out: THREE.Vector3): THREE.Vector3;
   dispose(): void;
@@ -90,6 +92,7 @@ export class HorseModel implements HorseRig {
         : new THREE.MeshStandardMaterial({ color: look.coat, roughness: 0.5, metalness: 0.05 }),
     );
     const mane = this.mat(new THREE.MeshStandardMaterial({ color: look.mane, roughness: 0.85 }));
+    this.coatMats = [coat];
     addRim(coat, look.pattern === 'dapple' ? 0.12 : rimFor(look.coat));
     addRim(mane, rimFor(look.mane) * 0.7);
     const hoof = this.mat(new THREE.MeshStandardMaterial({ color: '#2a2420', roughness: 0.6 }));
@@ -256,6 +259,14 @@ export class HorseModel implements HorseRig {
   }
 
   private lift = 0;
+  private coatMats: THREE.MeshStandardMaterial[] = [];
+
+  setShiny(on: boolean): void {
+    for (const m of this.coatMats) {
+      m.roughness = on ? 0.22 : 0.5;
+      m.envMapIntensity = on ? 1.6 : 1;
+    }
+  }
 
   private extras: { blanket: THREE.Mesh; bow: THREE.Mesh; crown: THREE.Mesh; hat: THREE.Mesh; rugMat: THREE.MeshStandardMaterial; bowMat: THREE.MeshStandardMaterial } | null = null;
   private outfit: Outfit = {};

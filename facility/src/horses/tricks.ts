@@ -46,6 +46,7 @@ export function practiseTrick(ctx: Ctx, h: Horse, t: Trick): boolean {
   const step = STEP + (h.trait === 'cheeky' || h.trait === 'brave' ? 8 : 0);
   tr[t] = Math.min(100, before + step);
   h.trickAt = ctx.state.minutes;
+  bump(ctx, 'trickPractice');
   h.energy = clamp(h.energy - 8, 0, 100);
   h.morale = clamp(h.morale + 3, 0, 100);
   ctx.bus.emit('trick', { id: h.id, trick: t });
