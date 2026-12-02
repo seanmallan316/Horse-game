@@ -162,6 +162,6 @@ export class SeasonParticles {
     this.points.visible = this.alpha > 0.01;
     this.uniforms.uTime.value += dt;
     this.uniforms.uCenter.value.copy(center);
-    this.uniforms.uLight.value = 0.35 + 0.65 * light;
+    this.uniforms.uLight.value = 0.12 + 0.88 * light;
   }
 }

@@ -115,6 +115,7 @@ export function mergeSkinned(root: THREE.Object3D, skip: (m: THREE.SkinnedMesh) 
     const geo = mergeGeometries(geoms, false);
     if (!geo) continue;
     const mat0 = first.material as THREE.MeshStandardMaterial;
+    geo.userData.owned = true; // unique to this rig: freed by disposeOwned()
     const sm = new THREE.SkinnedMesh(geo, sharedMaterial(Math.round(mat0.roughness * 10) / 10, Math.round(mat0.metalness * 10) / 10, mat0.side, 'char'));
     sm.name = first.name;
     sm.position.copy(first.position);
@@ -129,4 +130,21 @@ export function mergeSkinned(root: THREE.Object3D, skip: (m: THREE.SkinnedMesh) 
     merged += list.length;
   }
   return merged;
+}
+
+/**
+ * Free the GPU resources a character rig owns when it is removed: its skeleton's bone texture and
+ * any geometry / material flagged userData.owned (merged skins, tinted copies, tap targets).
+ * Geometry shared with the loaded asset is left alone.
+ */
+export function disposeOwned(root: THREE.Object3D): void {
+  const skeletons = new Set<THREE.Skeleton>();
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (m.isSkinnedMesh && m.skeleton) skeletons.add(m.skeleton);
+    if (!m.isMesh) return;
+    if (m.geometry?.userData.owned) m.geometry.dispose();
+    for (const mat of ([] as THREE.Material[]).concat(m.material)) if (mat?.userData.owned) mat.dispose();
+  });
+  for (const s of skeletons) s.dispose();
 }

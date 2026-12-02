@@ -7,7 +7,7 @@ import { inBounds, localToWorld, worldToGrid } from '../grid/grid';
 import { assets, type AnimalAsset } from '../assets/assets';
 import { FRIEND_AREA } from '../structures/friends';
 import { heightAt } from './terrain';
-import { mergeSkinned } from '../render/colorMerge';
+import { disposeOwned, mergeSkinned } from '../render/colorMerge';
 
 export type Species = 'chicken' | 'goat' | 'bunny' | 'duck';
 export const HOME_OF: Record<FriendKind, { species: Species; count: number }> = {
@@ -171,6 +171,8 @@ const FIREFLIES_PER_SPOT = 14;
  * buildings; at dusk hens and bunnies go to bed inside and ducks doze on the water. Positions are
  * saved (`GameState.animals`).
  */
+const BLOB: Record<string, number> = { chicken: 0.34, duck: 0.36, bunny: 0.36, goat: 0.62 };
+
 export class AnimalView {
   readonly group = new THREE.Group();
   private animals: Animal[] = [];
@@ -253,7 +255,11 @@ export class AnimalView {
       if (alive.has(id)) continue;
       this.homes.delete(id);
       this.eggSpots.delete(id);
-      for (const a of this.animals.filter((x) => x.home.id === id)) this.group.remove(a.root);
+      for (const a of this.animals.filter((x) => x.home.id === id)) {
+        this.group.remove(a.root);
+        a.mixer?.stopAllAction();
+        disposeOwned(a.root);
+      }
       this.animals = this.animals.filter((x) => x.home.id !== id);
       if (st.animals) delete st.animals[id];
     }
@@ -304,6 +310,7 @@ export class AnimalView {
         m.material = ([] as THREE.Material[]).concat(m.material).map((mat) => {
           if (!TINT_MATS.test(mat.name)) return mat;
           const c = mat.clone() as THREE.MeshStandardMaterial;
+          c.userData.owned = true;
           c.color.multiply(new THREE.Color(tint));
           return c;
         }) as unknown as THREE.Material;
@@ -324,6 +331,8 @@ export class AnimalView {
     root.traverse((o) => (o.userData.animal = species));
     // a big invisible tap target, so small fingers can catch even a little chick
     const hit = new THREE.Mesh(new THREE.SphereGeometry(species === 'goat' ? 1.0 : 0.75, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.geometry.userData.owned = true;
+    (hit.material as THREE.Material).userData.owned = true;
     hit.position.y = 0.35;
     hit.userData.animal = species;
     root.add(hit);
@@ -470,6 +479,15 @@ export class AnimalView {
   }
 
   /** dt real seconds; running = farm not paused; hour of day and whether it is summer */
+  /** contact shadows (skipped while swimming or tucked up in bed) */
+  blobs(push: import('../render/blobShadows').BlobPush): void {
+    for (const a of this.animals) {
+      if (a.inside || !a.root.visible || this.onPond(a)) continue;
+      const r = BLOB[a.species] ?? 0.4;
+      push(a.x, heightAt(a.x, a.z) + (a.species === 'goat' ? a.perchY : 0), a.z, r, r * 1.25, a.heading);
+    }
+  }
+
   update(dt: number, running: boolean, hour = 12, summer = false): void {
     const step = running ? dt : 0;
     const night = hour >= 19.75 || hour < 6.25;

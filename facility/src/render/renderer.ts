@@ -48,7 +48,8 @@ export function createRenderer(container: HTMLElement, preset: QualityPreset): T
   renderer.setPixelRatio(preset.pixelRatio);
   renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // Khronos PBR Neutral: keeps the toy colours true while rolling off bright highlights softly
+  renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = preset.softShadows ? THREE.VSMShadowMap : preset.shadowType;

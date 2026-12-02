@@ -79,6 +79,13 @@ export class LessonView {
     return { p: r[r.length - 1] ?? { x: 0, z: 0 }, dir: 0 };
   }
 
+  blobs(push: import('./blobShadows').BlobPush): void {
+    for (const k of this.kids) {
+      const w = k.walker.root;
+      if (w.visible) push(w.position.x, w.position.y, w.position.z, 0.5, 0.5, 0);
+    }
+  }
+
   update(dt: number): void {
     const L = this.ctx.state.lesson;
     if (!L) {

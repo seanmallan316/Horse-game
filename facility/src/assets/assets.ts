@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { gradeTree } from '../render/grade';
 import type { StructureKind } from '../core/types';
 
 /**
@@ -106,6 +108,11 @@ class AssetStore {
       }
     }
     const loader = new GLTFLoader();
+    // models are Draco-compressed (npm run compress-models); the decoder ships in public/draco/
+    const draco = new DRACOLoader();
+    draco.setDecoderPath(new URL('../draco/', new URL(base, document.baseURI)).href);
+    draco.setWorkerLimit(Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)));
+    loader.setDRACOLoader(draco);
     const jobs: { file: string; apply: (g: GLTF) => void }[] = [];
     for (const [kind, file] of Object.entries(m.structures ?? {})) {
       if (file) jobs.push({ file, apply: (g) => this.structures.set(kind as StructureKind, prepare(g.scene)) });
@@ -138,6 +145,7 @@ class AssetStore {
         onProgress?.(++done, jobs.length);
       }),
     );
+    draco.dispose(); // stop the decoder workers once everything is in
   }
 
   /** Shared (not cloned) prop/vegetation model, for instancing. */
@@ -153,6 +161,7 @@ class AssetStore {
 }
 
 function prepare(root: THREE.Object3D): THREE.Object3D {
+  gradeTree(root);
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (m.isMesh) {

@@ -490,3 +490,34 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
   glossy coat and mane (low roughness, stronger environment reflection), occasional sparkle glints, a toast.
 * **Farm Day** on the bedtime card: six big-number tiles (eggs, rides, lessons, shows, trick practices, money earned)
   from today's counters (`trickPractice` is new).
+
+## Polish round 9: quality pass (grading, contact shadows, mix, words, robustness, loading)
+
+* **Colour grading** (`render/grade.ts`): every model / procedural material is graded once on load — plain colours
+  are capped at ~0.8 sRGB luminance (pale sand, cream walls and white rails no longer clip), very light textured
+  materials (sand, dirt, turf, trim...) get x0.84. Tone mapping is now `NeutralToneMapping` (keeps the toy colours
+  without ACES's yellow shift), sun x2.2 / hemisphere x1.75 / environment 0.45 (night 0.2), a slightly brighter
+  morning key. Terrain grass is desaturated (mix 0.72 toward grey, a cool tint); seasons' light floor is lower.
+  A rainbow never appears in winter (`seasonOf`).
+* **Contact shadows on Performance** (`render/blobShadows.ts`): when ambient occlusion is off, one InstancedMesh of soft
+  radial blobs sits under horses (stretched along the body, shrinks while jumping), lunge trainers, helpers, lesson
+  kids and farm animals (not while swimming or in bed; goats on their perch height). Sources register a
+  `blobs(push)` callback; one draw call for all.
+* **Audio mix** (`audio/audio.ts`): each decoded sample's integrated loudness is measured in an OfflineAudioContext
+  (BS.1770-style K-weighting, 400 ms blocks, -70 / -10 LU gates; `measureLoudness`) and a per-sample gain brings it,
+  as actually played (sample gain x mixer gain x category level), to its category target: one-shots -20 LUFS,
+  hooves -26, loops (rain, birds, gallop, snow steps) -32, music -28. `audio.loudnessReport()` returns the table.
+  Master chain: gain -> gentle compressor (-18 dB, 3:1, soft knee) -> fast limiter (-3 dB, 20:1).
+* **Words**: long sentences in `ui/strings.ts` cut to about 12 words or fewer; spoken text must match what is on
+  screen — the Next hint is only read out while it is visible, finished jobs read "job. +$250" like the card shows
+  (a folded phone jobs card peeks open for 4.5 s), sticker pops hidden behind a card are not read.
+* **Robustness**: a 30-day fuzz (random taps / buttons / builds / demolishes / paths / buys / sells / hires / fires,
+  desktop + phone) found a GPU leak: character rigs never freed their skeleton bone textures or their merged skin
+  geometry (lesson kids every day, sold horses, fired helpers, demolished animal homes). `disposeOwned(root)`
+  (`render/colorMerge.ts`) frees bone textures plus geometry / materials flagged `userData.owned`; horse view also
+  frees the lunge trainer rig and lunge line.
+* **Loading**: models are Draco-compressed (5.95 MB -> 1.23 MB). `npm run compress-models` (tools/compress-models.mjs)
+  copies each not-yet-compressed `public/models/*.glb` to `models-src/` (kept, not shipped) and writes the Draco
+  version in place; run it after the Blender scripts re-export. The decoder is three's own copy in `public/draco/`
+  (wasm + wrapper, JS fallback) loaded from the site, never from the internet; workers are disposed after loading.
+  Uncompressed GLBs still load fine (the decoder is only used when a file needs it).

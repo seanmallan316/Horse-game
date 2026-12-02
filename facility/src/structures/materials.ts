@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gradeMaterial } from '../render/grade';
 import { dirtTexture, grassTexture, roofTexture, sandTexture, woodTexture } from '../render/textures';
 
 /** Shared, lazily-created materials for all structure factories. */
@@ -43,7 +44,14 @@ function build() {
 export type MaterialSet = ReturnType<typeof build>;
 
 export function materials(): MaterialSet {
-  if (!mats) mats = build();
+  if (!mats) {
+    mats = build();
+    // name them (for grading / wet ground) and keep very pale ones from blowing out in the sun
+    for (const [k, m] of Object.entries(mats)) {
+      if (!m.name) m.name = k;
+      gradeMaterial(m);
+    }
+  }
   return mats;
 }
 

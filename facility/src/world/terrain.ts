@@ -83,6 +83,11 @@ float gNoise(vec2 p){
   diffuseColor.rgb *= 1.0 - 0.18 * uWet;
   // seasons: spring green, autumn gold, winter snow (patchy at first, then a full blanket)
   diffuseColor.rgb *= uSeason;
+  // grade: a little less saturated and less yellow, so the grass doesn't shout over everything else
+  {
+    float gl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    diffuseColor.rgb = mix(vec3(gl), diffuseColor.rgb, 0.72) * vec3(0.94, 0.97, 0.95);
+  }
   float snowN = gNoise(wp * 0.16) * 0.6 + gNoise(wp * 0.7) * 0.4;
   float snowK = smoothstep(0.0, 0.25, uSnow + (snowN - 0.5) * 0.5) * min(0.92, uSnow * 1.15);
   // drifts: soft rolling brightness, cooler in the hollows, tiny glints here and there

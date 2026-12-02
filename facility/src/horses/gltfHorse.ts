@@ -6,7 +6,7 @@ import type { CharacterAsset } from '../assets/assets';
 import type { HorseLook, HorseRig } from './horseModel';
 import { addRim, rimFor } from '../render/rim';
 import { PROPORTIONS, typeOf } from './breeds';
-import { mergeSkinned } from '../render/colorMerge';
+import { mergeSkinned, disposeOwned } from '../render/colorMerge';
 
 const DEFAULT_STRIDE = { walk: 1.75, trot: 2.6, canter: 3.5 };
 const SPEED: Record<Exclude<Gait, 'idle'>, number> = { walk: WALK_SPEED, trot: TROT_SPEED, canter: CANTER_SPEED };
@@ -663,5 +663,6 @@ export class GltfHorse implements HorseRig {
   dispose(): void {
     this.mixer.stopAllAction();
     for (const m of this.mats) m.dispose();
+    disposeOwned(this.root);
   }
 }

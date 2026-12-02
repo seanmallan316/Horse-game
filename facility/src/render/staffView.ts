@@ -52,6 +52,13 @@ export class StaffView {
     return this.vis.get(id)?.model.root.position ?? null;
   }
 
+  blobs(push: import('./blobShadows').BlobPush): void {
+    for (const { model } of this.vis.values()) {
+      const r = model.root;
+      if (r.visible) push(r.position.x, 0, r.position.z, 0.8, 0.8, 0);
+    }
+  }
+
   update(dt: number, simScale: number): void {
     if (this.vis.size !== this.ctx.state.staff.length) this.sync();
     const now = performance.now();

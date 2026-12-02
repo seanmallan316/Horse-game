@@ -14,8 +14,8 @@ interface Key {
   exposure: number;
 }
 
-const SUN_SCALE = 2.35;
-const HEMI_SCALE = 2.3;
+const SUN_SCALE = 2.2;
+const HEMI_SCALE = 1.75;
 
 const NIGHT: Omit<Key, 'h'> = {
   sun: '#8fa6d8',
@@ -33,12 +33,12 @@ const KEYS: Key[] = [
   { h: 0, ...NIGHT },
   { h: 4.6, ...NIGHT },
   { h: 5.6, sun: '#ff8f5a', sunI: 0.5, hemiSky: '#56689a', hemiGround: '#2a2418', hemiI: 0.45, top: '#26386a', horizon: '#e79a6c', fog: '#8f7a74', exposure: 1.0 },
-  { h: 6.6, sun: '#ffac6a', sunI: 2.2, hemiSky: '#9fb2d6', hemiGround: '#4c3c22', hemiI: 0.6, top: '#4673b6', horizon: '#ffc38d', fog: '#e6bf98', exposure: 1.0 },
-  { h: 8.2, sun: '#ffcf96', sunI: 2.9, hemiSky: '#aac3e4', hemiGround: '#544428', hemiI: 0.72, top: '#4a7ec4', horizon: '#f6d6ae', fog: '#e4d3ba', exposure: 1.0 },
+  { h: 6.6, sun: '#ffac6a', sunI: 2.2, hemiSky: '#9fb2d6', hemiGround: '#4c3c22', hemiI: 0.68, top: '#4673b6', horizon: '#ffc38d', fog: '#e6bf98', exposure: 1.06 },
+  { h: 8.2, sun: '#ffcf96', sunI: 2.9, hemiSky: '#aac3e4', hemiGround: '#544428', hemiI: 0.78, top: '#4a7ec4', horizon: '#f6d6ae', fog: '#e4d3ba', exposure: 1.04 },
   { h: 12.5, sun: '#fff0d6', sunI: 3.2, hemiSky: '#b6cfee', hemiGround: '#5a4a2e', hemiI: 0.8, top: '#3f78c6', horizon: '#d9e5ee', fog: '#d8e1e4', exposure: 1.0 },
   { h: 16.2, sun: '#ffdcaa', sunI: 3.0, hemiSky: '#b0c8e6', hemiGround: '#5a4a2c', hemiI: 0.76, top: '#4479c2', horizon: '#ecdcc0', fog: '#e2d8c4', exposure: 1.0 },
   { h: 18.0, sun: '#ffb366', sunI: 2.7, hemiSky: '#b4b8d6', hemiGround: '#5c4428', hemiI: 0.68, top: '#5276bb', horizon: '#ffc07a', fog: '#efc392', exposure: 1.02 },
-  { h: 19.3, sun: '#ffa862', sunI: 1.9, hemiSky: '#aa9cc4', hemiGround: '#46351f', hemiI: 0.72, top: '#40508e', horizon: '#ffa766', fog: '#d6966c', exposure: 1.12 },
+  { h: 19.3, sun: '#ffa862', sunI: 1.9, hemiSky: '#aa9cc4', hemiGround: '#46351f', hemiI: 0.72, top: '#40508e', horizon: '#ffa766', fog: '#d6966c', exposure: 1.05 },
   { h: 20.3, sun: '#e08a62', sunI: 0.6, hemiSky: '#5a5486', hemiGround: '#20181a', hemiI: 0.5, top: '#1c2450', horizon: '#7a4a68', fog: '#4a3a50', exposure: 1.0 },
   { h: 21.4, ...NIGHT },
   { h: 24, ...NIGHT },

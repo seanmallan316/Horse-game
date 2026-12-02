@@ -201,7 +201,22 @@ export class HorseView {
       if (alive.has(id)) continue;
       this.root.remove(v.model.root, v.trainer, v.line);
       v.model.dispose();
+      v.trainerRig?.dispose();
+      v.line.geometry.dispose();
+      (v.line.material as THREE.Material).dispose();
       this.vis.delete(id);
+    }
+  }
+
+  /** soft contact shadows under each horse (and its lunge trainer) */
+  blobs(push: import('./blobShadows').BlobPush): void {
+    for (const v of this.vis.values()) {
+      const r = v.model.root;
+      if (!r.visible || !r.parent) continue;
+      const sc = r.scale.x;
+      const k = Math.max(0.45, Math.min(1, 1 - (r.position.y - 0.02) * 0.5));
+      push(r.position.x, 0, r.position.z, 0.95 * sc * k, 2.2 * sc * k, r.rotation.y);
+      if (v.trainer.visible && v.trainer.parent) push(v.trainer.position.x, 0, v.trainer.position.z, 0.6, 0.6, 0);
     }
   }
 

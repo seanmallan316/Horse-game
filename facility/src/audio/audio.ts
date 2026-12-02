@@ -40,6 +40,10 @@ export class AudioEngine {
   private duck = 1;
   private rainLoopGain: GainNode | null = null;
   private birdsLoopGain: GainNode | null = null;
+  /** measured integrated loudness (LUFS, K-weighted, gated) of each decoded sample */
+  readonly loudness = new Map<string, number>();
+  /** per-sample gain that evens the mix out (1 until measured) */
+  private norm = new Map<string, number>();
 
   /** Fetch the sample manifest and raw files (decoding happens once audio starts). Never throws. */
   async preload(base = './audio/'): Promise<void> {
@@ -73,6 +77,14 @@ export class AudioEngine {
         (buf) => {
           this.buffers.set(name, buf);
           this.startLoops();
+          void measureLoudness(buf).then((lufs) => {
+            this.loudness.set(name, lufs);
+            this.norm.set(name, this.normFor(name, lufs));
+            const l = this.extraLoops.get(name);
+            if (l) l.norm.gain.value = this.norm.get(name)!;
+            if (name === 'rain_loop' && this.rainNorm) this.rainNorm.gain.value = this.norm.get(name)!;
+            if (name === 'birds_loop' && this.birdsNorm) this.birdsNorm.gain.value = this.norm.get(name)!;
+          });
         },
         () => undefined,
       );
@@ -81,6 +93,41 @@ export class AudioEngine {
 
   has(name: string): boolean {
     return this.buffers.has(name);
+  }
+
+  /** Mix category of a sample and the gain it is normally played at (sample x mixer x category). */
+  category(name: string): { kind: 'one-shot' | 'hoof' | 'loop' | 'music'; nominal: number } {
+    const info = this.manifest[name] ?? { file: '' };
+    const g = info.gain ?? 1;
+    if (info.music || name.startsWith('music')) return { kind: 'music', nominal: g * this.musicLevel };
+    if (name.startsWith('hoof_')) return { kind: 'hoof', nominal: g * 0.8 * 1.44 };
+    if (info.loop || name === 'snow_steps') {
+      const lv: Record<string, number> = { rain_loop: 0.55, birds_loop: 0.245, gallop_loop: 0.42, snow_steps: 0.43 };
+      return { kind: 'loop', nominal: g * (lv[name] ?? 0.4) };
+    }
+    return { kind: 'one-shot', nominal: g * 0.8 };
+  }
+
+  /** Loudness targets (LUFS as heard at full volume): loops ~12 LU under one-shots, music 8 LU under. */
+  static readonly TARGET = { 'one-shot': -20, hoof: -26, loop: -32, music: -28 } as const;
+
+  private normFor(name: string, lufs: number): number {
+    if (!Number.isFinite(lufs)) return 1;
+    const c = this.category(name);
+    const played = lufs + 20 * Math.log10(c.nominal);
+    const g = Math.pow(10, (AudioEngine.TARGET[c.kind] - played) / 20);
+    return Math.min(4, Math.max(0.2, g));
+  }
+
+  /** Mix report: loudness of each sample as actually played, before and after normalisation. */
+  loudnessReport(): { name: string; kind: string; raw: number; before: number; after: number }[] {
+    return [...this.loudness.entries()]
+      .map(([name, raw]) => {
+        const c = this.category(name);
+        const before = raw + 20 * Math.log10(c.nominal);
+        return { name, kind: c.kind, raw: +raw.toFixed(1), before: +before.toFixed(1), after: +(before + 20 * Math.log10(this.norm.get(name) ?? 1)).toFixed(1) };
+      })
+      .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
   }
 
   /** Names of loaded samples starting with a prefix (e.g. "hoof_sand"). */
@@ -106,7 +153,7 @@ export class AudioEngine {
     src.buffer = buf;
     src.playbackRate.value = (opts.pitch ?? 1) * (1 + (Math.random() - 0.5) * 0.1);
     const g = ctx.createGain();
-    g.gain.value = (info.gain ?? 1) * (opts.gain ?? 1) * att * 0.8;
+    g.gain.value = (info.gain ?? 1) * (opts.gain ?? 1) * att * 0.8 * (this.norm.get(pick) ?? 1);
     const p = ctx.createStereoPanner();
     p.pan.value = Math.max(-1, Math.min(1, opts.pan ?? 0));
     src.connect(g).connect(p).connect(this.master);
@@ -136,7 +183,9 @@ export class AudioEngine {
     if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(v * this.duck, this.ctx.currentTime, 0.2);
   }
 
-  private extraLoops = new Map<string, { gain: GainNode; src: AudioBufferSourceNode }>();
+  private extraLoops = new Map<string, { gain: GainNode; src: AudioBufferSourceNode; norm: GainNode }>();
+  private rainNorm: GainNode | null = null;
+  private birdsNorm: GainNode | null = null;
 
   /**
    * Named looping sample (e.g. gallop_loop) faded to `level` (0 = silent) at a playback `rate`.
@@ -157,9 +206,11 @@ export class AudioEngine {
       src.loopEnd = Math.max(0.1, buf.duration - 0.03);
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      src.connect(gain).connect(this.master);
+      const norm = ctx.createGain();
+      norm.gain.value = this.norm.get(name) ?? 1;
+      src.connect(norm).connect(gain).connect(this.master);
       src.start(0, 0.03);
-      l = { gain, src };
+      l = { gain, src, norm };
       this.extraLoops.set(name, l);
     }
     l.gain.gain.setTargetAtTime(Math.max(0, level) * (this.manifest[name]?.gain ?? 1), ctx.currentTime, 0.12);
@@ -181,7 +232,11 @@ export class AudioEngine {
       src.loopEnd = Math.max(0.1, buf.duration - 0.03);
       const g = ctx.createGain();
       g.gain.value = 0;
-      src.connect(g).connect(this.master!);
+      const norm = ctx.createGain();
+      norm.gain.value = this.norm.get(name) ?? 1;
+      if (name === 'rain_loop') this.rainNorm = norm;
+      else this.birdsNorm = norm;
+      src.connect(norm).connect(g).connect(this.master!);
       src.start(0, 0.03);
       return g;
     };
@@ -195,7 +250,10 @@ export class AudioEngine {
     if (!ctx || !buf || !this.musicGain) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(this.musicGain);
+    const norm = ctx.createGain();
+    const key = this.buffers.get('music_farm') === buf ? 'music_farm' : [...this.buffers.entries()].find(([, b]) => b === buf)?.[0] ?? '';
+    norm.gain.value = this.norm.get(key) ?? 1;
+    src.connect(norm).connect(this.musicGain);
     src.start();
     this.musicPlaying = true;
     src.onended = () => {
@@ -224,7 +282,20 @@ export class AudioEngine {
     const ctx = this.ctx;
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : this.volume;
-    this.master.connect(ctx.destination);
+    // gentle glue compressor, then a fast limiter so nothing ever jumps out or clips
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18;
+    comp.knee.value = 12;
+    comp.ratio.value = 3;
+    comp.attack.value = 0.01;
+    comp.release.value = 0.25;
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -3;
+    limit.knee.value = 0;
+    limit.ratio.value = 20;
+    limit.attack.value = 0.002;
+    limit.release.value = 0.1;
+    this.master.connect(comp).connect(limit).connect(ctx.destination);
     this.musicGain = ctx.createGain();
     this.musicGain.gain.value = this.musicLevel;
     this.musicGain.connect(this.master);
@@ -481,4 +552,45 @@ export class AudioEngine {
     o.start(t);
     o.stop(t + 0.2);
   }
+}
+
+/**
+ * Integrated loudness of a buffer (ITU-R BS.1770 style): K-weighting (high shelf + high pass) in an
+ * OfflineAudioContext, 400 ms blocks with 75% overlap, absolute (-70) and relative (-10 LU) gates.
+ */
+export async function measureLoudness(buf: AudioBuffer): Promise<number> {
+  const OAC = window.OfflineAudioContext || (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+  if (!OAC) return NaN;
+  const off = new OAC(buf.numberOfChannels, buf.length, buf.sampleRate);
+  const src = off.createBufferSource();
+  src.buffer = buf;
+  const shelf = off.createBiquadFilter();
+  shelf.type = 'highshelf';
+  shelf.frequency.value = 1681;
+  shelf.gain.value = 4;
+  const hp = off.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 38;
+  hp.Q.value = 0.5;
+  src.connect(shelf).connect(hp).connect(off.destination);
+  src.start();
+  const out = await off.startRendering();
+  const block = Math.round(out.sampleRate * 0.4);
+  const hop = Math.round(block / 4);
+  const chans = Array.from({ length: out.numberOfChannels }, (_, c) => out.getChannelData(c));
+  const powers: number[] = [];
+  for (let start = 0; start + block <= out.length || (start === 0 && out.length > 0); start += hop) {
+    const end = Math.min(out.length, start + block);
+    let sum = 0;
+    for (const ch of chans) for (let i = start; i < end; i++) sum += ch[i] * ch[i];
+    powers.push(sum / Math.max(1, end - start));
+    if (end >= out.length) break;
+  }
+  const lk = (p: number): number => -0.691 + 10 * Math.log10(p + 1e-12);
+  const abs = powers.filter((p) => lk(p) > -70);
+  if (!abs.length) return -70;
+  const meanAbs = abs.reduce((a, b) => a + b, 0) / abs.length;
+  const rel = abs.filter((p) => lk(p) > lk(meanAbs) - 10);
+  const mean = rel.reduce((a, b) => a + b, 0) / Math.max(1, rel.length);
+  return lk(mean);
 }

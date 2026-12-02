@@ -12,7 +12,7 @@ import { GridIndex } from './grid/grid';
 import { CameraRig } from './render/camera';
 import { HorseView } from './render/horseView';
 import { HeartPuffs } from './render/hearts';
-import { SeasonParticles, seasonState } from './world/seasons';
+import { SeasonParticles, seasonOf, seasonState } from './world/seasons';
 import { patchForSnow, SeasonProps, setTrodden, snowCap } from './world/winter';
 import { LessonView } from './render/lessonView';
 import { AnimalView } from './world/animals';
@@ -28,6 +28,7 @@ import { DustSystem } from './render/particles';
 import { createRenderer, qualityPreset, type QualityPreset } from './render/renderer';
 import { StructureView } from './render/structureView';
 import { StaffView } from './render/staffView';
+import { BlobShadows } from './render/blobShadows';
 import { RainFx } from './weather/rainFx';
 import { PostFX } from './render/post';
 import { EnvLight } from './render/envLight';
@@ -130,6 +131,8 @@ export class Game {
   private rainbow!: Rainbow;
   private rainbowT = 0;
   private wasRaining = false;
+  /** contact blobs under characters when there is no ambient occlusion (Performance) */
+  private blobs: BlobShadows | null = null;
   private puddleSpots: { x: number; z: number; s: number }[] = [];
   private splashT = 0;
   private animals!: AnimalView;
@@ -275,6 +278,15 @@ export class Game {
     this.scene.add(this.lessons.group);
     this.animals = new AnimalView(this.ctx);
     this.scene.add(this.animals.group);
+    if (!this.preset.ao) {
+      const b = new BlobShadows();
+      b.add((push) => this.horses.blobs(push));
+      b.add((push) => this.staffView.blobs(push));
+      b.add((push) => this.lessons.blobs(push));
+      b.add((push) => this.animals.blobs(push));
+      this.scene.add(b.mesh);
+      this.blobs = b;
+    }
     this.seasonProps = new SeasonProps(this.ctx);
     this.scene.add(this.seasonProps.group);
     // snow can settle on roofs, rails, trees and props (patched once; new buildings when built)
@@ -1248,7 +1260,7 @@ export class Game {
     // a rainbow for ~30 s when the rain stops in daylight
     const wr = st.weather.rain;
     if (wr > 0.35) this.wasRaining = true;
-    if (this.wasRaining && wr < 0.08 && this.season.snow < 0.3) {
+    if (this.wasRaining && wr < 0.08 && this.season.snow < 0.3 && seasonOf(st.minutes) !== 'winter') {
       this.wasRaining = false;
       if (this.lighting.nightFactor < 0.4) {
         this.rainbowT = 30;
@@ -1263,6 +1275,7 @@ export class Game {
     }
     this.rainbow.update(realDt, this.rig.camera, this.rig.target, this.rig.distance);
     this.lessons.update(realDt * (st.speed === 0 ? 0 : Math.min(st.speed, 2)));
+    this.blobs?.update(this.lighting.nightFactor);
     // best friends grazing side by side: a little heart floats up between them now and then
     this.friendT -= realDt;
     if (this.friendT <= 0) {

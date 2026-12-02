@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --port 4317"
+    "preview": "vite preview --port 4317",
+    "compress-models": "node tools/compress-models.mjs"
   },
   "dependencies": {
     "@fontsource/fredoka": "5.3.0",

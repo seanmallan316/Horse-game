@@ -733,10 +733,17 @@ export class HUD {
       .join('');
     if (fresh.length) {
       this.sparkleAt(this.jobsEl);
-      if (this.host.settings.readAloud) speak(fresh.map((id) => S.dailyJobs.text[id](jobProgress(ctx, id).need)).join('. ') + '. Done!');
+      // a folded (phone) card peeks open for a moment so the new tick can be seen and matches the voice
+      if (this.jobsEl.classList.contains('folded')) {
+        this.jobsEl.classList.remove('folded');
+        clearTimeout(this.jobsPeekTimer);
+        this.jobsPeekTimer = window.setTimeout(() => this.jobsEl?.classList.add('folded'), 4500);
+      }
+      if (this.host.settings.readAloud && this.jobsEl.getClientRects().length) speak(fresh.map((id) => `${S.dailyJobs.text[id](jobProgress(ctx, id).need)}. ${S.dailyJobs.reward(JOB_REWARD)}`).join('. '));
     }
   }
 
+  private jobsPeekTimer = 0;
   private stickerMod: typeof import('./stickerBook') | null = null;
 
   /** The sticker book lives in its own chunk; the first open shows a moment of "loading". */
@@ -1001,7 +1008,7 @@ export class HUD {
     this.celebrateBusyUntil = performance.now() + 4400;
     this.confetti();
     this.host.sfx('star');
-    if (this.host.settings.readAloud) speak(`${S.stickers.newOne} ${def.name}!`);
+    if (this.host.settings.readAloud && getComputedStyle(el).display !== 'none') speak(`${S.stickers.newOne} ${def.name}!`);
     let hiddenByCard = false;
     setTimeout(() => {
       hiddenByCard = getComputedStyle(el).display === 'none';
@@ -1192,7 +1199,8 @@ export class HUD {
         this.lastGoal = html;
         this.el.goal.innerHTML = html + (canSpeak() ? `<button class="goal-speak" title="${S.speak.button}">${ICONS.sound}</button>` : '');
         this.el.goal.querySelector('.goal-speak')?.addEventListener('click', () => speak(`${S.next.title} ${ns.text}`));
-        if (this.host.settings.readAloud && this.lastGoal !== '') speak(`${S.next.title} ${ns.text}`);
+        // only read the hint out when it can be seen (not during care games, shows or Biscuit's tips)
+        if (this.host.settings.readAloud && this.lastGoal !== '' && this.el.goal.getClientRects().length) speak(`${S.next.title} ${ns.text}`);
         this.el.goal.classList.remove('pop');
         void this.el.goal.offsetWidth;
         this.el.goal.classList.add('pop');

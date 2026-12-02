@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { StaffRole } from '../core/types';
 import { assets, type CharacterAsset } from '../assets/assets';
-import { mergeSkinned } from '../render/colorMerge';
+import { mergeSkinned, disposeOwned } from '../render/colorMerge';
 
 /** Common interface for procedural and authored (GLB) people. */
 export interface PersonRig {
@@ -297,6 +297,7 @@ export class GltfPerson implements PersonRig {
   dispose(): void {
     this.mixer.stopAllAction();
     for (const m of this.mats) m.dispose();
+    disposeOwned(this.root);
   }
 }
 
