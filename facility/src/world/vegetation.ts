@@ -201,7 +201,7 @@ export function createVegetation(treeCount: number, seed = 1234): Vegetation {
   // any extra decor props listed in the manifest get a light, deterministic scatter
   const KNOWN = new Set(['tree_oak', 'tree_round', 'tree_pine', 'bush', 'hedge', 'flowers', 'hay_bale', 'fence_post_rail', 'jump_vertical', 'jump_oxer']);
   for (const name of assets.vegetation.keys()) {
-    if (KNOWN.has(name)) continue;
+    if (KNOWN.has(name) || assets.decorNames.has(name)) continue;
     scatterAsset(group, name, nearHedge(11, 2.6).slice(0, 8), 0.004);
   }
 

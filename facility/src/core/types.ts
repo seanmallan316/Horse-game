@@ -1,4 +1,5 @@
-export type StructureKind = 'stable' | 'arena' | 'feedbarn' | 'washbay' | 'jumping' | 'dressage' | 'breeding';
+export type DecorKind = 'bench' | 'lamppost' | 'flowerbed' | 'bunting' | 'pumpkins' | 'trough';
+export type StructureKind = 'stable' | 'arena' | 'feedbarn' | 'washbay' | 'jumping' | 'dressage' | 'breeding' | DecorKind;
 export type VenueKind = 'arena' | 'jumping' | 'dressage';
 export type Rot = 0 | 1 | 2 | 3;
 export type ToolId = 'select' | 'path' | 'demolish' | StructureKind;

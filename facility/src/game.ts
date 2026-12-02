@@ -20,6 +20,7 @@ import { PostFX } from './render/post';
 import { EnvLight } from './render/envLight';
 import { Decals } from './render/decals';
 import { Critters } from './world/critters';
+import { WorldDecor } from './world/decor';
 import { cellOf, gridToWorld, localToWorld } from './grid/grid';
 import { VENUE_HALF } from './structures/defs';
 import { cycleWeather, setWeather } from './weather/weather';
@@ -64,6 +65,8 @@ export class Game {
   private env: EnvLight;
   private decals: Decals;
   private critters: Critters;
+  private decor: WorldDecor;
+  private downAt = { x: 0, y: 0 };
   private sparkles: DustSystem;
   private lampLights: THREE.PointLight[] = [];
   private lampTimer = 0;
@@ -132,6 +135,26 @@ export class Game {
     this.scene.add(this.decals.group);
     this.critters = new Critters(this.preset.critters);
     this.scene.add(this.critters.group);
+    this.decor = new WorldDecor();
+    this.scene.add(this.decor.group);
+    this.decor.setTrophies(this.ctx.state.trophies);
+    this.ctx.bus.on('competition', () => this.decor.setTrophies(this.ctx.state.trophies));
+    // poke the farm pets
+    const cv = this.renderer.domElement;
+    cv.addEventListener('pointerdown', (e) => (this.downAt = { x: e.clientX, y: e.clientY }));
+    cv.addEventListener('pointerup', (e) => {
+      if (Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) > 6 || this.input.tool !== 'select') return;
+      const r = cv.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.rig.camera);
+      const hit = this.decor.poke(ray);
+      if (!hit) return;
+      const lines = S.pets[hit.kind];
+      const p = hit.pos.project(this.rig.camera);
+      this.hud.bubble(lines[Math.floor(Math.random() * lines.length)], r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height);
+      this.audio.blip(hit.kind === 'dog' ? 'woof' : 'meow');
+      this.sparkles.emit(hit.pos.x, hit.pos.y, hit.pos.z, 10, 'sparkle', 0.8);
+    });
     this.sparkles = new DustSystem(Math.round(this.preset.particles * 0.6), true);
     this.scene.add(this.sparkles.points);
     for (let i = 0; i < this.preset.lampLights; i++) {
@@ -393,6 +416,7 @@ export class Game {
     this.audio.daylight = 1 - this.lighting.nightFactor;
     this.audio.update(realDt, st.speed > 0);
     this.veg.update(this.time, Math.min(1.4, this.audio.wind + w.rain * 0.4));
+    this.decor.update(realDt, this.audio.wind + w.rain * 0.4, 1 - this.lighting.nightFactor);
 
     // ---- VFX polish
     const night = this.lighting.nightFactor;

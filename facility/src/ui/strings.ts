@@ -47,6 +47,7 @@ export const S = {
     select: '<b>Drag</b> to move around · <b>Scroll</b> or pinch to zoom · tap a horse to pick it',
     path: '<b>Drag</b> to draw a path. Join every door to the path!',
     demolish: '<b>Tap</b> a building or <b>drag</b> over paths to remove them. You get half your money back.',
+    decor: (name: string) => `<b>Tap</b> to place ${name} · tap again to add more · <b>Esc</b> to stop`,
     build: (name: string) => `<b>Tap</b> to build the ${name} · <b>R</b> turns it · the gold arrow is the door: join it to a path`,
     buildInfo: (name: string, w: number, d: number, cost: string, bills: string) => `${name} · ${w}×${d} · <b>${cost}</b> · bills ${bills} a day · <b>R</b> to turn`,
     removeInfo: (name: string, back: string) => `Remove the ${name}? You get <b>${back}</b> back`,
@@ -64,6 +65,14 @@ export const S = {
     jumping: { name: 'Jumping Field', desc: 'Big jumps to hop over! Makes horses better at Jumping and Speed.' },
     dressage: { name: 'Dance Ring', desc: 'A ring with a roof. Horses learn to dance and stay Calm. Works in the rain!' },
     breeding: { name: 'Baby Barn', desc: 'Two big beds for mums and baby horses (foals).' },
+    decorTitle: 'Make it pretty!',
+    decorNote: 'Pretty things add a little to your farm stars.',
+    bench: { name: 'Bench', desc: 'A comfy seat for visitors.' },
+    lamppost: { name: 'Lamp Post', desc: 'Glows at night.' },
+    flowerbed: { name: 'Flowers', desc: 'Bright flowers everywhere!' },
+    bunting: { name: 'Flags', desc: 'Happy party flags.' },
+    pumpkins: { name: 'Pumpkins', desc: 'A little pumpkin patch.' },
+    trough: { name: 'Water Trough', desc: 'Fresh water for thirsty horses.' },
     size: (w: number, d: number, bills: string) => `${w}×${d} tiles · bills ${bills}/day`,
     locked: (n: number) => `${n} stars`,
   },
@@ -330,6 +339,8 @@ export const S = {
     ],
   },
 
+  pets: { dog: ['Woof!', 'Woof woof!', 'Arf!'], cat: ['Meow!', 'Purr...', 'Mew!'] },
+
   // ---------------------------------------------------------------- "what next?" helper
   next: {
     title: 'Next:',
@@ -377,6 +388,7 @@ export const S = {
     needStars: (name: string, n: number) => `The ${name} needs ${n} farm stars.`,
     poor: (name: string, cost: string) => `Not enough money for the ${name} (${cost}).`,
     built: (name: string) => `${name} built! Now join its door to a path.`,
+    pretty: (name: string) => `Ooh, pretty! ${name} added.`,
     poorPath: 'Not enough money for more path.',
     emptyFirst: (name: string) => `Move the horses out of the ${name} first.`,
     removed: (name: string, back: string) => `${name} removed. You got ${back} back.`,

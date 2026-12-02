@@ -11,6 +11,9 @@ import { createJumpingCourse, jumpPlacements } from '../structures/jumping';
 import { createDressageArena } from '../structures/dressage';
 import { registerStructureMaterials, setCanopyOpacity, setRoofOpacity, unregisterStructureMaterials } from '../structures/materials';
 import { assets } from '../assets/assets';
+import { createDecor } from '../structures/decor';
+import { DEFS } from '../structures/defs';
+import type { DecorKind } from '../core/types';
 
 interface StructView {
   structure: Structure;
@@ -76,6 +79,7 @@ function collectLamps(root: THREE.Object3D): THREE.Object3D[] {
 
 /** Factory dispatch: authored GLB first, else one procedural module per structure kind. */
 export function buildStructureMesh(kind: Structure['kind']): StableMesh {
+  if (DEFS[kind].decor) return createDecor(kind as DecorKind);
   const glb = fromGlb(kind);
   if (glb) return glb;
   switch (kind) {

@@ -19,7 +19,7 @@ import type { StructureKind } from '../core/types';
 export interface Manifest {
   version?: number;
   /** flat form produced by the Blender pipeline: { name: { file, ... } } */
-  models?: Record<string, { file: string; strideMetres?: Record<string, number>; clipSeconds?: Record<string, number> } | null>;
+  models?: Record<string, { file: string; decor?: boolean; strideMetres?: Record<string, number>; clipSeconds?: Record<string, number> } | null>;
   structures?: Partial<Record<StructureKind, string>>;
   vegetation?: Partial<Record<VegetationAsset, string>>;
   horse?: { file: string; strideMetres?: Partial<Record<'walk' | 'trot' | 'canter', number>> };
@@ -53,6 +53,8 @@ class AssetStore {
   horse: CharacterAsset | null = null;
   person: CharacterAsset | null = null;
   readonly failed: string[] = [];
+  /** props flagged as decorations in the manifest (placed by WorldDecor, not scattered) */
+  readonly decorNames = new Set<string>();
 
   get loadedCount(): number {
     return this.structures.size + this.vegetation.size + (this.horse ? 1 : 0) + (this.person ? 1 : 0);
@@ -78,7 +80,10 @@ class AssetStore {
         if ((STRUCTURE_KINDS as string[]).includes(name)) m.structures[name as StructureKind] = entry.file;
         else if (name === 'horse') m.horse = { file: entry.file, strideMetres: entry.strideMetres };
         else if (name === 'person') m.person = { file: entry.file };
-        else m.vegetation[name as VegetationAsset] = entry.file;
+        else {
+          m.vegetation[name as VegetationAsset] = entry.file;
+          if (entry.decor) this.decorNames.add(name);
+        }
       }
     }
     const loader = new GLTFLoader();
@@ -114,8 +119,8 @@ class AssetStore {
   }
 
   /** Shared (not cloned) prop/vegetation model, for instancing. */
-  prop(name: VegetationAsset): THREE.Object3D | null {
-    return this.vegetation.get(name) ?? null;
+  prop(name: string): THREE.Object3D | null {
+    return this.vegetation.get(name as VegetationAsset) ?? null;
   }
 
   /** Fresh copy of a structure model (materials cloned so per-building tints/fades stay independent). */

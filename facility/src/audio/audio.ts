@@ -262,13 +262,13 @@ export class AudioEngine {
   }
 
   /** Small UI click / cash sounds. */
-  blip(kind: 'build' | 'cash' | 'error' | 'click'): void {
+  blip(kind: 'build' | 'cash' | 'error' | 'click' | 'woof' | 'meow'): void {
     const ctx = this.ctx;
     if (!ctx || !this.master || this.muted) return;
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
-    const map = { build: [180, 90, 0.15], cash: [880, 1320, 0.08], error: [220, 150, 0.08], click: [660, 600, 0.04] } as const;
+    const map = { build: [180, 90, 0.15], cash: [880, 1320, 0.08], error: [220, 150, 0.08], click: [660, 600, 0.04], woof: [260, 140, 0.14], meow: [700, 980, 0.07] } as const;
     const [f0, f1, v] = map[kind];
     o.type = kind === 'build' ? 'triangle' : 'sine';
     o.frequency.setValueAtTime(f0, t);

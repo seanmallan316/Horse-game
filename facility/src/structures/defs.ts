@@ -1,5 +1,5 @@
 import { TILE } from '../core/constants';
-import type { StructureKind, Vec2, VenueKind } from '../core/types';
+import type { DecorKind, StructureKind, Vec2, VenueKind } from '../core/types';
 import { S } from '../ui/strings';
 
 export interface StructureDef {
@@ -17,6 +17,10 @@ export interface StructureDef {
   description: string;
   /** minimum facility rating (stars) required to build */
   minRating?: number;
+  /** small decoration: 1 tile, no entrance or path needed */
+  decor?: boolean;
+  /** GLB prop used for decorations */
+  model?: string;
 }
 
 export const STABLE_STALLS = 4;
@@ -35,7 +39,7 @@ export const BREED_WALK_Z = 1.6;
 export const ARENA_HALF_X = 9.4;
 export const ARENA_HALF_Z = 5.4;
 
-export const DEFS: Record<StructureKind, StructureDef> = {
+export const DEFS = {
   stable: {
     kind: 'stable',
     name: S.build.stable.name,
@@ -114,9 +118,31 @@ export const DEFS: Record<StructureKind, StructureDef> = {
     description: S.build.breeding.desc,
     minRating: 3,
   },
-};
+} as Record<StructureKind, StructureDef>;
+
+const decor = (kind: DecorKind, cost: number, model: string): StructureDef => ({
+  kind,
+  name: S.build[kind].name,
+  short: S.build[kind].name,
+  w: 1,
+  d: 1,
+  cost,
+  upkeep: 0,
+  entrance: { lx: 0, lz: 1 },
+  description: S.build[kind].desc,
+  decor: true,
+  model,
+});
+DEFS.bench = decor('bench', 200, 'bench');
+DEFS.lamppost = decor('lamppost', 300, 'lamp_post');
+DEFS.flowerbed = decor('flowerbed', 120, 'flowers');
+DEFS.bunting = decor('bunting', 150, 'bunting');
+DEFS.pumpkins = decor('pumpkins', 180, 'pumpkin_patch');
+DEFS.trough = decor('trough', 250, 'water_trough');
 
 export const BUILD_ORDER: StructureKind[] = ['stable', 'arena', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
+export const DECOR_ORDER: DecorKind[] = ['flowerbed', 'bench', 'lamppost', 'bunting', 'pumpkins', 'trough'];
+export const isDecor = (k: StructureKind): boolean => !!DEFS[k].decor;
 
 export const VENUES: VenueKind[] = ['arena', 'jumping', 'dressage'];
 export const isVenue = (k: StructureKind): k is VenueKind => k === 'arena' || k === 'jumping' || k === 'dressage';

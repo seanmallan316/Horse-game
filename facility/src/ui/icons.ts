@@ -29,6 +29,13 @@ export const ICONS: Record<string, string> = {
   jumping: svg(`<rect x="4" y="9" width="3" height="19" rx="1" fill="#fff"/><rect x="25" y="9" width="3" height="19" rx="1" fill="#fff"/><rect x="5" y="12" width="22" height="3" rx="1.5" fill="#e85d4a"/><rect x="5" y="18" width="22" height="3" rx="1.5" fill="#42a5f5"/><path d="M2 28h28" />`),
   dressage: svg(`<path d="M2 13L16 5l14 8" fill="#42a5f5"/><path d="M5 12v16M27 12v16" stroke-width="2.4"/><rect x="7" y="22" width="18" height="5" rx="1" fill="#f3d9a4"/><path d="M12 19l3-3 3 3 3-3" fill="none" stroke="#ff7aa2" stroke-width="2"/>`),
   lock: svg(`<rect x="7" y="14" width="18" height="14" rx="3" fill="#ffc53d"/><path d="M11 14v-4a5 5 0 0 1 10 0v4" fill="none" stroke-width="2.6"/><circle cx="16" cy="21" r="2" fill="${O}" stroke="none"/>`, 18),
+  // decorations
+  bench: svg(`<rect x="4" y="13" width="24" height="5" rx="2" fill="#c98a4b"/><rect x="4" y="7" width="24" height="4" rx="2" fill="#c98a4b"/><path d="M7 18v8M25 18v8" stroke-width="2.6"/>`),
+  lamppost: svg(`<path d="M16 12v16" stroke-width="2.6"/><rect x="11" y="4" width="10" height="9" rx="3" fill="#ffe28a"/><path d="M10 29h12" stroke-width="2.6"/>`),
+  flowerbed: svg(`<path d="M8 28v-8M16 28V14M24 28v-9" stroke="#4caf50" stroke-width="2.4"/><circle cx="8" cy="18" r="4" fill="#ff7aa2"/><circle cx="16" cy="11" r="4.5" fill="#ffd34d"/><circle cx="24" cy="17" r="4" fill="#b388ff"/>`),
+  bunting: svg(`<path d="M3 7c8 5 18 5 26 0" fill="none" stroke-width="2"/><path d="M6 9l3 9 3-8z" fill="#ff5c8a"/><path d="M14 11l2.5 9 2.5-9z" fill="#ffd34d"/><path d="M21 10l3 8 3-9z" fill="#42a5f5"/>`),
+  pumpkins: svg(`<ellipse cx="16" cy="20" rx="11" ry="8" fill="#ff8a3d"/><path d="M16 12v-5" stroke="#4caf50" stroke-width="3"/><path d="M11 13c-1 4-1 10 1 14M21 13c1 4 1 10-1 14" fill="none" stroke="#c4591d"/>`),
+  trough: svg(`<path d="M3 13h26l-3 11H6z" fill="#9aa6ad"/><path d="M6 15h20" stroke="#42a5f5" stroke-width="3"/>`),
   // HUD
   coin: svg(`<circle cx="16" cy="16" r="12" fill="#ffc53d"/><circle cx="16" cy="16" r="8.5" fill="#ffd96b" stroke="#e0a21f"/><path d="M18.5 12.5c-.7-1-1.7-1.4-2.7-1.4-1.5 0-2.6.8-2.6 2s1.1 1.7 2.6 2.1 2.7.9 2.7 2.2-1.2 2.1-2.7 2.1c-1.1 0-2.1-.5-2.8-1.4M16 9.5v1.6M16 19.5v1.6" fill="none"/>`),
   star: svg(`<path d="M16 3l3.8 8 8.7 1.2-6.3 6 1.6 8.6L16 22.6 8.2 26.8l1.6-8.6-6.3-6 8.7-1.2z" fill="#ffd34d"/><circle cx="12" cy="13" r="1.3" fill="#fff" stroke="none"/>`),

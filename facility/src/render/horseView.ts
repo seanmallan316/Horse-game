@@ -134,7 +134,7 @@ export class HorseView {
 
       const lunging = h.task === 'training' && h.trainMode === 'lunge' && h.routeIdx >= h.route.length && structureById(this.ctx, h.arenaId)?.kind === 'arena';
       v.trainer.visible = lunging;
-      if (lunging) v.trainerRig?.update(dt * simScale, false, true);
+      if (lunging) v.trainerRig?.update(dt * simScale, false, false);
       v.line.visible = lunging;
       if (lunging) {
         const arena = structureById(this.ctx, h.arenaId);

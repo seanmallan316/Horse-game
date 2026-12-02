@@ -19,7 +19,7 @@ import { startBreeding } from '../breeding/breeding';
 import { enterCompetition, ordinal } from '../sim/competition';
 import { formatClock, formatDate, hourOf } from '../sim/clock';
 import { computeRating } from '../sim/rating';
-import { BUILD_ORDER, DEFS } from '../structures/defs';
+import { BUILD_ORDER, DECOR_ORDER, DEFS } from '../structures/defs';
 import { WEATHER_LABEL } from '../weather/weather';
 import { CREST, esc, GUIDE_PICS, ICONS } from './icons';
 import { S } from './strings';
@@ -62,18 +62,12 @@ export interface UIHost {
 
 const BUILD_HINT = (k: StructureKind): string => S.hints.build(DEFS[k].name);
 
-const TOOL_HINTS: Record<ToolId, string> = {
+const TOOL_HINTS = {
   select: S.hints.select,
   path: S.hints.path,
   demolish: S.hints.demolish,
-  stable: BUILD_HINT('stable'),
-  arena: BUILD_HINT('arena'),
-  feedbarn: BUILD_HINT('feedbarn'),
-  washbay: BUILD_HINT('washbay'),
-  jumping: BUILD_HINT('jumping'),
-  dressage: BUILD_HINT('dressage'),
-  breeding: BUILD_HINT('breeding'),
-};
+  ...(Object.fromEntries((Object.keys(DEFS) as StructureKind[]).map((k) => [k, DEFS[k].decor ? S.hints.decor(DEFS[k].name) : BUILD_HINT(k)])) as Record<StructureKind, string>),
+} as Record<ToolId, string>;
 
 const WEATHER_ICON: Record<WeatherKind | 'auto', string> = { clear: ICONS.sun, overcast: ICONS.cloud, rain: ICONS.rain, auto: ICONS.auto };
 
@@ -320,17 +314,19 @@ export class HUD {
   private renderPalette(): void {
     if (!this.palette) return;
     const st = this.host.ctx.state;
+    const item = (k: StructureKind): string => {
+      const d = DEFS[k];
+      const locked = !!d.minRating && st.rating < d.minRating;
+      const icon = ICONS[k] ?? ICONS.sparkle;
+      return `<button class="pal-item ${d.decor ? 'decor' : ''} ${locked ? 'locked' : ''} ${this.tool === k ? 'active' : ''}" data-build="${k}" ${locked ? 'disabled' : ''} title="${esc(d.description)}">
+          <span class="pi-icon">${icon}</span><span class="pi-body"><b>${d.name}</b>
+          <span class="meta">${esc(d.description)}</span>${d.decor ? '' : `<span class="meta dim">${S.build.size(d.w, d.d, fmtMoney(d.upkeep))}</span>`}</span>
+          <span class="pi-cost">${locked ? `${ICONS.lock} ${S.build.locked(d.minRating ?? 0)}` : fmtMoney(d.cost)}</span></button>`;
+    };
     this.palette.innerHTML =
       `<div class="pal-title">${S.build.title}</div>` +
-      BUILD_ORDER.map((k) => {
-        const d = DEFS[k];
-        const locked = !!d.minRating && st.rating < d.minRating;
-        const icon = (ICONS as Record<string, string>)[k] ?? ICONS.build;
-        return `<button class="pal-item ${locked ? 'locked' : ''} ${this.tool === k ? 'active' : ''}" data-build="${k}" ${locked ? 'disabled' : ''} title="${esc(d.description)}">
-          <span class="pi-icon">${icon}</span><span class="pi-body"><b>${d.name}</b>
-          <span class="meta">${esc(d.description)}</span><span class="meta dim">${S.build.size(d.w, d.d, fmtMoney(d.upkeep))}</span></span>
-          <span class="pi-cost">${locked ? `${ICONS.lock} ${S.build.locked(d.minRating ?? 0)}` : fmtMoney(d.cost)}</span></button>`;
-      }).join('');
+      BUILD_ORDER.map(item).join('') +
+      `<div class="pal-title small">${S.build.decorTitle} <span class="meta">${S.build.decorNote}</span></div><div class="decor-row">${DECOR_ORDER.map(item).join('')}</div>`;
   }
 
   setToolActive(t: ToolId): void {
@@ -638,6 +634,16 @@ export class HUD {
       if (k < 1) requestAnimationFrame(tick);
     };
     tick();
+  }
+
+  /** Speech bubble at a screen position (pets). */
+  bubble(text: string, x: number, y: number): void {
+    const b = this.div('pet-bubble');
+    b.textContent = text;
+    b.style.left = `${x}px`;
+    b.style.top = `${y}px`;
+    this.root.appendChild(b);
+    setTimeout(() => b.remove(), 2100);
   }
 
   /** Little burst of sparkles over an element (stars going up). */

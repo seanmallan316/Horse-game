@@ -150,15 +150,23 @@ export class GltfPerson implements PersonRig {
   private currentName = '';
   private mats: THREE.Material[] = [];
   private bucket: THREE.Object3D | null = null;
+  private brush: THREE.Object3D | null = null;
 
   constructor(asset: CharacterAsset, role: StaffRole, seed: number) {
     const o = OUTFITS[role];
     const model = cloneSkinned(asset.scene);
     this.root.add(model);
     model.traverse((n) => {
-      if (n.name.toLowerCase().startsWith('hat')) n.visible = role !== 'vet';
-      if (n.name.toLowerCase().startsWith('prop_bucket')) {
+      // outfit variants: everything hidden by default, then shown per role
+      const nm = n.name.toLowerCase();
+      const ROLE_PARTS: Record<StaffRole, string[]> = { groom: ['hat'], trainer: ['cap'], vet: ['vet_coat', 'ponytail'] };
+      if (['hat', 'cap', 'vet_coat', 'ponytail'].includes(nm)) n.visible = ROLE_PARTS[role].includes(nm);
+      if (nm === 'prop_bucket') {
         this.bucket = n;
+        n.visible = false;
+      }
+      if (nm === 'prop_brush') {
+        this.brush = n;
         n.visible = false;
       }
       const m = n as THREE.Mesh;
@@ -196,8 +204,10 @@ export class GltfPerson implements PersonRig {
 
   update(dt: number, walking: boolean, working: boolean, carrying = false): void {
     const carry = walking && carrying && this.actions.has('carry');
-    this.play(carry ? 'carry' : walking ? 'walk' : working ? 'brush' : 'idle');
+    const brushing = !walking && working;
+    this.play(carry ? 'carry' : walking ? 'walk' : brushing ? 'brush' : 'idle');
     if (this.bucket) this.bucket.visible = carry;
+    if (this.brush) this.brush.visible = brushing;
     this.mixer.update(dt);
   }
 

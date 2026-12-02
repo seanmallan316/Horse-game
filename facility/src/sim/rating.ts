@@ -2,6 +2,7 @@ import type { Ctx } from '../core/context';
 import { clamp } from '../core/rng';
 import type { StructureKind } from '../core/types';
 import { dayOf } from './clock';
+import { DEFS } from '../structures/defs';
 
 export interface RatingBreakdown {
   cleanliness: number;
@@ -52,7 +53,8 @@ export function computeRating(ctx: Ctx): RatingBreakdown {
   const staff = groomCover * 0.5 + trainer * 0.25 + vet * 0.25;
 
   const kinds: StructureKind[] = ['stable', 'arena', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
-  const facilities = kinds.filter((k) => st.structures.some((s) => s.kind === k)).length / kinds.length;
+  const decorCount = st.structures.filter((s) => DEFS[s.kind].decor).length;
+  const facilities = clamp(kinds.filter((k) => st.structures.some((s) => s.kind === k)).length / kinds.length + Math.min(0.3, decorCount * 0.03), 0, 1);
 
   const W = RATING_WEIGHTS;
   const score = cleanliness * W.cleanliness + care * W.care + wins * W.wins + staff * W.staff + facilities * W.facilities;

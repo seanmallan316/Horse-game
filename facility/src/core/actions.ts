@@ -2,7 +2,7 @@ import { DEMOLISH_REFUND, EXTRA_FEED_COST, GAME_OVER_FUNDS, PATH_COST } from './
 import type { Ctx } from './context';
 import { clamp } from './rng';
 import type { Boarder, Horse, HorseSpec, Rot, StaffSpec, StructureKind, VenuePref } from './types';
-import { entranceCell, idx, inBounds } from '../grid/grid';
+import { entranceCell, gridToWorld, idx, inBounds } from '../grid/grid';
 import { findPath } from '../grid/pathfinding';
 import { DEFS, isHousing, isVenue, stallLayout } from '../structures/defs';
 import { createStaff } from '../staff/staffAI';
@@ -53,7 +53,9 @@ export function placeStructure(ctx: Ctx, kind: StructureKind, gx: number, gz: nu
   ctx.state.structures.push({ id: ctx.state.nextId++, kind, gx, gz, rot, ...(lay ? { clean: lay.x.map(() => 100) } : {}) });
   ctx.grid.rebuild(ctx.state);
   changeFunds(ctx, -def.cost, def.name);
-  ctx.bus.emit('toast', { text: S.toast.built(def.name), kind: 'money' });
+  ctx.bus.emit('toast', { text: def.decor ? S.toast.pretty(def.name) : S.toast.built(def.name), kind: 'money' });
+  const c = gridToWorld(gx, gz);
+  ctx.bus.emit('celebrate', { x: c.x, z: c.z, big: !def.decor });
   ctx.bus.emit('structuresChanged', undefined);
   ctx.bus.emit('pathsChanged', undefined);
   checkConnectivity(ctx);
@@ -265,6 +267,7 @@ export function checkConnectivity(ctx: Ctx): string[] {
     label.set(s.id, `${DEFS[s.kind].short} ${counters[s.kind]}`);
   }
   for (const s of ctx.state.structures) {
+    if (DEFS[s.kind].decor) continue;
     const e = entranceCell(s);
     if (!ctx.grid.isPath(e.gx, e.gz)) warnings.push(S.banners.noPath(label.get(s.id) ?? ''));
   }

@@ -364,7 +364,7 @@ export class InputController {
       this.ghost.position.y = 0.02;
       const e = entranceCellFor(kind, a.gx, a.gz, this.rot);
       const ew = gridToWorld(e.gx, e.gz);
-      this.entranceMarker.visible = true;
+      this.entranceMarker.visible = !DEFS[kind].decor;
       this.entranceMarker.position.set(ew.x, 0.12, ew.z);
       // arrow points toward the building (local -Z rotated)
       this.entranceMarker.rotation.y = (this.rot * Math.PI) / 2 + Math.PI;
