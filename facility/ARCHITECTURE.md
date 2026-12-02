@@ -275,7 +275,8 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
 
 * **Care mini-games** (`ui/careGame.ts`): tap a horse at home or in the field (or the Cuddle button on
   its card). The farm pauses, a stabled horse steps onto the walkway, the camera eases to a close-up
-  (rig `minDist` lowered to 6.5) and three big modes are offered: **Pet** (stroke the horse; hearts,
+  (rig `minDist` lowered to 6.5, `lift` raises the look-at point to the horse's body, small decorations
+  between camera and horse are hidden until it closes) and three big modes are offered: **Pet** (stroke the horse; hearts,
   snort sample), **Brush** (DOM mud blobs projected from horse-local points; rub them away),
   **Treats** (drag a carrot/apple onto the mouth; chew sample, `graze`/munch animation and a
   shrinking 3D carrot/apple prop). No fail state; each mode ends with praise + confetti. Effects go
@@ -283,7 +284,7 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
 * **Progress & stickers** (`core/progress.ts`): lifetime `counters` and per-day `today` maps in the
   save; `bump()` is called from logic (lessons, jumps, rides in the rain, rolls, foals, ribbons, treats,
   pets...). 24 stickers with conditions in `checkStickers()`; new ones emit `sticker` (pop + confetti +
-  chime). Album panel "Stickers".
+  chime; pops are queued one at a time and wait while a card, show or care screen is open). Album panel "Stickers".
 * **Read aloud** (`ui/speech.ts`): speechSynthesis with a friendly English voice at rate 0.95; speaker
   buttons on the Next hint, panel header, toasts, guide, story card and care screen; Settings toggle
   auto-reads hints, guides, stories and praise. Hidden when unsupported.
@@ -299,3 +300,5 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
 * **Fixes**: grazing horses roam only within 4.2 m of the field centre (heads stay ~1.3 m inside the rails)
   and are clamped there after separation; simple pairwise separation for free horses and walking staff
   (`sim/separation.ts`); the FPS readout only appears with `?debug` in the URL.
+* **horse.glb accessories**: nodes named `acc_*` (horn, flower crown, bow, blanket, party hat) are hidden on
+  every instance in `GltfHorse`, like the `mark_*` markings and `tack`; a dress-up wardrobe can toggle them later.

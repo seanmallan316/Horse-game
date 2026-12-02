@@ -84,6 +84,8 @@ export class GltfHorse implements HorseRig {
     model.traverse((o) => {
       const n = o.name.toLowerCase();
       if (n === 'tack') this.tack = o;
+      // dress-up accessories (horn, flower crown, bow, blanket, party hat) stay hidden for now
+      if (n.startsWith('acc_')) o.visible = false;
       if (n.startsWith('mark_')) {
         if (n === 'mark_blaze') o.visible = !!look.blaze;
         else if (n === 'mark_star') o.visible = !!look.star && !look.blaze;

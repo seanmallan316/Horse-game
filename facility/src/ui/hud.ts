@@ -781,7 +781,9 @@ export class HUD {
       this.stickerTimer = window.setTimeout(() => this.pumpStickers(), 700);
       return;
     }
-    const def = STICKERS.find((s) => s.id === this.stickerQueue.shift())!;
+    const id = this.stickerQueue.shift();
+    const def = STICKERS.find((s) => s.id === id);
+    if (!def) return this.pumpStickers();
     this.stickerShowing = true;
     const el = this.div('sticker-pop');
     el.innerHTML = `<div class="sticker big" style="--bg:${def.bg}">${ICONS[def.icon] ?? ICONS.star}</div><div><span class="lbl">${S.stickers.newOne}</span><b>${def.name}</b><span class="meta">${def.how}</span></div>`;
