@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "models": {
+    "stable": {
+      "file": "stable.glb",
+      "tris": 16852,
+      "w": 4,
+      "d": 3
+    },
+    "tree_oak": {
+      "file": "tree_oak.glb",
+      "tris": 2620,
+      "prop": true
+    },
+    "arena": {
+      "file": "arena.glb",
+      "tris": 17032,
+      "w": 10,
+      "d": 6
+    },
+    "feedbarn": {
+      "file": "feedbarn.glb",
+      "tris": 13796,
+      "w": 4,
+      "d": 3
+    },
+    "washbay": {
+      "file": "washbay.glb",
+      "tris": 7508,
+      "w": 3,
+      "d": 3
+    },
+    "jumping": {
+      "file": "jumping.glb",
+      "tris": 20472,
+      "w": 12,
+      "d": 8
+    },
+    "dressage": {
+      "file": "dressage.glb",
+      "tris": 24452,
+      "w": 12,
+      "d": 7
+    },
+    "breeding": {
+      "file": "breeding.glb",
+      "tris": 13208,
+      "w": 5,
+      "d": 4
+    },
+    "jump_vertical": {
+      "file": "jump_vertical.glb",
+      "tris": 2644,
+      "prop": true
+    },
+    "jump_oxer": {
+      "file": "jump_oxer.glb",
+      "tris": 4936,
+      "prop": true
+    },
+    "tree_round": {
+      "file": "tree_round.glb",
+      "tris": 380,
+      "prop": true
+    },
+    "tree_pine": {
+      "file": "tree_pine.glb",
+      "tris": 1024,
+      "prop": true
+    },
+    "bush": {
+      "file": "bush.glb",
+      "tris": 460,
+      "prop": true
+    },
+    "hedge": {
+      "file": "hedge.glb",
+      "tris": 328,
+      "prop": true
+    },
+    "flowers": {
+      "file": "flowers.glb",
+      "tris": 2004,
+      "prop": true
+    },
+    "hay_bale": {
+      "file": "hay_bale.glb",
+      "tris": 472,
+      "prop": true
+    },
+    "fence_post_rail": {
+      "file": "fence_post_rail.glb",
+      "tris": 472,
+      "prop": true
+    },
+    "horse": {
+      "file": "horse.glb",
+      "strideMetres": {
+        "walk": 1.7,
+        "trot": 2.5,
+        "canter": 3.3,
+        "jump": 4.5
+      },
+      "clipSeconds": {
+        "idle": 3.0,
+        "walk": 1.15,
+        "trot": 0.72,
+        "canter": 0.62,
+        "jump": 1.4,
+        "graze": 2.4
+      },
+      "withers": 1.55
+    },
+    "person": {
+      "file": "person.glb",
+      "strideMetres": {
+        "walk": 1.3,
+        "carry": 1.0
+      },
+      "clipSeconds": {
+        "idle": 2.5,
+        "walk": 1.0,
+        "carry": 1.0,
+        "brush": 1.2
+      }
+    }
+  }
+}
