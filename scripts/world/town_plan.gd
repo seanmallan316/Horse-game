@@ -160,6 +160,9 @@ func _build(d: Dictionary) -> void:
 	if style == "rainy" or style == "snow":
 		_fill_back_lots(rng)
 
+	if style in ["bloom", "desert"]:
+		_pave_inner_gaps()
+
 	# --- street furniture ---------------------------------------------------------
 	_place_lamps(rng)
 	_place_plaza_props(rng)
@@ -449,6 +452,30 @@ func _stamp_lot(c: Vector2, yaw: float, w: float, d: float, v: int) -> void:
 			var rel := Vector2(i - HALF + 0.5, j - HALF + 0.5) - c
 			if absf(rel.dot(right)) <= w * 0.5 and absf(rel.dot(fwd)) <= d * 0.5:
 				_setc(i, j, v)
+
+
+## Inside the ring road a city is paved wall to wall: little leftover gaps
+## between houses and streets become paving instead of odd patches of lawn.
+func _pave_inner_gaps() -> void:
+	var r := float(t.ring) - float(t.ring_w) * 0.5
+	if r <= 0.0:
+		return
+	var lo := int(floor(-r + HALF))
+	var hi := int(ceil(r + HALF))
+	var fill := []
+	for j in range(lo, hi):
+		for i in range(lo, hi):
+			var k := j * N + i
+			if grid[k] != FREE:
+				continue
+			var px := i - HALF + 0.5
+			var pz := j - HALF + 0.5
+			if px * px + pz * pz > r * r:
+				continue
+			if grid[k - 4] == PAVED or grid[k + 4] == PAVED or grid[k - 4 * N] == PAVED or grid[k + 4 * N] == PAVED:
+				fill.append(k)
+	for k in fill:
+		grid[k] = PAVED
 
 
 # --- props ---------------------------------------------------------------------

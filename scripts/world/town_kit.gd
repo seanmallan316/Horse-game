@@ -292,12 +292,13 @@ func commit() -> ArrayMesh:
 
 ## A rectangular frame standing proud of the wall around an opening.
 func frame(key: String, cx: float, y0: float, w: float, h: float, t := 0.11, depth := 0.13, col := Color.WHITE) -> void:
+	# front faces plus the outer sides only (the reveal and ends are too small to see)
 	var x0 := cx - w * 0.5
 	var x1 := cx + w * 0.5
-	box(key, Vector3(x0 - t * 0.5, y0 + h * 0.5, depth * 0.5), Vector3(t, h + t * 2.0, depth), col, 0b010011)
-	box(key, Vector3(x1 + t * 0.5, y0 + h * 0.5, depth * 0.5), Vector3(t, h + t * 2.0, depth), col, 0b010011)
-	box(key, Vector3(cx, y0 + h + t * 0.5, depth * 0.5), Vector3(w, t, depth), col, 0b011100)
-	box(key, Vector3(cx, y0 - t * 0.5, depth * 0.5), Vector3(w, t, depth), col, 0b011100)
+	box(key, Vector3(x0 - t * 0.5, y0 + h * 0.5, depth * 0.5), Vector3(t, h + t * 2.0, depth), col, 0b010010)
+	box(key, Vector3(x1 + t * 0.5, y0 + h * 0.5, depth * 0.5), Vector3(t, h + t * 2.0, depth), col, 0b010001)
+	box(key, Vector3(cx, y0 + h + t * 0.5, depth * 0.5), Vector3(w, t, depth), col, 0b010100)
+	box(key, Vector3(cx, y0 - t * 0.5, depth * 0.5), Vector3(w, t, depth), col, 0b011000)
 
 
 func window(cx: float, y0: float, w: float, h: float, o: Dictionary, rng: RandomNumberGenerator) -> void:
@@ -306,33 +307,40 @@ func window(cx: float, y0: float, w: float, h: float, o: Dictionary, rng: Random
 	# glass, a touch recessed, with a random "lit" value in COLOR.r
 	var lit := rng.randf()
 	quad("glass", Vector3(cx - w * 0.5, y0, 0.03), Vector3(cx + w * 0.5, y0, 0.03), Vector3(cx + w * 0.5, y0 + h, 0.03), Vector3(cx - w * 0.5, y0 + h, 0.03), Color(lit, rng.randf(), 0.0))
+	var sill_key: String = o.get("sill_key", trim_key)
+	if o.get("simple", false):
+		# windows round the back: a flat surround and a sill
+		var t := 0.1
+		quad(trim_key, Vector3(cx - w * 0.5 - t, y0 - t, 0.05), Vector3(cx - w * 0.5, y0 - t, 0.05), Vector3(cx - w * 0.5, y0 + h + t, 0.05), Vector3(cx - w * 0.5 - t, y0 + h + t, 0.05), trim)
+		quad(trim_key, Vector3(cx + w * 0.5, y0 - t, 0.05), Vector3(cx + w * 0.5 + t, y0 - t, 0.05), Vector3(cx + w * 0.5 + t, y0 + h + t, 0.05), Vector3(cx + w * 0.5, y0 + h + t, 0.05), trim)
+		quad(trim_key, Vector3(cx - w * 0.5, y0 + h, 0.05), Vector3(cx + w * 0.5, y0 + h, 0.05), Vector3(cx + w * 0.5, y0 + h + t, 0.05), Vector3(cx - w * 0.5, y0 + h + t, 0.05), trim)
+		quad(trim_key, Vector3(cx - 0.025, y0, 0.05), Vector3(cx + 0.025, y0, 0.05), Vector3(cx + 0.025, y0 + h, 0.05), Vector3(cx - 0.025, y0 + h, 0.05), trim)
+		box(sill_key, Vector3(cx, y0 - 0.1, 0.12), Vector3(w + 0.3, 0.08, 0.24), o.get("sill", trim), 0b010100)
+		return
 	frame(trim_key, cx, y0, w, h, 0.1, 0.13, trim)
 	# glazing bars
-	box(trim_key, Vector3(cx, y0 + h * 0.5, 0.06), Vector3(0.05, h, 0.05), trim, 0b010011)
+	box(trim_key, Vector3(cx, y0 + h * 0.5, 0.06), Vector3(0.05, h, 0.05), trim, 0b010000)
 	if h > 1.0:
-		box(trim_key, Vector3(cx, y0 + h * 0.62, 0.06), Vector3(w, 0.05, 0.05), trim, 0b010100)
+		box(trim_key, Vector3(cx, y0 + h * 0.62, 0.06), Vector3(w, 0.05, 0.05), trim, 0b010000)
 	# sill
-	var sill_key: String = o.get("sill_key", trim_key)
-	box(sill_key, Vector3(cx, y0 - 0.14, 0.13), Vector3(w + 0.34, 0.08, 0.26), o.get("sill", trim), 0b011111)
-	if o.get("simple", false):
-		return
+	box(sill_key, Vector3(cx, y0 - 0.14, 0.13), Vector3(w + 0.34, 0.08, 0.26), o.get("sill", trim), 0b010100)
 	if o.get("lintel", false):
-		box("stone", Vector3(cx, y0 + h + 0.2, 0.07), Vector3(w + 0.5, 0.26, 0.14), o.get("lintel_col", Color(0.9, 0.88, 0.85)), 0b011111)
+		box("stone", Vector3(cx, y0 + h + 0.2, 0.07), Vector3(w + 0.5, 0.26, 0.14), o.get("lintel_col", Color(0.9, 0.88, 0.85)), 0b010100)
 	if o.get("shutters", false):
 		var sc: Color = o.get("shutter_col", Color(0.3, 0.5, 0.4))
 		for sgn in [-1.0, 1.0]:
 			var sx: float = cx + sgn * (w * 0.5 + 0.12 + w * 0.26)
-			box("wood", Vector3(sx, y0 + h * 0.5, 0.05), Vector3(w * 0.5, h + 0.08, 0.05), sc, 0b011111)
+			box("wood", Vector3(sx, y0 + h * 0.5, 0.05), Vector3(w * 0.5, h + 0.08, 0.05), sc, 0b010000 | (1 if sgn > 0 else 2))
 	if o.get("flowers", false):
 		var fy := y0 - 0.34
-		box("wood", Vector3(cx, fy, 0.2), Vector3(w + 0.16, 0.24, 0.28), o.get("box_col", Color(0.45, 0.3, 0.2)), 0b011111)
+		box("wood", Vector3(cx, fy, 0.2), Vector3(w + 0.16, 0.24, 0.28), o.get("box_col", Color(0.45, 0.3, 0.2)), 0b010011)
 		var cols: Array = o.get("flower_cols", [Color(0.95, 0.35, 0.55), Color(0.98, 0.85, 0.3)])
 		# a cushion of leaves with flower heads poking out of it
 		blob("leaf", Vector3(cx, fy + 0.12, 0.2), Vector3(w * 0.5, 0.16, 0.16), Color(0.14, 0.32, 0.08), 6, 3, 0.25, rng.randi(), Color(0.2, 0.42, 0.12), 0.5)
-		var nf := int(w / 0.3)
+		var nf := int(w / 0.4)
 		for i in nf:
 			var fx := cx - w * 0.5 + (i + 0.5) * w / nf
-			blob("flat", Vector3(fx, fy + 0.24 + rng.randf() * 0.05, 0.22 + rng.randf_range(-0.05, 0.08)), Vector3(0.1, 0.08, 0.1),
+			blob("flat", Vector3(fx, fy + 0.24 + rng.randf() * 0.05, 0.22 + rng.randf_range(-0.05, 0.08)), Vector3(0.11, 0.08, 0.11),
 				cols[rng.randi() % cols.size()], 4, 2, 0.2, rng.randi())
 
 

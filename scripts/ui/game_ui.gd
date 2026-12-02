@@ -398,8 +398,6 @@ func letterbox(on: bool, bars: Array = []) -> Array:
 			r.color = Color(0, 0, 0, 1)
 			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			r.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE if top else Control.PRESET_BOTTOM_WIDE)
-			r.custom_minimum_size = Vector2(0, 0)
-			r.size.y = 0
 			if top:
 				r.offset_bottom = 0
 			else:
@@ -1572,6 +1570,27 @@ class MapView:
 
 	func _add_markers() -> void:
 		var ink := Color(0.38, 0.1, 0.06)
+		# the town in the middle: a little block for every house, and its name
+		var plan: TownPlan = WorldGen.town
+		if plan:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			var bm := BoxMesh.new()
+			bm.size = Vector3.ONE
+			mm.mesh = bm
+			mm.instance_count = plan.lots.size()
+			var sc := scale()
+			for i in plan.lots.size():
+				var lot: Dictionary = plan.lots[i]
+				var lc: Vector2 = lot.c
+				var g0 := _ground(lc.x, lc.y)
+				var hh := maxf(9.0 * sc * EXAG, 0.04)
+				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(lot.yaw)).scaled(Vector3(float(lot.w) * sc, hh, float(lot.d) * sc)), g0 + Vector3(0, hh * 0.5, 0)))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = _mat(Color(0.72, 0.36, 0.24))
+			world_root.add_child(mmi)
+			_label(WorldDefs.get_def(Worlds.current).name, _ground(0, 0) + Vector3(0, 0.75, 0), 56, ink)
 		for poi in Worlds.pois(Worlds.current):
 			var known: bool = poi.type == "stable" or Worlds.is_discovered(poi.id)
 			if not known or poi.type in ["lore", "shard", "herd", "npc"]:

@@ -90,10 +90,14 @@ func _ready() -> void:
 		check(WorldGen.rideable(plan.spawn.x, plan.spawn.y), "%s spawn is on open street" % d.name)
 		for r in Races.races_for(d.id):
 			var bad := 0
-			for pt in r.points:
-				if WorldGen.town.cell(pt.x, pt.z) == TownPlan.BUILDING:
-					bad += 1
-			check(bad == 0, "%s: %s avoids houses" % [d.name, r.name])
+			var pts: PackedVector3Array = Races._expanded_points(r)
+			for k in pts.size() - 1:
+				var n := int(pts[k].distance_to(pts[k + 1]) / 2.0) + 1
+				for m in n:
+					var q := pts[k].lerp(pts[k + 1], float(m) / n)
+					if WorldGen.town.cell(q.x, q.z) in [TownPlan.BUILDING, TownPlan.PROP]:
+						bad += 1
+			check(bad == 0, "%s: %s stays clear of houses (%d blocked samples)" % [d.name, r.name, bad])
 	WorldGen.configure(WorldDefs.get_def("bloom_heart_city"))
 
 	# full completion -> awakening -> Aurelith

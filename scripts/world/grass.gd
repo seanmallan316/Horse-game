@@ -188,6 +188,8 @@ var hero_density := 0.55     # scanned grass clumps per m² near the camera
 ## eye can tell real from fake. Grouped per variant into MultiMeshes.
 func _hero_clumps(k: Vector2i, rng: RandomNumberGenerator) -> Array:
 	var out := []
+	if WorldGen.def.get("surface", "") == "snow":
+		return out   # nothing green pokes through deep snow
 	var desert: bool = WorldGen.def.get("id", "") == "dry_sandy_town"
 	var sets := [["grass", hero_density * (0.35 if desert else 1.0)], ["flower", 0.03 if not desert else 0.015]]
 	if WorldGen.def.get("id", "") in ["bloom_heart_city", "rainy_hills"]:

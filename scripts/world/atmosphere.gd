@@ -346,7 +346,7 @@ func _update_rainbow(delta: float, elev: float, az: float, night: float) -> void
 			return
 		rainbow = MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = 0.93
+		tm.inner_radius = 0.9
 		tm.outer_radius = 1.0
 		tm.rings = 96
 		tm.ring_segments = 8
@@ -365,8 +365,9 @@ func _update_rainbow(delta: float, elev: float, az: float, night: float) -> void
 		return
 	(rainbow.material_override as ShaderMaterial).set_shader_parameter("strength", want)
 	# centred on the anti-solar point, far away, facing the viewer
-	var sun_dir := -sun.global_basis.z
-	var anti := -sun_dir
+	# a DirectionalLight shines along its -Z, so its -Z points away from the sun:
+	# exactly where a rainbow's centre (the anti-solar point) lies
+	var anti := -sun.global_basis.z
 	anti.y = minf(anti.y, -0.05)
 	var dist := 1800.0
 	var centre := cam.global_position + anti.normalized() * dist

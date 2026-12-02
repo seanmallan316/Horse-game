@@ -237,8 +237,10 @@ func _apply_ground(d: Dictionary) -> void:
 ## Pushes the realm's palette into the shaders and rebuilds everything.
 func _apply_realm(first := false) -> void:
 	var d := Worlds.def()
-	for key in ["terrain", "grass"]:
-		var m: ShaderMaterial = mats[key]
+	var pal_targets: Array = [mats.terrain, mats.grass]
+	if terrain and terrain.far_material:
+		pal_targets.append(terrain.far_material)   # the far hills must match the near ground
+	for m: ShaderMaterial in pal_targets:
 		for c in ["c_lush", "c_meadow", "c_straw", "c_soil", "c_rock", "c_alpine"]:
 			var col: Color = d[c]
 			m.set_shader_parameter(c.to_upper(), Vector3(col.r, col.g, col.b))
@@ -719,6 +721,7 @@ func _prismara_arrives() -> void:
 	flash.global_position = land + Vector3(0, 2.5, 0)
 	create_tween().tween_property(flash, "light_energy", 0.0, 2.2)
 	if crystal_field:
+		crystal_field.stamp(land, 1.0, "grass")
 		for i in 10:
 			var a := TAU * i / 10.0
 			crystal_field.stamp(land + Vector3(cos(a), 0, sin(a)) * 2.5, 1.0, "grass")
@@ -902,14 +905,26 @@ func _run_demo(demo: String) -> void:
 				Races.race_finished.connect(func(res): print("SOAK RESULT place=", res.place, "/", res.field, " time=", res.time, " horse=", res.horse.get("name", "-"), " chest=", res.chest))
 		"lobby":
 			ui.show_lobby()
+		"travel":
+			# soak: hop through every world and back (catches rebuild errors)
+			for id in Worlds.realm_ids():
+				Worlds.unlock(id)
+			for id in Worlds.realm_ids().slice(1) + ["bloom_heart_city"]:
+				await get_tree().create_timer(1.0).timeout
+				_travelling = false
+				await travel_to(id)
+				await get_tree().create_timer(2.5).timeout
+				print("TRAVEL now in ", Worlds.current, " pos=", Game.player.global_position.snapped(Vector3.ONE), " houses=", town.plan.lots.size())
 		"unlock":
 			# a world opening: two wins here, then the toast and the map
 			var r0 := SaveData.realm(Worlds.current)
 			for rc in Races.races_for(Worlds.current).slice(0, 2):
 				r0.race_best[rc.id] = 1
-			Worlds.check_goal(Worlds.current)
 			if _args.has("map"):
+				Worlds.unlock(WorldDefs.next_of(Worlds.current))   # quietly: the map shows the result
 				ui.show_map()
+			else:
+				Worlds.check_goal(Worlds.current)
 		"prismara":
 			var rr := SaveData.realm(Worlds.current)
 			for rc in Races.races_for(Worlds.current).slice(0, 2):
