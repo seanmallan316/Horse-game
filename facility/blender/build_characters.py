@@ -460,7 +460,8 @@ def export_rig(arm_ob, fname, meta, extra=()):
 
 export_rig(harm, "horse.glb", {"strideMetres": {"walk": 1.7, "trot": 2.5, "canter": 3.3, "jump": 4.5},
                                "clipSeconds": {"idle": 3.0, "walk": 1.15, "trot": 0.72, "canter": 0.62, "jump": 1.4, "graze": 2.4},
-                               "withers": WZ})
+                               "withers": WZ,
+                               "note": "hide mark_*, tack and acc_* by default; show per horse. Accessories: acc_horn, acc_flower_crown, acc_bow, acc_blanket, acc_party_hat"})
 
 
 # ---------------- preview of the horse in a few poses
