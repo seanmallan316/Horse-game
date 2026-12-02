@@ -108,7 +108,7 @@ function addPearl(mat: THREE.MeshStandardMaterial): void {
   float f = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 1.8);
   float hue = fract(vPlPos.y * 0.6 + vPlPos.z * 0.35 + uFxTime * 0.05);
   vec3 rb = clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-  totalEmissiveRadiance += mix(rb, vec3(1.0), 0.35) * f * 0.13;
+  totalEmissiveRadiance += mix(rb, vec3(1.0), 0.25) * f * 0.09;
 }`,
       );
   });
@@ -147,6 +147,32 @@ float mNoise(vec3 p){
 }`,
       );
   });
+}
+
+/**
+ * Scale an accessory's (shared, bind-space) geometry about its own centre, once per asset,
+ * so it reads better from the farm camera without moving off the head.
+ */
+function enlargeOnce(node: THREE.Object3D, k: number): void {
+  const meshes: THREE.Mesh[] = [];
+  node.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+  });
+  if (!meshes.length || meshes[0].geometry.userData.enlarged) return;
+  const box = new THREE.Box3();
+  for (const m of meshes) {
+    m.geometry.computeBoundingBox();
+    box.union(m.geometry.boundingBox!);
+  }
+  const c = box.getCenter(new THREE.Vector3());
+  for (const m of meshes) {
+    const g = m.geometry;
+    g.translate(-c.x, -c.y, -c.z);
+    g.scale(k, k, k);
+    g.translate(c.x, c.y + (k - 1) * (c.y - box.min.y) * 0.5, c.z);
+    g.userData.enlarged = true;
+    g.computeBoundingSphere();
+  }
 }
 
 interface MudState {
@@ -223,7 +249,7 @@ export class GltfHorse implements HorseRig {
         const name = mat.name.toLowerCase();
         const c = mat.clone() as THREE.MeshStandardMaterial;
         if (name.startsWith('coat')) {
-          c.color.set(this.unicorn ? '#ddd5e4' : look.coat);
+          c.color.set(this.unicorn ? '#d6cede' : look.coat);
           if (look.pattern === 'dapple' && !this.unicorn) addDapple(c);
           addRim(c, look.pattern === 'dapple' || this.unicorn ? 0.12 : rimFor(look.coat));
           if (this.unicorn) addPearl(c);
@@ -237,6 +263,11 @@ export class GltfHorse implements HorseRig {
           if (this.unicorn) addRainbow(c);
           else addRim(c, rimFor(look.mane) * 0.7);
         } else if (name === 'bow' || name === 'rug') this.tint.set(name, c);
+        else if (name.startsWith('petal') || name === 'leaf') {
+          // flower crown: brighter so it reads from the farm camera
+          c.color.offsetHSL(0, 0.15, name === 'leaf' ? 0 : 0.02);
+          c.emissive.copy(c.color).multiplyScalar(0.28);
+        }
         else if (this.unicorn && name === 'muzzle') c.color.set('#e8d9e6');
         this.mats.push(c);
         return c;
@@ -244,6 +275,8 @@ export class GltfHorse implements HorseRig {
       m.material = Array.isArray(m.material) ? list : list[0];
     });
     if (this.tack) this.tack.visible = false;
+    const crown = this.acc.get('acc_flower_crown');
+    if (crown) enlargeOnce(crown, 1.45);
     this.setOutfit(look.outfit);
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of asset.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));

@@ -124,6 +124,8 @@ export class HorseView {
   private ring: THREE.Mesh;
   private glow: THREE.Mesh;
   selectedId = 0;
+  /** winter: horses without their own blanket wear a warm red one */
+  winter = false;
   /** unicorns leave a soft trail of sparkles */
   onSparkle: ((x: number, y: number, z: number) => void) | null = null;
   onFootfall: ((f: FootfallInfo) => void) | null = null;
@@ -151,7 +153,7 @@ export class HorseView {
     // soft warm glow under the selected horse (helps dark horses in dim stalls)
     this.glow = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }),
+      new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.42 }),
     );
     this.glow.visible = false;
     this.glow.renderOrder = 3;
@@ -204,10 +206,11 @@ export class HorseView {
     horseFx.uTime.value += dt;
     for (const v of this.vis.values()) {
       const h = v.horse;
-      const sig = lookSig(h);
+      const cosy = this.winter && !h.outfit?.blanket && !h.outfit?.tack;
+      const sig = lookSig(h) + (cosy ? 'W' : '');
       if (sig !== v.sig) {
         v.sig = sig;
-        v.model.setOutfit(h.outfit);
+        v.model.setOutfit(cosy ? { ...h.outfit, blanket: '#c8463c' } : h.outfit);
       }
       if (h.unicorn && this.onSparkle) {
         v.sparkleT -= dt;
@@ -238,7 +241,8 @@ export class HorseView {
       v.model.root.scale.setScalar(sc);
       // gentle lean into lunging circles
       v.model.root.rotation.z = rollK > 0 ? rollK * 1.45 * Math.sin(roll * Math.PI * 3) : h.task === 'training' && h.gait === 'canter' ? (h.lane === 1 ? 0.06 : -0.06) : 0;
-      // hover glow: gentle warm tint on this horse's own materials
+      // hover / selection highlight: a brighter cool rim around the edges (keeps the coat's own
+      // shading, so white horses don't wash out and black horses stay black)
       const hk = this.hoveredId === h.id || this.selectedId === h.id ? 1 : 0;
       if (Math.abs(hk - v.hoverK) > 0.01) {
         v.hoverK += (hk - v.hoverK) * Math.min(1, dt * 10);
@@ -246,12 +250,8 @@ export class HorseView {
           const m = o as THREE.Mesh;
           if (!m.isMesh) return;
           for (const mat of ([] as THREE.Material[]).concat(m.material)) {
-            const sm = mat as THREE.MeshStandardMaterial;
-            if (!sm.emissive) continue;
-            if (sm.userData.glows === undefined) sm.userData.glows = sm.emissiveIntensity > 0 && sm.emissive.getHex() !== 0;
-            if (sm.userData.glows) continue; // keep authored glows (eye shine)
-            sm.emissive.setRGB(1, 0.78, 0.3);
-            sm.emissiveIntensity = v.hoverK * 0.16;
+            const rk = mat.userData.rimK as { value: number } | undefined;
+            if (rk) rk.value = (mat.userData.rimBase as number) + v.hoverK * 0.55;
           }
         });
       }
@@ -288,7 +288,8 @@ export class HorseView {
       this.ring.scale.set(s, 1, s);
       this.ring.rotation.y += dt * 0.6;
     }
-    this.glow.visible = !!sel;
+    // the warm floor glow only helps inside dim stalls
+    this.glow.visible = !!sel && sel.horse.surface === 'stall';
     if (sel) this.glow.position.set(sel.horse.x, sel.horse.surface === 'stall' ? 0.25 : 0.1, sel.horse.z);
   }
 

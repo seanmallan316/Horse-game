@@ -37,6 +37,8 @@ export const STICKERS: StickerDef[] = [
   { id: 'piggy_full', name: 'Full Piggy Bank', how: 'Have $100,000', icon: 'ledger', bg: '#ffd1e6' },
   { id: 'dress_up', name: 'Fashion Star', how: 'Dress up a horse', icon: 'hanger', bg: '#efe2ff' },
   { id: 'best_dressed', name: 'Best Dressed', how: 'Win Best Dressed at a show', icon: 'bow', bg: '#ffd8ec' },
+  { id: 'photo_1', name: 'Say Cheese!', how: 'Take a photo of your farm', icon: 'camera', bg: '#d9f1ff' },
+  { id: 'jobs_3', name: 'Busy Bee', how: 'Finish all 3 jobs in one day', icon: 'star', bg: '#fff1a8' },
   { id: 'unicorn', name: 'Magic Friend', how: 'A unicorn lives at your farm', icon: 'unicorn', bg: '#e6dcff' },
 ];
 
@@ -97,6 +99,8 @@ export function checkStickers(ctx: Ctx): void {
   has('roly_poly', (c.rolls ?? 0) >= 1);
   has('piggy_full', s.funds >= 100_000);
   has('dress_up', (c.dressups ?? 0) >= 1);
+  has('photo_1', (c.photos ?? 0) >= 1);
+  has('jobs_3', (c.allJobs ?? 0) >= 1);
   has('best_dressed', (c.bestDressed ?? 0) >= 1);
   has('unicorn', s.horses.some((h) => h.unicorn && !h.boarder));
   void isWeekend;

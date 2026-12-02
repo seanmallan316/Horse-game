@@ -34,6 +34,10 @@ export interface GameEvents {
   speed: number;
   competition: CompetitionResult;
   marketChanged: void;
+  photosChanged: void;
+  /** full-moon evening: time for the sky moment */
+  fullMoon: void;
+  jobsChanged: void;
   /** little hearts float up from a horse */
   hearts: number;
   staffChanged: void;

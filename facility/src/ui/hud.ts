@@ -24,9 +24,11 @@ import { BUILD_ORDER, DECOR_ORDER, DEFS } from '../structures/defs';
 import { WEATHER_LABEL } from '../weather/weather';
 import { CREST, esc, GUIDE_PICS, ICONS } from './icons';
 import { S } from './strings';
+import { seasonOf } from '../world/seasons';
 import { nextStep } from './nextStep';
 import { canSpeak, speak } from './speech';
 import { STICKERS } from '../core/progress';
+import { JOB_REWARD, JOBS, jobProgress } from '../core/jobs';
 import { renameHorse } from '../core/actions';
 import {
   PANEL_ICONS,
@@ -41,7 +43,6 @@ import {
   renderSettings,
   renderShows,
   renderStaff,
-  renderStickers,
   starsHtml,
   type PanelId,
   type UIState,
@@ -56,6 +57,8 @@ export interface UIHost {
   setVolume(v: number): void;
   setQuality(q: Settings['quality']): void;
   saveNow(): void;
+  photoMode(): void;
+  restartTutorial(): void;
   newGame(): void;
   focusHorse(id: number): void;
   selectHorse(id: number): void;
@@ -111,6 +114,7 @@ export class HUD {
     container.appendChild(this.root);
     this.buildTopBar();
     this.buildToolbar();
+    this.buildJobs();
     this.buildPanel();
     const banners = this.div('banners');
     banners.id = 'banners';
@@ -148,6 +152,8 @@ export class HUD {
     });
     bus.on('horsesChanged', () => this.markDirty(['roster', 'market', 'shows', 'breeding', 'facility']));
     bus.on('marketChanged', () => this.markDirty(['market']));
+    bus.on('photosChanged', () => this.markDirty(['stickers']));
+    bus.on('jobsChanged', () => this.updateJobs());
     bus.on('staffChanged', () => this.markDirty(['staff', 'facility']));
     bus.on('horseUpdated', () => this.markDirty(['shows', 'breeding']));
     bus.on('structuresChanged', () => {
@@ -202,6 +208,7 @@ export class HUD {
       <div class="btn-group">
         <button class="tb-btn" data-k="mute" title="${H.sound}">${ICONS.sound}</button>
         <input class="vol" type="range" min="0" max="100" data-k="vol" title="${H.volume}"/>
+        <button class="tb-btn" data-k="photo" title="${S.photo.button}" aria-label="${S.photo.button}">${ICONS.camera}</button>
         <button class="tb-btn" data-k="save" title="${H.save}">${ICONS.save}</button>
         <button class="tb-btn" data-k="settings" title="${H.settings}">${ICONS.gear}</button>
       </div>`;
@@ -220,6 +227,10 @@ export class HUD {
       this.updateMute();
     });
     this.el.save.addEventListener('click', () => this.host.saveNow());
+    bar.querySelector('[data-k="photo"]')?.addEventListener('click', () => {
+      this.togglePanel(null);
+      this.host.photoMode();
+    });
     this.el.settings.addEventListener('click', () => this.togglePanel('settings'));
     this.el.ratingchip.addEventListener('click', () => this.togglePanel('facility'));
     this.el.weather.addEventListener('click', () => this.host.cycleWeather());
@@ -437,7 +448,7 @@ export class HUD {
       facility: () => renderFacility(ctx),
       ledger: () => renderLedger(ctx),
       settings: () => renderSettings(this.host.settings, ctx),
-      stickers: () => renderStickers(ctx),
+      stickers: () => this.stickerBook(),
     };
     this.panelBody.innerHTML = html[this.panel]();
     this.panelBody.scrollTop = scroll;
@@ -544,7 +555,7 @@ export class HUD {
         break;
       case 'guide':
         this.togglePanel(null);
-        this.showGuide(() => undefined);
+        this.host.restartTutorial();
         return;
       case 'newgame':
         if (confirm(S.settings.confirmNew)) this.host.newGame();
@@ -591,6 +602,62 @@ export class HUD {
     while (this.el.toasts.children.length > 5) this.el.toasts.lastElementChild!.remove();
     setTimeout(() => t.classList.add('out'), 4200);
     setTimeout(() => t.remove(), 4800);
+  }
+
+  // ---------------------------------------------------------------- daily jobs card
+  private jobsEl!: HTMLElement;
+  private jobsSig = '';
+
+  private buildJobs(): void {
+    const el = this.div('jobs-card');
+    if (window.innerWidth < 600) el.classList.add('folded');
+    el.innerHTML = `<button class="jobs-head" aria-expanded="${!el.classList.contains('folded')}">${ICONS.star}<b>${S.dailyJobs.title}</b><span class="jobs-count"></span></button><ul class="jobs-list"></ul>`;
+    el.querySelector('.jobs-head')!.addEventListener('click', () => {
+      el.classList.toggle('folded');
+      el.querySelector('.jobs-head')!.setAttribute('aria-expanded', String(!el.classList.contains('folded')));
+    });
+    this.root.appendChild(el);
+    this.jobsEl = el;
+  }
+
+  /** Refresh the jobs card; `fresh` are ids just finished (they get a cheerful tick). */
+  updateJobs(fresh: string[] = []): void {
+    const ctx = this.host.ctx;
+    const jobs = ctx.state.jobs;
+    if (!this.jobsEl || !jobs) return;
+    const rows = jobs.list.map((j) => {
+      const def = JOBS.find((d) => d.id === j.id);
+      const p = jobProgress(ctx, j.id);
+      return { j, def, p };
+    });
+    const sig = rows.map((r) => `${r.j.id}${r.j.done ? 1 : 0}${r.p.have}/${r.p.need}`).join('|');
+    if (sig === this.jobsSig && !fresh.length) return;
+    this.jobsSig = sig;
+    const doneN = jobs.list.filter((j) => j.done).length;
+    (this.jobsEl.querySelector('.jobs-count') as HTMLElement).textContent = `${doneN}/${jobs.list.length}`;
+    this.jobsEl.classList.toggle('all-done', doneN === jobs.list.length);
+    this.jobsEl.querySelector('.jobs-list')!.innerHTML = rows
+      .map(
+        ({ j, def, p }) =>
+          `<li class="${j.done ? 'done' : ''} ${fresh.includes(j.id) ? 'just' : ''}"><span class="jb-ico">${ICONS[def?.icon ?? 'star'] ?? ICONS.star}</span><span class="jb-text">${S.dailyJobs.text[j.id](p.need)}</span><span class="jb-prog">${j.done ? S.dailyJobs.reward(JOB_REWARD) : `${p.have}/${p.need}`}</span><span class="jb-tick" aria-label="${j.done ? 'done' : 'not done yet'}">${j.done ? '✓' : ''}</span></li>`,
+      )
+      .join('');
+    if (fresh.length) {
+      this.sparkleAt(this.jobsEl);
+      if (this.host.settings.readAloud) speak(fresh.map((id) => S.dailyJobs.text[id](jobProgress(ctx, id).need)).join('. ') + '. Done!');
+    }
+  }
+
+  private stickerMod: typeof import('./stickerBook') | null = null;
+
+  /** The sticker book lives in its own chunk; the first open shows a moment of "loading". */
+  private stickerBook(): string {
+    if (this.stickerMod) return this.stickerMod.renderStickers(this.host.ctx);
+    void import('./stickerBook').then((m) => {
+      this.stickerMod = m;
+      if (this.panel === 'stickers') this.renderPanel();
+    });
+    return `<div class="empty">${ICONS.star}<br/>${S.loading.tips[0]}</div>`;
   }
 
   /** Esc: skip the show, press the main button of the top card, or close the open panel. */
@@ -904,7 +971,7 @@ export class HUD {
     if (clock !== this.lastClock) {
       this.lastClock = clock;
       this.el.time.textContent = clock;
-      this.el.date.textContent = formatDate(st.minutes).replace(' · ', ' ');
+      this.el.date.textContent = `${formatDate(st.minutes).replace(' · ', ' ')} · ${S.seasons.name[seasonOf(st.minutes)]}`;
       const h = hourOf(st.minutes);
       this.el.sky.innerHTML = nightFactor > 0.5 || h < 5.5 || h > 20.5 ? ICONS.moon : ICONS.sun;
       this.updateRating();

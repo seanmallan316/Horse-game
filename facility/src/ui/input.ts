@@ -17,6 +17,10 @@ export interface InputHost {
   canvas: HTMLCanvasElement;
   gridOverlay: THREE.Object3D;
   pickHorse(ray: THREE.Raycaster): number;
+  /** closest horse within `px` screen pixels of a tap, or 0 */
+  horseNear(x: number, y: number, px: number): number;
+  /** finger / mouse held still: show info about what is there */
+  longPress(ray: THREE.Raycaster, x: number, y: number): void;
   selectHorse(id: number): void;
   tapHorse(id: number): void;
   structureGroup(id: number): THREE.Object3D | undefined;
@@ -54,6 +58,8 @@ export class InputController {
   private lastPaint: Cell | null = null;
   private pointers = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
+  private pinchAngle = 0;
+  private longTimer = 0;
 
   constructor(private host: InputHost) {
     const tg = new THREE.PlaneGeometry(TILE * 0.96, TILE * 0.96).rotateX(-Math.PI / 2);
@@ -141,16 +147,34 @@ export class InputController {
 
   private onDown(e: PointerEvent): void {
     this.host.onUserGesture();
-    this.host.canvas.setPointerCapture?.(e.pointerId);
+    try {
+      this.host.canvas.setPointerCapture?.(e.pointerId);
+    } catch {
+      // some synthetic / already-released pointers can't be captured; dragging still works via window events
+    }
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     this.lastPointer = { x: e.clientX, y: e.clientY };
     this.downPos = { x: e.clientX, y: e.clientY };
     this.moved = false;
+    window.clearTimeout(this.longTimer);
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
       this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      this.pinchAngle = Math.atan2(b.y - a.y, b.x - a.x);
       this.dragging = 'pan';
+      this.moved = true;
       return;
+    }
+    // long-press (finger or mouse held still) = show info about what is under it
+    if (this.tool === 'select' && e.button === 0) {
+      const x = e.clientX;
+      const y = e.clientY;
+      this.longTimer = window.setTimeout(() => {
+        if (this.moved || this.pointers.size !== 1) return;
+        this.moved = true; // the release is not a tap any more
+        this.toNdc(x, y);
+        this.host.longPress(this.ray, x, y);
+      }, 550);
     }
     const panButton = e.button === 1 || e.button === 2;
     if (panButton || (e.button === 0 && this.tool === 'select')) {
@@ -174,11 +198,18 @@ export class InputController {
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       if (this.pinchDist > 0) this.host.rig.zoom(this.pinchDist / d);
       this.pinchDist = d;
+      // two-finger twist turns the view
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      let da = ang - this.pinchAngle;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.abs(da) < 0.5) this.host.rig.rotateBy(-da);
+      this.pinchAngle = ang;
       const h = this.host.canvas.clientHeight || 1;
       this.host.rig.panScreen((e.clientX - prev.x) / h / 2, (e.clientY - prev.y) / h / 2);
       return;
     }
-    if (Math.hypot(e.clientX - this.downPos.x, e.clientY - this.downPos.y) > 5) this.moved = true;
+    // fingers wobble: allow a little more slop on touch before a tap becomes a drag
+    if (Math.hypot(e.clientX - this.downPos.x, e.clientY - this.downPos.y) > (e.pointerType === 'touch' ? 12 : 5)) this.moved = true;
     if (this.dragging === 'pan' && prev) {
       const h = this.host.canvas.clientHeight || 1;
       this.host.rig.panScreen((e.clientX - this.lastPointer.x) / h, (e.clientY - this.lastPointer.y) / h);
@@ -194,6 +225,7 @@ export class InputController {
 
   private onUp(e: PointerEvent): void {
     const had = this.pointers.delete(e.pointerId);
+    window.clearTimeout(this.longTimer);
     if (!had) return;
     if (this.pointers.size > 0) return;
     const wasDragging = this.dragging;
@@ -214,7 +246,8 @@ export class InputController {
     if (e.button !== 0 || this.moved) return;
     if (this.tool === 'select') {
       this.toNdc(e.clientX, e.clientY);
-      this.host.tapHorse(this.host.pickHorse(this.ray));
+      // generous hit area: a near miss still picks the closest horse
+      this.host.tapHorse(this.host.pickHorse(this.ray) || this.host.horseNear(e.clientX, e.clientY, e.pointerType === 'touch' ? 56 : 30));
       return;
     }
     if (isBuildTool(this.tool)) {

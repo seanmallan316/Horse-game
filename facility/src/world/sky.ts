@@ -9,6 +9,8 @@ export interface Sky {
     sunDir: { value: THREE.Vector3 };
     sunColor: { value: THREE.Color };
     night: { value: number };
+    moonDir: { value: THREE.Vector3 };
+    moonVis: { value: number };
   };
 }
 
@@ -21,6 +23,8 @@ export function createSky(): Sky {
     sunDir: { value: new THREE.Vector3(0.5, 0.4, 0.5).normalize() },
     sunColor: { value: new THREE.Color('#ffd9a0') },
     night: { value: 0 },
+    moonDir: { value: new THREE.Vector3(-0.35, 0.3, 0.45).normalize() },
+    moonVis: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -37,6 +41,7 @@ export function createSky(): Sky {
     fragmentShader: `
       uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 groundColor;
       uniform vec3 sunDir; uniform vec3 sunColor; uniform float night;
+      uniform vec3 moonDir; uniform float moonVis;
       varying vec3 vDir;
       float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
       void main() {
@@ -49,8 +54,14 @@ export function createSky(): Sky {
         col += sunColor * (pow(sd, 900.0) * 6.0 + pow(sd, 18.0) * 0.35 + pow(sd, 4.0) * 0.12) * above;
         // stars
         vec3 q = floor(d * 280.0);
-        float s = step(0.9975, hash(q)) * smoothstep(0.05, 0.4, h) * night;
-        col += vec3(s) * 0.9;
+        float s = step(0.9975, hash(q)) * smoothstep(0.0, 0.25, h) * night;
+        col += vec3(s) * (0.9 + moonVis * 0.6);
+        // full moon (shown for the full-moon "sky moment")
+        float md = max(dot(d, normalize(moonDir)), 0.0);
+        float disc = smoothstep(0.99905, 0.99935, md);
+        float spots = 0.86 + 0.14 * hash(floor(d * 900.0));
+        col = mix(col, vec3(1.0, 0.97, 0.86) * 1.5 * spots, disc * moonVis);
+        col += vec3(0.75, 0.8, 1.0) * (pow(md, 90.0) * 0.35 + pow(md, 10.0) * 0.08) * moonVis;
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -79,6 +79,7 @@ export class CareGame {
   private lastT = 0;
   private tintFor: WardrobeItem = 'bow';
   private fleckT = 0;
+  private dist = CARE_DIST;
 
   constructor(private host: CareHost) {}
 
@@ -108,12 +109,16 @@ export class CareGame {
     const rig = this.host.rig;
     this.prevView = { dist: rig.distance, yaw: rig.yaw, minDist: rig.minDist };
     rig.minDist = 6.5;
-    rig.lift = 1.4;
+    // on tall phone screens look a little lower so the horse sits above the bottom controls
+    rig.lift = this.host.canvas.clientWidth < this.host.canvas.clientHeight * 0.8 ? 0.3 : 1.4;
     rig.follow = () => (this.horse ? { x: this.horse.x, z: this.horse.z } : null);
     // camera on the horse's left (local -X): for a stabled horse that is the open front side
     const yaw = h.heading - Math.PI / 2;
     rig.rotateTo(yaw);
-    rig.setZoom(CARE_DIST, true);
+    // narrow portrait screens (phones) need to step back to fit the whole horse
+    const aspect = this.host.canvas.clientWidth / Math.max(1, this.host.canvas.clientHeight);
+    this.dist = CARE_DIST * Math.max(1, 0.9 / aspect);
+    rig.setZoom(this.dist, true);
     this.hideOccluders(h, yaw);
     this.host.setCareHorse(h.id);
     this.progress = { pet: 0, brush: 0, feed: 0 };
@@ -156,7 +161,7 @@ export class CareGame {
 
   /** Hide small decorations (lamps, benches...) standing between the close-up camera and the horse. */
   private hideOccluders(h: Horse, yaw: number): void {
-    const flat = Math.cos(THREE.MathUtils.degToRad(30)) * CARE_DIST;
+    const flat = Math.cos(THREE.MathUtils.degToRad(30)) * this.dist;
     const cx = h.x + Math.sin(yaw) * flat;
     const cz = h.z + Math.cos(yaw) * flat;
     const dx = cx - h.x;

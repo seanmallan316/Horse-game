@@ -202,7 +202,8 @@ export class StructureView {
   update(dt: number, camDist = 100): void {
     // roof cutaway when the camera is close, so stalls and horses stay visible
     const t = Math.min(1, Math.max(0, (camDist - 24) / 18));
-    const target = 0.12 + 0.88 * t * t * (3 - 2 * t);
+    // fully clear at the closest zoom, so the roof colour never tints the horses inside
+    const target = t * t * (3 - 2 * t);
     this.roofOpacity += (target - this.roofOpacity) * Math.min(1, dt * 4);
     setRoofOpacity(this.roofOpacity > 0.985 ? 1 : this.roofOpacity);
     // in cutaway mode the roof stops casting shadows so the stalls are sunlit
@@ -247,7 +248,7 @@ export class StructureView {
 
   /** 0 = roofs solid, 1 = full cutaway (zoomed in). */
   get cutaway(): number {
-    return THREE.MathUtils.clamp((1 - this.roofOpacity) / 0.88, 0, 1);
+    return THREE.MathUtils.clamp(1 - this.roofOpacity, 0, 1);
   }
 
   /** Points inside each barn, about head height (for the warm cutaway lights). */

@@ -36,6 +36,8 @@ function scatterAsset(group: THREE.Group, name: VegetationAsset, mats: THREE.Mat
   for (const { geom, mat } of assetBatches(src)) {
     const m = (mat as THREE.MeshStandardMaterial).clone();
     if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) addSway(m, sway, 0.6);
+    const mn = m.name.toLowerCase();
+    if (mn.startsWith('leaf') || mn === 'pine') registerLeaf(m, mn === 'pine' || name === 'hedge');
     const im = new THREE.InstancedMesh(geom, m, mats.length);
     mats.forEach((x, i) => im.setMatrixAt(i, x));
     im.castShadow = true;
@@ -52,6 +54,23 @@ export interface Vegetation {
 }
 
 const swayUniforms = { uTime: { value: 0 }, uWind: { value: 0.5 } };
+
+/** Leaf materials that change colour with the seasons (base colour kept to blend from). */
+const seasonalLeaves: { mat: THREE.MeshStandardMaterial; base: THREE.Color; evergreen: boolean }[] = [];
+function registerLeaf(mat: THREE.Material, evergreen: boolean): void {
+  const m = mat as THREE.MeshStandardMaterial;
+  if (!m.color) return;
+  seasonalLeaves.push({ mat: m, base: m.color.clone(), evergreen });
+}
+const SNOW = new THREE.Color('#f2f6fa');
+
+/** Tint deciduous leaves (blossom pink, autumn orange, frosty pale) and dust evergreens with snow. */
+export function setSeasonLeaves(tint: THREE.Color, k: number, snow: number): void {
+  for (const l of seasonalLeaves) {
+    if (l.evergreen) l.mat.color.copy(l.base).lerp(SNOW, snow);
+    else l.mat.color.copy(l.base).lerp(tint, k);
+  }
+}
 
 /** Adds an instanced wind-sway deformation to a standard material (vertex shader). */
 export function addSway(mat: THREE.Material, strength: number, pivotY: number): void {
@@ -139,6 +158,9 @@ export function createVegetation(treeCount: number, seed = 1234): Vegetation {
   const barkMat = new THREE.MeshStandardMaterial({ map: woodTexture('#5d4632', 6, 'bark'), roughness: 1 });
   addSway(barkMat, 0.0025, 1.5);
   const hedgeMat = new THREE.MeshStandardMaterial({ map: foliageTexture(), color: '#ffffff', roughness: 0.9 });
+  registerLeaf(leafMat, false);
+  registerLeaf(pineMat, true);
+  registerLeaf(hedgeMat, true);
   addSway(hedgeMat, 0.02, 0.5);
 
   const trunkGeom = worldUV(new THREE.CylinderGeometry(0.22, 0.38, 4.2, 7).translate(0, 2.1, 0), 0.7);

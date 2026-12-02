@@ -64,6 +64,7 @@ export function placeStructure(ctx: Ctx, kind: StructureKind, gx: number, gz: nu
   const c = gridToWorld(gx, gz);
   ctx.bus.emit('celebrate', { x: c.x, z: c.z, big: !def.decor });
   ctx.bus.emit('sfx', { name: 'build', x: c.x, z: c.z });
+  bump(ctx, `built_${kind}`);
   ctx.bus.emit('structuresChanged', undefined);
   ctx.bus.emit('pathsChanged', undefined);
   checkConnectivity(ctx);
@@ -83,6 +84,7 @@ export function placePath(ctx: Ctx, gx: number, gz: number, silent = false): boo
   ctx.state.funds -= PATH_COST;
   ctx.bus.emit('funds', ctx.state.funds);
   ctx.bus.emit('pathsChanged', undefined);
+  bump(ctx, 'paths');
   return true;
 }
 
@@ -236,6 +238,7 @@ export function feedHorse(ctx: Ctx, id: number): void {
   }
   h.hunger = 0;
   h.morale = clamp(h.morale + 4, 0, 100);
+  bump(ctx, 'fed');
   ctx.bus.emit('celebrate', { x: h.x, z: h.z });
   ctx.bus.emit('sfx', { name: 'chew', x: h.x, z: h.z });
   setTimeout(() => ctx.bus.emit('sfx', { name: 'snort', x: h.x, z: h.z }), 900);
@@ -264,7 +267,10 @@ export function trainHorse(ctx: Ctx, id: number): void {
 
 export function pastureHorse(ctx: Ctx, id: number): void {
   const h = ctx.state.horses.find((x) => x.id === id);
-  if (h && sendToPasture(ctx, h, true)) ctx.bus.emit('sfx', { name: 'nicker', x: h.x, z: h.z });
+  if (h && sendToPasture(ctx, h, true)) {
+    ctx.bus.emit('sfx', { name: 'nicker', x: h.x, z: h.z });
+    bump(ctx, 'fielded');
+  }
 }
 
 export function toggleSchedule(ctx: Ctx, id: number): void {
@@ -383,6 +389,7 @@ export function careHorse(ctx: Ctx, id: number, kind: 'pet' | 'brush' | 'treat')
     h.hunger = clamp(h.hunger - 12, 0, 100);
     h.morale = clamp(h.morale + 2, 0, 100);
     bump(ctx, 'treats');
+    bump(ctx, 'fed');
   }
   ctx.bus.emit('horseUpdated', h);
 }

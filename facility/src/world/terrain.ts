@@ -24,7 +24,7 @@ export function heightAt(x: number, z: number): number {
 
 export interface Terrain {
   mesh: THREE.Mesh;
-  uniforms: { uTime: { value: number }; uWet: { value: number }; uLush: { value: number }; uCloud: { value: number }; uShade: { value: number } };
+  uniforms: { uTime: { value: number }; uWet: { value: number }; uLush: { value: number }; uCloud: { value: number }; uShade: { value: number }; uSeason: { value: THREE.Color }; uSnow: { value: number } };
 }
 
 export function createTerrain(): Terrain {
@@ -44,7 +44,7 @@ export function createTerrain(): Terrain {
 
   const map = grassTexture();
   const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0 });
-  const uniforms = { uTime: { value: 0 }, uHalf: { value: HALF }, uWet: { value: 0 }, uLush: { value: 0.7 }, uCloud: { value: 0 }, uShade: { value: 0 } };
+  const uniforms = { uTime: { value: 0 }, uHalf: { value: HALF }, uWet: { value: 0 }, uLush: { value: 0.7 }, uCloud: { value: 0 }, uShade: { value: 0 }, uSeason: { value: new THREE.Color(1, 1, 1) }, uSnow: { value: 0 } };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -61,6 +61,8 @@ uniform float uLush;
 uniform float uCloud;
 uniform float uShade;
 uniform float uTime;
+uniform vec3 uSeason;
+uniform float uSnow;
 float gHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gNoise(vec2 p){
   vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
@@ -79,6 +81,11 @@ float gNoise(vec2 p){
   // pasture health: parched (yellow) .. lush (deep green); rain darkens the turf
   diffuseColor.rgb *= mix(vec3(1.1, 1.0, 0.74), vec3(0.9, 1.05, 0.92), uLush);
   diffuseColor.rgb *= 1.0 - 0.18 * uWet;
+  // seasons: spring green, autumn gold, winter snow (patchy at first, then a full blanket)
+  diffuseColor.rgb *= uSeason;
+  float snowN = gNoise(wp * 0.16) * 0.6 + gNoise(wp * 0.7) * 0.4;
+  float snowK = smoothstep(0.0, 0.25, uSnow + (snowN - 0.5) * 0.5) * min(0.9, uSnow * 1.15);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.9) * (0.92 + snowN * 0.12), snowK);
   // soft cloud shadows drifting across the fields
   {
     vec2 cq = wp * 0.014 + vec2(uTime * 0.022, uTime * 0.009);

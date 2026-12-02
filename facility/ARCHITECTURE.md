@@ -338,3 +338,36 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
   stripes (low) and dots (middle) plus a "!" so colour is never the only cue. Settings "Calm motion" (defaults to
   the system reduced-motion preference): instant camera turns/zooms, a steady wide shot at shows, slower
   turntable, few confetti pieces and sparkles, no looping wiggles.
+
+## Polish round 4: touch, Biscuit, jobs, photos, seasons, moon, smaller start
+
+* **Highlight fix**: hovering / selecting a horse no longer adds a warm emissive tint (it washed out white coats
+  and turned black ones tan). Instead `addRim` exposes its strength uniform (`mat.userData.rimK`) and the horse view
+  brightens the cool rim; very bright coats get a weaker base rim (dark ones a softer one); the warm floor glow
+  only shows inside stalls, and the roof cutaway now goes fully clear when zoomed in so its colour never tints horses.
+  The flower crown geometry is enlarged once about its own centre (shared by all horses) and its petals glow a little.
+* **Touch**: pinch zoom, two-finger pan and twist-to-rotate (`CameraRig.rotateBy`); long-press (550 ms, finger or
+  mouse) opens the horse card or names the building; taps forgive near misses (`horseNear`, 56 px on touch);
+  bigger targets on coarse pointers. Below 900 px wide the top bar and toolbar wrap and the side panel and build
+  palette become bottom sheets; below 520 px everything compacts further (wardrobe becomes a bottom tray).
+* **Biscuit** (`ui/tutorial.ts`): the farm dog helper replaces the old modal guide. Steps: barn, buy a horse, pet it,
+  three path tiles, a riding ring, train. Each step has a "done" test on game state, steps already done are skipped
+  (the Little farm starts at "pet"), a bouncing arrow finds the first visible target button (or the horse on screen),
+  the bubble never blocks play, reads aloud when that setting is on, and progress lives in `GameState.tutorial`
+  (-1 = finished or skipped; older saves count as finished). Settings, "Show me the guide again" restarts it.
+* **Daily jobs** (`core/jobs.ts`): three jobs a day (one care, one building, one fun job) picked from what the farm
+  can do, measured with the `today` counters (new counters: `fed`, `paths`, `fielded`, `built_<kind>`), $250 each and a
+  $500 bonus + "Busy Bee" sticker for all three. Compact, foldable card (`HUD.updateJobs`).
+* **Photo mode** (`ui/photoMode.ts`, lazy): hides the UI, normal camera controls frame the shot, three frames;
+  "Snap!" renders a frame, copies the WebGL canvas, draws the frame, corner stickers and a caption, downloads a PNG
+  and keeps a 200 px JPEG thumbnail in `GameState.photos` (max 12) for the Photo album in the sticker book.
+* **Seasons** (`world/seasons.ts`): a week each, blended over the last half day. Terrain gets `uSeason` (tint) and
+  `uSnow` (patchy then full snow), ground-cover tufts tint and hide under snow, deciduous leaf materials blend to
+  blossom pink / orange / frosty pale and evergreens get a snow dusting (`setSeasonLeaves`), one Points draw call of
+  petals / leaves / snowflakes wraps around the camera target (all motion in the vertex shader). In winter the rain
+  falls as snow and horses without their own blanket wear a red one. The HUD date shows the season.
+* **Moon moment**: the sky shader draws a full moon (`moonDir`, `moonVis`) and stars closer to the horizon; on
+  full-moon evenings (when the unicorn visits) the camera tilts up for ~7 s (`CameraRig.tiltGoal`) with a caption.
+* **Code splitting & loading**: `main.ts` shows the loading card at once and downloads the game chunk alongside
+  the models (progress %, rotating tips). three.js is its own long-cached chunk; the care game, show scene,
+  sticker book and photo mode are dynamic imports, prefetched quietly 8 s after start.

@@ -226,6 +226,12 @@ export interface GameState {
   /** what happened today, for the bedtime story */
   today?: Record<string, number>;
   lastStoryDay?: number;
+  /** photo album thumbnails (newest first, max 12) */
+  photos?: { day: number; img: string }[];
+  /** today's little jobs */
+  jobs?: { day: number; list: { id: string; done: boolean }[] };
+  /** first-play helper (Biscuit) progress: step index, or -1 when finished/skipped */
+  tutorial?: number;
   seed: number;
 }
 

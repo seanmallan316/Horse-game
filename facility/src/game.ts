@@ -12,6 +12,10 @@ import { GridIndex } from './grid/grid';
 import { CameraRig } from './render/camera';
 import { HorseView } from './render/horseView';
 import { HeartPuffs } from './render/hearts';
+import { SeasonParticles, seasonState } from './world/seasons';
+import { checkJobs } from './core/jobs';
+import { Tutorial } from './ui/tutorial';
+import { speak } from './ui/speech';
 import { DustSystem } from './render/particles';
 import { createRenderer, qualityPreset, type QualityPreset } from './render/renderer';
 import { StructureView } from './render/structureView';
@@ -23,8 +27,8 @@ import { Decals } from './render/decals';
 import { Critters } from './world/critters';
 import { WorldDecor } from './world/decor';
 import { StartScreen } from './ui/startScreen';
-import { CareGame } from './ui/careGame';
-import { ShowScene } from './render/showScene';
+import type { CareGame, CareHost } from './ui/careGame';
+import type { ShowScene, ShowHost } from './render/showScene';
 import { nextStep } from './ui/nextStep';
 import { Trailer } from './world/trailer';
 import { assets } from './assets/assets';
@@ -51,7 +55,7 @@ import { createGridOverlay } from './world/gridOverlay';
 import { createLighting, type LightingRig } from './world/lighting';
 import { createSky, type Sky } from './world/sky';
 import { createTerrain, type Terrain } from './world/terrain';
-import { createVegetation, type Vegetation } from './world/vegetation';
+import { createVegetation, setSeasonLeaves, type Vegetation } from './world/vegetation';
 import { S } from './ui/strings';
 
 /** Composition root: owns state, systems, views, UI and the frame loop. */
@@ -81,8 +85,11 @@ export class Game {
   private critters: Critters;
   private decor: WorldDecor;
   private ground!: GroundCover;
-  private care!: CareGame;
-  private show!: ShowScene;
+  /** loaded on first use (code-split) */
+  private care: CareGame | null = null;
+  private show: ShowScene | null = null;
+  private careHost!: CareHost;
+  private showHost!: ShowHost;
   private trailer!: Trailer;
   private lastHour = 0;
   private downAt = { x: 0, y: 0 };
@@ -106,6 +113,11 @@ export class Game {
   private debugAcc = { t: 0, n: 0 };
   private sparkles: DustSystem;
   private hearts = new HeartPuffs();
+  private seasonFx!: SeasonParticles;
+  private season = seasonState(0);
+  private seasonTimer = 0;
+  private tutorial!: Tutorial;
+  private jobsTimer = 0;
   private lampLights: THREE.PointLight[] = [];
   private barnLights: THREE.PointLight[] = [];
   private barnTimer = 0;
@@ -161,6 +173,8 @@ export class Game {
     this.staffView = new StaffView(this.ctx);
     this.scene.add(this.staffView.root);
     this.rain = new RainFx(this.preset.rain);
+    this.seasonFx = new SeasonParticles(this.settings.quality === 'ultra' ? 900 : 450);
+    this.scene.add(this.seasonFx.points);
     this.scene.add(this.rain.mesh);
 
     // VFX & lighting polish
@@ -189,7 +203,7 @@ export class Game {
       this.debugEl.className = 'debug-fps';
       container.appendChild(this.debugEl);
     }
-    this.care = new CareGame({
+    this.careHost = {
       ctx: this.ctx,
       rig: this.rig,
       canvas: this.renderer.domElement,
@@ -211,8 +225,8 @@ export class Game {
       structureGroup: (id) => this.structures.structureGroup(id),
       horseRig: (id) => this.horses.rigOf(id),
       calm: () => !!this.settings.calmMotion,
-    });
-    this.show = new ShowScene({
+    };
+    this.showHost = {
       ctx: this.ctx,
       scene: this.scene,
       rig: this.rig,
@@ -222,7 +236,7 @@ export class Game {
       sparkle: (x, y, z) => this.sparkles.emit(x, y, z, Math.max(2, Math.round(18 * this.fx())), 'sparkle', 1.2),
       dust: (x, z) => this.dust.emit(x, 0.1, z, 12, 'sand', 1.2),
       calm: () => !!this.settings.calmMotion,
-    });
+    };
     this.trailer = new Trailer(this.scene);
     this.ctx.bus.on('sfx', (e) => {
       if (e.name === 'trailer') this.trailer.drive('in');
@@ -232,7 +246,7 @@ export class Game {
     this.decor = new WorldDecor();
     this.decor.barnRoute = (x, z) => {
       const barns = this.ctx.state.structures.filter((b) => b.kind === 'stable' || b.kind === 'breeding');
-      if (!barns.length || this.care.active) return null;
+      if (!barns.length || this.careActive) return null;
       const b = barns[Math.floor(Math.random() * barns.length)];
       const lay = stallLayout(b.kind)!;
       const k = Math.floor(Math.random() * lay.x.length);
@@ -306,6 +320,7 @@ export class Game {
       this.scene.add(l);
     }
     this.ctx.bus.on('sfx', (e) => this.sfx(e.name, e.x, e.z));
+    this.ctx.bus.on('fullMoon', () => this.moonMoment());
     this.ctx.bus.on('hearts', (id) => {
       const p = this.horses.positionOf(id);
       if (p) this.hearts.emit(p.x, 2.0, p.z);
@@ -377,6 +392,8 @@ export class Game {
         saveSettings(this.settings);
       },
       openCare: (id, mode) => this.openCare(id, mode),
+      photoMode: () => void this.openPhoto(),
+      restartTutorial: () => this.tutorial.start(true),
       setCalm: (v) => {
         this.settings.calmMotion = v;
         this.applyCalm();
@@ -389,6 +406,25 @@ export class Game {
       },
     });
 
+    this.tutorial = new Tutorial({
+      ctx: this.ctx,
+      root: () => container.querySelector('.ui-layer') as HTMLElement,
+      readAloud: () => this.settings.readAloud,
+      horseScreen: () => {
+        const h = this.ctx.state.horses.find((x) => !x.boarder);
+        const p = h && this.horses.positionOf(h.id);
+        if (!p) return null;
+        const v = p.clone().setY(1.6).project(this.rig.camera);
+        if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return null;
+        const r = this.renderer.domElement.getBoundingClientRect();
+        return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+      },
+      sfx: (n) => this.sfx(n),
+    });
+    // saves from before Biscuit existed count as already shown
+    if (this.ctx.state.tutorial === undefined && this.ctx.state.horses.length) this.ctx.state.tutorial = -1;
+    if ((this.ctx.state.tutorial ?? -1) >= 0) this.tutorial.start();
+
     this.input = new InputController({
       ctx: this.ctx,
       rig: this.rig,
@@ -396,6 +432,22 @@ export class Game {
       canvas: this.renderer.domElement,
       gridOverlay: this.gridOverlay,
       pickHorse: (ray) => this.horses.pick(ray),
+      horseNear: (x, y, px) => this.horseNear(x, y, px),
+      longPress: (ray, x, y) => {
+        const id = this.horses.pick(ray) || this.horseNear(x, y, 56);
+        if (id) {
+          this.selectHorse(id);
+          this.audio.blip('click');
+          return;
+        }
+        const sid = this.structures.pick(ray);
+        const s = sid ? this.ctx.state.structures.find((v) => v.id === sid) : undefined;
+        if (s) {
+          this.hud.bubble(DEFS[s.kind].name, x, y - 20);
+          this.audio.blip('click');
+          if (this.settings.readAloud) speak(`${DEFS[s.kind].name}. ${DEFS[s.kind].description}`);
+        }
+      },
       selectHorse: (id) => this.selectHorse(id),
       tapHorse: (id) => this.tapHorse(id),
       structureGroup: (id) => this.structures.structureGroup(id),
@@ -466,13 +518,22 @@ export class Game {
     this.hud.updateSpeedButtons();
     this.hud.beforeResult = (r, done) => {
       this.trailer.drive('out');
-      if (this.show.play(r, () => {
-        this.hud.quietResult = true;
+      void this.loadShow().then((show) => {
+        if (
+          show?.play(r, () => {
+            this.hud.quietResult = true;
+            done();
+          })
+        )
+          return;
         done();
-      }))
-        return;
-      done();
+      });
     };
+    // fetch the rarely used screens quietly once the farm is up, so the first tap is instant
+    window.setTimeout(() => {
+      void this.loadCare();
+      void this.loadShow();
+    }, 8000);
     // expose for automated testing / debugging
     (window as unknown as { __game: Game }).__game = this;
   }
@@ -498,12 +559,11 @@ export class Game {
       this.rig.setZoom(62);
     } else this.ctx.state.mode = 'empty';
     this.hud.togglePanel(null);
-    this.hud.showWelcome(() => {
-      this.startAudio();
-      this.setSpeed(1);
-      this.ctx.bus.emit('toast', { text: S.toast.starter, kind: 'good' });
-      if (mode === 'empty') this.input.setTool('stable');
-    }, mode === 'little');
+    // Biscuit the farm dog walks new players through their first steps (never blocks play)
+    this.startAudio();
+    this.setSpeed(1);
+    this.ctx.bus.emit('toast', { text: S.toast.starter, kind: 'good' });
+    this.tutorial.start(true);
   }
   /** Action API exposed for automated tests and debugging. */
   readonly api = actions;
@@ -522,9 +582,8 @@ export class Game {
   /** Tapping a horse that is at home or in the field opens the care mini-games. */
   tapHorse(id: number): void {
     const h = this.ctx.state.horses.find((x) => x.id === id);
-    if (h && (h.task === 'resting' || h.task === 'grazing') && !this.care.active) {
-      this.hud.togglePanel(null);
-      this.care.open(h);
+    if (h && (h.task === 'resting' || h.task === 'grazing') && !this.careActive) {
+      this.openCare(id);
       return;
     }
     this.selectHorse(id);
@@ -534,7 +593,108 @@ export class Game {
     const h = this.ctx.state.horses.find((x) => x.id === id);
     if (h && (h.task === 'resting' || h.task === 'grazing')) {
       this.hud.togglePanel(null);
-      this.care.open(h, mode);
+      void this.loadCare().then((c) => c.open(h, mode));
+    }
+  }
+
+  private photo: import('./ui/photoMode').PhotoMode | null = null;
+
+  /** Photo mode (its own chunk). */
+  private async openPhoto(): Promise<void> {
+    if (this.careActive) return;
+    if (!this.photo) {
+      const { PhotoMode } = await import('./ui/photoMode');
+      this.photo ??= new PhotoMode({
+        ctx: this.ctx,
+        root: () => this.container.querySelector('.ui-layer') as HTMLElement,
+        capture: () => {
+          // draw a fresh frame and copy it before the browser clears the WebGL canvas
+          this.post.render(0);
+          const src = this.renderer.domElement;
+          const c = document.createElement('canvas');
+          c.width = src.width;
+          c.height = src.height;
+          c.getContext('2d')!.drawImage(src, 0, 0);
+          return c;
+        },
+        sfx: (n) => this.sfx(n),
+        blip: (k) => this.audio.blip(k),
+        toast: (t) => this.hud.toast(t, 'good'),
+      });
+    }
+    this.photo.open();
+  }
+
+  private moonGoal = 0;
+
+  /** Full-moon evening: tilt the camera up for a few seconds so the moon and stars show. */
+  moonMoment(): void {
+    if (this.careActive || this.photo?.active || this.ctx.state.gameOver) return;
+    const rig = this.rig;
+    const prevDist = rig.distance;
+    const f = new THREE.Vector3(-Math.sin(rig.yaw), 0, -Math.cos(rig.yaw));
+    this.sky.uniforms.moonDir.value.set(f.x, 0.1, f.z).normalize();
+    this.moonGoal = 1;
+    rig.tiltGoal = 1;
+    rig.lift = 3;
+    rig.setZoom(Math.max(rig.minDist, 28), true);
+    const cap = document.createElement('div');
+    cap.className = 'sky-caption';
+    cap.textContent = S.unicorn.moon;
+    this.container.querySelector('.ui-layer')?.appendChild(cap);
+    if (this.settings.readAloud) speak(S.unicorn.moon);
+    window.setTimeout(() => {
+      rig.tiltGoal = 0;
+      rig.lift = 0;
+      rig.setZoom(prevDist, true);
+      this.moonGoal = 0;
+      cap.remove();
+    }, 7000);
+  }
+
+  /** Nearest horse to a screen point (bigger tap targets for small fingers). */
+  private horseNear(x: number, y: number, px: number): number {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    let best = 0;
+    let bestD = px;
+    for (const h of this.ctx.state.horses) {
+      const p = this.horses.positionOf(h.id);
+      if (!p) continue;
+      for (const hy of [0.6, 1.3]) {
+        const v = p.clone().setY(hy).project(this.rig.camera);
+        if (v.z > 1) continue;
+        const d = Math.hypot(r.left + ((v.x + 1) / 2) * r.width - x, r.top + ((1 - v.y) / 2) * r.height - y);
+        if (d < bestD) {
+          bestD = d;
+          best = h.id;
+        }
+      }
+    }
+    return best;
+  }
+
+  get careActive(): boolean {
+    return !!this.care?.active;
+  }
+
+  /** The care / dress-up screen lives in its own chunk, fetched the first time it is needed. */
+  private async loadCare(): Promise<CareGame> {
+    if (!this.care) {
+      const { CareGame } = await import('./ui/careGame');
+      this.care ??= new CareGame(this.careHost);
+    }
+    return this.care;
+  }
+
+  private async loadShow(): Promise<ShowScene | null> {
+    try {
+      if (!this.show) {
+        const { ShowScene } = await import('./render/showScene');
+        this.show ??= new ShowScene(this.showHost);
+      }
+      return this.show;
+    } catch {
+      return null;
     }
   }
 
@@ -666,7 +826,7 @@ export class Game {
     const crossed = this.lastHour < 21 && hour >= 21;
     this.lastHour = hour;
     const day = Math.floor(st.minutes / 1440) + 1;
-    if (!crossed || st.lastStoryDay === day || st.speed === 0 || this.care.active || st.gameOver) return;
+    if (!crossed || st.lastStoryDay === day || st.speed === 0 || this.careActive || st.gameOver) return;
     st.lastStoryDay = day;
     const t = st.today ?? {};
     const T = S.story;
@@ -837,16 +997,39 @@ export class Game {
     this.dust.update(st.speed === 0 ? 0 : realDt * Math.min(st.speed, 2));
     this.sparkles.update(realDt);
     this.hearts.update(realDt);
+    this.tutorial.update(realDt);
+    this.jobsTimer -= realDt;
+    if (this.jobsTimer <= 0 && !st.gameOver) {
+      this.jobsTimer = 0.5;
+      const fresh = checkJobs(this.ctx);
+      this.hud.updateJobs(fresh);
+    }
+    const mv = this.sky.uniforms.moonVis;
+    mv.value += (this.moonGoal * this.lighting.nightFactor - mv.value) * Math.min(1, realDt * 1.5);
 
     const w = st.weather;
     this.lighting.update(hourOf(st.minutes), this.rig.target, this.rig.distance, w.cloud, w.rain);
-    this.rain.update(this.time, this.rig.target, w.rain, this.rig.distance, this.lighting.hemi.color);
+    // seasons: in winter the rain falls as snow
+    this.seasonTimer -= realDt;
+    if (this.seasonTimer <= 0) {
+      this.seasonTimer = 0.5;
+      this.season = seasonState(st.minutes);
+      this.terrain.uniforms.uSeason.value.copy(this.season.grass);
+      this.terrain.uniforms.uSnow.value = this.season.snow;
+      setSeasonLeaves(this.season.leaf, this.season.leafK, this.season.evergreenSnow);
+      this.horses.winter = this.season.snow > 0.4;
+    }
+    const sn = this.season;
+    const snowy = sn.fall === 'snow';
+    this.rain.update(this.time, this.rig.target, snowy ? 0 : w.rain, this.rig.distance, this.lighting.hemi.color);
+    const fallAmt = snowy ? 0.45 + w.rain * 0.55 : sn.fall === 'none' ? 0 : w.rain > 0.3 ? 0.2 : 0.7;
+    this.seasonFx.update(realDt * (st.speed === 0 ? 0.25 : 1), this.rig.target, sn.fall, this.settings.calmMotion ? fallAmt * 0.5 : fallAmt, 1 - this.lighting.nightFactor * 0.6);
     this.audio.setRain(w.rain);
     this.terrain.uniforms.uWet.value = w.wetness;
     this.terrain.uniforms.uLush.value = st.pastureHealth / 100;
     this.terrain.uniforms.uCloud.value = w.cloud;
     this.terrain.uniforms.uShade.value = (1 - w.cloud) * (1 - this.lighting.nightFactor);
-    this.ground.update(st.pastureHealth, w.wetness);
+    this.ground.update(st.pastureHealth, w.wetness, this.season.grass, this.season.snow);
     if (Math.abs(w.wetness - this.lastWet) > 0.01) {
       this.lastWet = w.wetness;
       setGroundWetness(w.wetness);

@@ -25,6 +25,9 @@ export class CameraRig {
   lift = 0;
   /** calm motion: no long swoops; turns and zooms happen at once */
   calm = false;
+  /** 0 = normal view, 1 = tilted up to look at the night sky */
+  tiltGoal = 0;
+  private tilt = 0;
 
   rotate(steps: number): void {
     this.goalYaw += (steps * Math.PI) / 2;
@@ -32,6 +35,12 @@ export class CameraRig {
 
   zoom(factor: number): void {
     this.goalDistance = THREE.MathUtils.clamp(this.goalDistance * factor, this.minDist, this.maxDist);
+  }
+
+  /** Turn the view by a small angle right away (two-finger twist). */
+  rotateBy(rad: number): void {
+    this.goalYaw += rad;
+    this.yaw += rad;
   }
 
   /** Rotate (animated) to the given yaw via the shortest way round. */
@@ -80,6 +89,7 @@ export class CameraRig {
     }
     this.goalTarget.y = this.lift;
     const k = 1 - Math.exp(-dt * 9);
+    this.tilt += (this.tiltGoal - this.tilt) * (this.calm ? 1 : 1 - Math.exp(-dt * 1.8));
     if (this.calm) {
       this.yaw = this.goalYaw;
       this.distance = this.goalDistance;
@@ -97,7 +107,7 @@ export class CameraRig {
   private apply(): void {
     // tilt towards the horizon when zoomed in for a more cinematic close-up
     const z = THREE.MathUtils.clamp((this.distance - 14) / (70 - 14), 0, 1);
-    this.pitch = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(30, 48, z));
+    this.pitch = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(THREE.MathUtils.lerp(30, 48, z), 3, this.tilt));
     const cp = Math.cos(this.pitch);
     this.camera.position.set(
       this.target.x + Math.sin(this.yaw) * cp * this.distance,

@@ -143,9 +143,13 @@ export class GroundCover {
   }
 
   /** Grass looks parched when pasture health is low. */
-  update(pasture: number, wet: number): void {
+  update(pasture: number, wet: number, season?: THREE.Color, snow = 0): void {
     const k = Math.max(0, 0.6 - pasture / 100);
     this.mat.color.setRGB(1, 1, 1).lerp(this.dry, k).multiplyScalar(1 - wet * 0.15);
+    if (season) this.mat.color.multiply(season);
+    if (snow > 0) this.mat.color.lerp(new THREE.Color(0.92, 0.95, 1.0), snow * 0.7);
+    // grass tufts mostly hide under a full snow blanket
+    this.group.visible = snow < 0.7;
   }
 }
 

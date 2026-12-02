@@ -11,6 +11,9 @@ export function addRim(mat: THREE.Material, strength: number): void {
   const prev = mat.onBeforeCompile.bind(mat);
   const prevKey = mat.customProgramCacheKey.bind(mat);
   const uRimK = { value: strength };
+  // the horse view brightens this rim to highlight a hovered / selected horse
+  mat.userData.rimK = uRimK;
+  mat.userData.rimBase = strength;
   mat.onBeforeCompile = (shader, renderer) => {
     prev(shader, renderer);
     shader.uniforms.uRimNight = rimUniforms.uRimNight;
@@ -33,5 +36,5 @@ export function addRim(mat: THREE.Material, strength: number): void {
 export function rimFor(hex: string): number {
   const c = new THREE.Color(hex);
   const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-  return lum < 0.05 ? 0.55 : lum < 0.15 ? 0.35 : 0.15;
+  return lum < 0.05 ? 0.32 : lum < 0.15 ? 0.26 : lum > 0.55 ? 0.05 : 0.15;
 }

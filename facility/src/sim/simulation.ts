@@ -5,6 +5,7 @@ import { saveGame } from '../core/save';
 import { maybeTurnOut, startTraining, updateHorse } from '../horses/horseAI';
 import { isFullMoon, randomHorse, unicornSpec } from '../horses/horseData';
 import { announceUnlocks } from '../horses/wardrobe';
+import { seasonOf } from '../world/seasons';
 import { dailyBreeding } from '../breeding/breeding';
 import { updateStaff } from '../staff/staffAI';
 import { staffCandidates } from '../staff/staffData';
@@ -129,6 +130,7 @@ export class Simulation {
 
   private offerUnicorn(day: number): void {
     const st = this.ctx.state;
+    this.ctx.bus.emit('fullMoon', undefined);
     if (st.market.some((h) => h.unicorn)) return;
     st.market.push(unicornSpec(mulberry32(st.seed + day * 31337)));
     this.ctx.bus.emit('marketChanged', undefined);
@@ -158,6 +160,8 @@ export class Simulation {
       st.staffMarket = staffCandidates(mulberry32(st.seed + week * 104729), week);
       ctx.bus.emit('staffChanged', undefined);
     }
+    const season = seasonOf(st.minutes);
+    if (season !== seasonOf(st.minutes - 1440)) ctx.bus.emit('toast', { text: S.seasons.arrived[season], kind: 'good' });
     newDayProgress(ctx);
     ctx.bus.emit('newDay', day);
     saveGame(st);

@@ -4,7 +4,8 @@ import '@fontsource/nunito/latin-800.css';
 import '@fontsource/fredoka/latin-600.css';
 import './ui/styles.css';
 import { S } from './ui/strings';
-import { Game } from './game';
+import { ICONS } from './ui/icons';
+import type { Game } from './game';
 import { assets } from './assets/assets';
 
 async function boot(): Promise<void> {
@@ -12,13 +13,34 @@ async function boot(): Promise<void> {
   if (!app) return;
   const loading = document.createElement('div');
   loading.className = 'loading-screen';
-  loading.innerHTML = `<div class="loading-card"><div class="loading-horse"></div><h1>${S.gameTitle}</h1><p data-k="msg">Getting the ponies ready...</p><div class="loading-bar"><i></i></div></div>`;
+  loading.innerHTML = `<div class="loading-card"><div class="loading-horse">${ICONS.horse}</div><h1>${S.gameTitle}</h1><p data-k="msg">${S.loading.tips[0]}</p><div class="loading-bar"><i></i></div><b class="loading-pct" data-k="pct">0%</b></div>`;
   app.appendChild(loading);
   const bar = loading.querySelector('.loading-bar > i') as HTMLElement;
   const sounds = soundPreload();
-  await assets.load('./models/', (done, total) => {
-    bar.style.width = `${total ? (done / total) * 100 : 100}%`;
+  const pct = loading.querySelector('[data-k="pct"]') as HTMLElement;
+  const tip = loading.querySelector('[data-k="msg"]') as HTMLElement;
+  const tips = S.loading.tips;
+  let tipI = 0;
+  const tipTimer = window.setInterval(() => (tip.textContent = tips[++tipI % tips.length]), 1800);
+  // the game code (a separate chunk) and the 3D models download side by side
+  let codeDone = 0;
+  let modelDone = 0;
+  const show = (): void => {
+    const p = Math.round(codeDone * 30 + modelDone * 70);
+    bar.style.width = `${p}%`;
+    pct.textContent = `${p}%`;
+  };
+  const code = import('./game').then((m) => {
+    codeDone = 1;
+    show();
+    return m;
   });
+  await assets.load('./models/', (done, total) => {
+    modelDone = total ? done / total : 1;
+    show();
+  });
+  const { Game } = await code;
+  window.clearInterval(tipTimer);
   try {
     const game = new Game(app);
     void sounds.then((fn) => fn(game));
