@@ -256,6 +256,48 @@
       "tris": 2080,
       "prop": true,
       "decor": true
+    },
+    "horse_trailer": {
+      "file": "horse_trailer.glb",
+      "tris": 6692,
+      "prop": true,
+      "decor": true
+    },
+    "grandstand": {
+      "file": "grandstand.glb",
+      "tris": 3192,
+      "prop": true,
+      "decor": true
+    },
+    "podium": {
+      "file": "podium.glb",
+      "tris": 1596,
+      "prop": true,
+      "decor": true
+    },
+    "carrot": {
+      "file": "carrot.glb",
+      "tris": 464,
+      "prop": true,
+      "decor": true
+    },
+    "apple": {
+      "file": "apple.glb",
+      "tris": 360,
+      "prop": true,
+      "decor": true
+    },
+    "brush": {
+      "file": "brush.glb",
+      "tris": 504,
+      "prop": true,
+      "decor": true
+    },
+    "horseshoe": {
+      "file": "horseshoe.glb",
+      "tris": 1700,
+      "prop": true,
+      "decor": true
     }
   }
 }

@@ -1169,6 +1169,97 @@ DECOR = [("welcome_sign", welcome_sign), ("trophy", trophy), ("rosette", rosette
          ("lamp_post", lamp_post), ("bunting", bunting), ("dog", dog), ("cat", cat), ("butterfly", butterfly),
          ("bird", bird), ("pumpkin_patch", pumpkin_patch)]
 
+
+def horse_trailer():
+    # cute pickup truck (front at -Y) towing a round-topped horse trailer
+    tx = 0.0
+    # truck
+    box((1.9, 2.6, 0.7), (tx, -2.6, 0.75), "blue", 0.15)                     # body
+    box((1.8, 1.4, 0.85), (tx, -2.3, 1.45), "blue", 0.2)                     # cab
+    box((1.7, 0.08, 0.6), (tx, -3.0, 1.5), "glass", 0.04, rot=(math.radians(-15), 0, 0))
+    for sx in (-1, 1):
+        box((0.06, 1.0, 0.5), (tx + sx * 0.91, -2.25, 1.5), "glass", 0.02)
+        ball(0.09, (tx + sx * 0.6, -3.93, 0.85), "yellow", 1)                 # headlights
+        for y in (-3.3, -1.75):
+            cyl(0.38, 0.3, (tx + sx * 0.92, y, 0.38), "black", 20, 0.08, rot=(0, math.radians(90), 0))
+            cyl(0.2, 0.32, (tx + sx * 0.92, y, 0.38), "metal", 16, 0.04, rot=(0, math.radians(90), 0))
+    box((1.95, 0.2, 0.25), (tx, -3.92, 0.5), "metal", 0.06)                   # bumper
+    box((0.9, 0.06, 0.25), (tx, -3.92, 0.78), "metal", 0.03)                  # grille
+    cyl(0.05, 1.0, (tx, -0.9, 0.5), "metal", 8, rot=(math.radians(90), 0, 0))  # hitch
+    # trailer
+    box((2.0, 3.4, 1.5), (tx, 1.3, 1.25), "white", 0.12)
+    cyl(0.98, 3.34, (tx, 1.3, 2.0), "white", 24, 0.05, rot=(math.radians(90), 0, 0))
+    box((2.04, 3.44, 0.18), (tx, 1.3, 0.62), "barn_red", 0.05)
+    box((2.04, 3.44, 0.12), (tx, 1.3, 1.55), "barn_red", 0.04)
+    for sx in (-1, 1):
+        box((0.05, 0.7, 0.4), (tx + sx * 1.0, 0.6, 1.85), "glass", 0.02)
+        box((0.05, 0.7, 0.4), (tx + sx * 1.0, 1.9, 1.85), "glass", 0.02)
+        cyl(0.36, 0.3, (tx + sx * 1.0, 1.3, 0.36), "black", 20, 0.08, rot=(0, math.radians(90), 0))
+        cyl(0.18, 0.32, (tx + sx * 1.0, 1.3, 0.36), "metal", 16, 0.04, rot=(0, math.radians(90), 0))
+        ball(0.08, (tx + sx * 0.8, 3.02, 0.9), "barn_red", 1)
+    # a horseshoe logo and a heart on the side
+    for sx in (-1, 1):
+        for a in range(9):
+            ang = math.pi * (0.1 + 0.8 * a / 8) + math.pi
+            box((0.03, 0.08, 0.08), (tx + sx * 1.03, 1.3 + math.cos(ang) * 0.28, 1.15 - math.sin(ang) * 0.28), "brass", 0.01)
+    box((1.6, 0.06, 1.2), (tx, 3.0, 1.3), "white", 0.04, name="body_ramp")
+
+
+def grandstand():
+    for r in range(4):
+        box((6.0, 0.7, 0.35 + r * 0.45), (0, r * 0.7, (0.35 + r * 0.45) / 2), "wood_light", 0.04)
+        box((6.0, 0.4, 0.08), (0, r * 0.7 - 0.12, 0.35 + r * 0.45 + 0.04), ["barn_red", "blue", "yellow", "roof_green"][r], 0.03)
+    for x in (-2.9, 2.9):
+        box((0.12, 0.12, 3.6), (x, 2.4, 1.8), "white", 0.03)
+        box((0.12, 0.12, 3.0), (x, -0.4, 1.5), "white", 0.03)
+    for k in range(10):
+        box((0.62, 3.2, 0.06), (-2.8 + k * 0.62, 1.0, 3.3), ["barn_red", "white"][k % 2], 0.02, rot=(math.radians(-10), 0, 0), name="roof_awning")
+    for x in (-2.9, 0, 2.9):
+        cyl(0.03, 1.0, (x, -0.5, 3.6), "white", 6)
+        box((0.02, 0.5, 0.3), (x, -0.25, 3.95), ["yellow", "pink", "blue"][int(x + 3) % 3], 0.01)
+
+
+def podium():
+    for x, h, c, n in ((0, 0.9, "yellow", "1"), (-1.1, 0.6, "metal", "2"), (1.1, 0.4, "pot", "3")):
+        box((1.0, 1.0, h), (x, 0, h / 2), "white", 0.08)
+        box((1.04, 1.04, 0.12), (x, 0, h - 0.03), c, 0.04)
+        text(n, 0.42, (x, -0.52, h * 0.5), c, depth=0.04)
+
+
+def carrot():
+    cyl(0.07, 0.4, (0, 0, 0.2), "orange", 12, 0.02, r2=0.012, rot=(0, math.radians(180), 0))
+    for k in range(3):
+        a = k * 2.1
+        box((0.03, 0.03, 0.16), (math.cos(a) * 0.02, math.sin(a) * 0.02, 0.47), "leaf", 0.01, rot=(math.cos(a) * 0.3, math.sin(a) * 0.3, 0))
+
+
+def apple():
+    ball(0.12, (0, 0, 0.12), "barn_red", 3, scale=(1, 1, 0.9))
+    cyl(0.01, 0.07, (0, 0, 0.25), "bark", 6, 0)
+    ball(0.04, (0.04, 0, 0.27), "leaf", 1, scale=(1.4, 0.4, 0.7))
+
+
+def brush():
+    box((0.32, 0.14, 0.08), (0, 0, 0.12), "wood_light", 0.04)
+    box((0.22, 0.06, 0.03), (0, 0, 0.17), "barn_red", 0.01)
+    for k in range(18):
+        x = -0.12 + (k % 6) * 0.048
+        y = -0.045 + (k // 6) * 0.045
+        cyl(0.012, 0.07, (x, y, 0.045), "hay_dark", 5, 0)
+
+
+def horseshoe():
+    for a in range(15):
+        ang = math.pi * (-0.15 + 1.3 * a / 14)
+        box((0.07, 0.04, 0.05), (math.cos(ang) * 0.14, 0, math.sin(ang) * 0.14 + 0.16), "brass", 0.012, rot=(0, -ang, 0))
+    for a in (2, 5, 9, 12):
+        ang = math.pi * (-0.15 + 1.3 * a / 14)
+        ball(0.012, (math.cos(ang) * 0.14, -0.03, math.sin(ang) * 0.14 + 0.16), "black", 1)
+
+
+DECOR += [("horse_trailer", horse_trailer), ("grandstand", grandstand), ("podium", podium), ("carrot", carrot),
+          ("apple", apple), ("brush", brush), ("horseshoe", horseshoe)]
+
 BUILDERS = [
     ("stable", stable, {"w": 4, "d": 3}), ("arena", arena, {"w": 10, "d": 6}), ("feedbarn", feedbarn, {"w": 4, "d": 3}),
     ("washbay", washbay, {"w": 3, "d": 3}), ("jumping", jumping, {"w": 12, "d": 8}), ("dressage", dressage, {"w": 12, "d": 7}),
