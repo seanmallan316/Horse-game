@@ -20,7 +20,8 @@ export interface InputHost {
   /** closest horse within `px` screen pixels of a tap, or 0 */
   horseNear(x: number, y: number, px: number): number;
   /** finger / mouse held still: show info about what is there */
-  longPress(ray: THREE.Raycaster, x: number, y: number): void;
+  /** held still on something; return true to keep getting called while held (petting) */
+  longPress(ray: THREE.Raycaster, x: number, y: number, repeat: number): boolean | void;
   selectHorse(id: number): void;
   tapHorse(id: number): void;
   structureGroup(id: number): THREE.Object3D | undefined;
@@ -60,6 +61,7 @@ export class InputController {
   private pinchDist = 0;
   private pinchAngle = 0;
   private longTimer = 0;
+  private slipped = false;
 
   constructor(private host: InputHost) {
     const tg = new THREE.PlaneGeometry(TILE * 0.96, TILE * 0.96).rotateX(-Math.PI / 2);
@@ -171,12 +173,19 @@ export class InputController {
     if (this.tool === 'select' && e.button === 0) {
       const x = e.clientX;
       const y = e.clientY;
-      this.longTimer = window.setTimeout(() => {
-        if (this.moved || this.pointers.size !== 1) return;
+      this.slipped = false;
+      let n = 0;
+      const fire = (): void => {
+        if (this.slipped || this.pointers.size !== 1) return;
         this.moved = true; // the release is not a tap any more
         this.toNdc(x, y);
-        this.host.longPress(this.ray, x, y);
-      }, 550);
+        // keep petting while the finger stays on the horse
+        if (this.host.longPress(this.ray, x, y, n++) === true) this.longTimer = window.setTimeout(fire, 650);
+      };
+      this.longTimer = window.setTimeout(() => {
+        if (this.moved) return;
+        fire();
+      }, 450);
     }
     const panButton = e.button === 1 || e.button === 2;
     if (panButton || (e.button === 0 && this.tool === 'select')) {
@@ -211,7 +220,11 @@ export class InputController {
       return;
     }
     // fingers wobble: allow a little more slop on touch before a tap becomes a drag
-    if (Math.hypot(e.clientX - this.downPos.x, e.clientY - this.downPos.y) > (e.pointerType === 'touch' ? 12 : 5)) this.moved = true;
+    if (Math.hypot(e.clientX - this.downPos.x, e.clientY - this.downPos.y) > (e.pointerType === 'touch' ? 12 : 5)) {
+      this.moved = true;
+      this.slipped = true;
+      window.clearTimeout(this.longTimer);
+    }
     if (this.dragging === 'pan' && prev) {
       const h = this.host.canvas.clientHeight || 1;
       this.host.rig.panScreen((e.clientX - this.lastPointer.x) / h, (e.clientY - this.lastPointer.y) / h);

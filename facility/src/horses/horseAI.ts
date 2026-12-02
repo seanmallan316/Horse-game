@@ -5,7 +5,7 @@ import { bestSkill, isPregnant, structureById, trainerAt } from '../core/query';
 import type { Gait, Horse, HorseStats, Structure, Surface, Vec2, VenueKind } from '../core/types';
 import { localToWorld, rotY, worldToGrid } from '../grid/grid';
 import { pathRouteBetween } from '../grid/navigation';
-import { DEFS, isVenue, PADDOCK_CAPACITY, PADDOCK_ROAM, stallLayout, WASH_SPOTS } from '../structures/defs';
+import { DEFS, entranceLocal, isVenue, PADDOCK_CAPACITY, PADDOCK_ROAM, stallLayout, WASH_SPOTS } from '../structures/defs';
 import { figureFor, figurePoint, jumpPhase, MODE_INFO, modesFor, nearestS } from './venues';
 import { S } from '../ui/strings';
 import { bump } from '../core/progress';
@@ -385,6 +385,32 @@ function updateGrazing(ctx: Ctx, h: Horse, simSec: number, simMin: number): void
     if (h.rollT >= 1) h.rollT = 0;
     return;
   }
+  // a friendly (3+ heart) horse walks over to the kid: to the gate, or along the fence after the pointer
+  const lure = h.lure;
+  if (lure && lure.until > ctx.state.minutes) {
+    const c = localToWorld(field, 0, 0);
+    const lim = PADDOCK_ROAM;
+    const tx = clamp(lure.x, c.x - lim, c.x + lim);
+    const tz = clamp(lure.z, c.z - lim, c.z + lim);
+    const d = Math.hypot(tx - h.x, tz - h.z);
+    if (d > 0.45) {
+      const end = h.route[h.route.length - 1];
+      if (h.routeIdx >= h.route.length || !end || Math.hypot(end.x - tx, end.z - tz) > 0.7) {
+        h.route = [{ x: tx, z: tz }];
+        h.routeIdx = 0;
+      }
+      followRoute(h, d > 5 ? 'trot' : 'walk', simSec);
+    } else {
+      h.gait = 'idle';
+      h.route = [];
+      h.routeIdx = 0;
+      // look out over the rail at the kid
+      if (Math.hypot(lure.x - h.x, lure.z - h.z) > 0.3) turnTowards(h, Math.atan2(lure.x - h.x, lure.z - h.z), 2.5 * simSec + 0.02);
+    }
+    h.nextWander = Math.max(h.nextWander ?? 0, 6);
+    return;
+  }
+  if (lure) h.lure = undefined;
   if (h.routeIdx < h.route.length) {
     followRoute(h, h.gait === 'trot' || h.gait === 'canter' ? h.gait : 'walk', simSec);
     return;
@@ -528,4 +554,28 @@ export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number):
   if (h.hunger > 70) h.morale = clamp(h.morale - 0.03 * simMin, 0, 100);
   h.surface = h.task === 'resting' || h.task === 'washing' ? 'stall' : surfaceAt(ctx, h.x, h.z);
   if (h.task === 'grazing') h.surface = 'grass';
+}
+
+/** The paddock gate (just outside its entrance) for a grazing horse, or null. */
+export function paddockGate(ctx: Ctx, h: Horse): Vec2 | null {
+  if (h.task !== 'grazing') return null;
+  const f = structureById(ctx, h.pastureId ?? 0);
+  if (!f) return null;
+  const e = entranceLocal('paddock');
+  return localToWorld(f, e.x, e.z);
+}
+
+/** A friendly horse comes over (gate = to its paddock gate) for a little while. */
+export function callHorse(ctx: Ctx, h: Horse, x: number, z: number, minutes: number, gate = false): void {
+  if (h.task !== 'grazing' || (h.rollT ?? 0) > 0) return;
+  h.lure = { x, z, until: ctx.state.minutes + minutes, gate };
+}
+
+/** Is a world point close to (within `pad` metres of) this horse's paddock? */
+export function nearPaddock(ctx: Ctx, h: Horse, x: number, z: number, pad: number): boolean {
+  const f = structureById(ctx, h.pastureId ?? 0);
+  if (!f || h.task !== 'grazing') return false;
+  const c = localToWorld(f, 0, 0);
+  const half = 5.2 + pad;
+  return Math.abs(x - c.x) < half && Math.abs(z - c.z) < half;
 }

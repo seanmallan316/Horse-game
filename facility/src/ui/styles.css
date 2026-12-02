@@ -941,3 +941,18 @@ html.big-buttons .ride-jump { width: 140px; height: 140px; }
 @media (max-width: 1100px) { .sticker-pop { top: 82px; } }
 @media (max-width: 900px) { .sticker-pop { top: 128px; } }
 @media (max-width: 520px) { .sticker-pop { top: 130px; } }
+/* round 10: friendship hearts and favourite treats */
+.treat { position: relative; }
+.treat.fav { border-color: #e2457a; box-shadow: 0 0 0 3px #ffd1dc; }
+.fav-heart { position: absolute; top: -10px; right: -10px; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); display: flex; align-items: center; justify-content: center; }
+.fav-heart .ico { width: 18px; height: 18px; }
+.hearts-row { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; flex-wrap: wrap; }
+.hearts { display: inline-flex; gap: 2px; }
+.hearts .ht { width: 22px; height: 22px; display: inline-block; }
+.hearts .ht svg { width: 22px; height: 22px; }
+.hearts .ht.off svg path { fill: #f1e1bf; }
+.hearts .ht.part { position: relative; }
+.hearts-row .fav-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; padding: 2px 8px 2px 4px; border-radius: 999px; background: #fff1f6; border: 2px solid #f4b6c9; }
+.hearts-row .fav-chip .ico { width: 20px; height: 20px; }
+.hearts-row .meta { font-size: 12.5px; }
+.hearts-row .heart-bar { display: inline-block; width: 64px; height: 9px; margin: 0; }

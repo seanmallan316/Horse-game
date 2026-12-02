@@ -44,6 +44,8 @@ export interface GameEvents {
   jobsChanged: void;
   /** little hearts float up from a horse */
   hearts: number;
+  /** a horse gained a friendship heart */
+  bondUp: { id: number; hearts: number };
   staffChanged: void;
   sticker: string;
   foalBorn: number;

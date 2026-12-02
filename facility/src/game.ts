@@ -7,7 +7,9 @@ import { EventBus } from './core/events';
 import { mulberry32 } from './core/rng';
 import { activeSlot, clearSave, loadGame, loadSettings, saveGame, saveSettings, setActiveSlot, slotInfos } from './core/save';
 import { createInitialState } from './core/state';
-import type { GameState, Settings, ToolId } from './core/types';
+import type { GameState, Horse, Settings, ToolId } from './core/types';
+import { addBond, BOND_GAIN, heartsOf } from './core/bond';
+import { callHorse, nearPaddock, paddockGate } from './horses/horseAI';
 import { GridIndex } from './grid/grid';
 import { CameraRig } from './render/camera';
 import { HorseView } from './render/horseView';
@@ -346,9 +348,15 @@ export class Game {
     };
     // poke the farm pets
     const cv = this.renderer.domElement;
-    cv.addEventListener('pointermove', (e) => (this.hoverAt = { x: e.clientX, y: e.clientY }));
+    cv.addEventListener('pointermove', (e) => {
+      this.hoverAt = { x: e.clientX, y: e.clientY };
+      if (e.pointerType === 'mouse') this.lureFollowers(e.clientX, e.clientY);
+    });
     cv.addEventListener('pointerleave', () => (this.hoverAt = null));
-    cv.addEventListener('pointerdown', (e) => (this.downAt = { x: e.clientX, y: e.clientY }));
+    cv.addEventListener('pointerdown', (e) => {
+      this.downAt = { x: e.clientX, y: e.clientY };
+      this.lureFollowers(e.clientX, e.clientY);
+    });
     cv.addEventListener('pointerup', (e) => {
       if (Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) > 6 || this.input.tool !== 'select') return;
       const r = cv.getBoundingClientRect();
@@ -428,6 +436,15 @@ export class Game {
     }
     this.ctx.bus.on('sfx', (e) => this.sfx(e.name, e.x, e.z));
     this.ctx.bus.on('fullMoon', () => this.moonMoment());
+    this.ctx.bus.on('bondUp', ({ id, hearts }) => {
+      const h = this.ctx.state.horses.find((v) => v.id === id);
+      if (!h) return;
+      const p = this.horses.positionOf(id);
+      if (p) this.hearts.emit(p.x, 2.0, p.z, 5);
+      this.sfx('heart_pop', h.x, h.z);
+      const extra = hearts === 3 ? ` ${S.bond.up3(h.name)}` : hearts === 5 ? ` ${S.bond.up5(h.name)}` : '';
+      this.hud.toast(S.bond.up(h.name, hearts) + extra, 'good');
+    });
     this.ctx.bus.on('hearts', (id) => {
       const p = this.horses.positionOf(id);
       if (p) this.hearts.emit(p.x, 2.0, p.z);
@@ -548,13 +565,10 @@ export class Game {
       gridOverlay: this.gridOverlay,
       pickHorse: (ray) => this.horses.pick(ray),
       horseNear: (x, y, px) => this.horseNear(x, y, px),
-      longPress: (ray, x, y) => {
+      longPress: (ray, x, y, repeat) => {
         const id = this.horses.pick(ray) || this.horseNear(x, y, 56);
-        if (id) {
-          this.selectHorse(id);
-          this.audio.blip('click');
-          return;
-        }
+        if (id) return this.petHorse(id, x, y, repeat);
+        if (repeat) return false;
         const sid = this.structures.pick(ray);
         const s = sid ? this.ctx.state.structures.find((v) => v.id === sid) : undefined;
         if (s) {
@@ -741,6 +755,51 @@ export class Game {
   }
 
   /** Tapping a horse that is at home or in the field opens the care mini-games. */
+  /** Tap-and-hold on a horse: petting (hearts float up, a soft nicker, a little friendship). */
+  private petHorse(id: number, x: number, y: number, repeat: number): boolean {
+    const h = this.ctx.state.horses.find((v) => v.id === id);
+    if (!h || h.task === 'training' || this.careActive) return false;
+    const p = this.horses.positionOf(id);
+    if (p) this.hearts.emit(p.x, 2.0 * this.horses.scaleOf(id), p.z, repeat ? 1 : 2);
+    this.sfx('heart_pop', h.x, h.z);
+    if (repeat % 3 === 0) this.audio.play(this.audio.has('nicker') ? 'nicker' : 'neigh', { gain: 0.45, pitch: this.audio.has('nicker') ? 1 : 1.3 });
+    if (repeat === 0) {
+      this.hud.bubble(S.bond.petBubble[Math.floor(Math.random() * S.bond.petBubble.length)], x, y - 40);
+      bump(this.ctx, 'pets');
+    }
+    h.morale = Math.min(100, h.morale + 1.5);
+    addBond(this.ctx, h, BOND_GAIN.worldPet);
+    this.horses.nuzzleKid(id);
+    return repeat < 12;
+  }
+
+  /** A friend (3+ hearts) out in the field trots to the gate when you open its card. */
+  private callToGate(h: Horse): void {
+    if (heartsOf(h) < 3) return;
+    const g = paddockGate(this.ctx, h);
+    if (!g) return;
+    callHorse(this.ctx, h, g.x, g.z, 90, true);
+  }
+
+  private followTimer = 0;
+  /** Best buddies (5 hearts) follow the kid's pointer along the fence. */
+  private lureFollowers(cx: number, cy: number): void {
+    const now = performance.now();
+    if (now < this.followTimer || this.input.tool !== 'select') return;
+    this.followTimer = now + 250;
+    const st = this.ctx.state;
+    if (!st.horses.some((h) => h.task === 'grazing' && heartsOf(h) >= 5)) return;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), this.rig.camera);
+    const pt = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pt)) return;
+    for (const h of st.horses) {
+      if (heartsOf(h) < 5 || !nearPaddock(this.ctx, h, pt.x, pt.z, 6)) continue;
+      callHorse(this.ctx, h, pt.x, pt.z, 10);
+    }
+  }
+
   tapHorse(id: number): void {
     const h = this.ctx.state.horses.find((x) => x.id === id);
     if (h && (h.task === 'resting' || h.task === 'grazing') && !this.careActive) {
@@ -932,6 +991,8 @@ export class Game {
   }
 
   selectHorse(id: number): void {
+    const sh = this.ctx.state.horses.find((v) => v.id === id);
+    if (sh && id !== this.selected) this.callToGate(sh);
     this.selected = id;
     this.horses.selectedId = id;
     if (id && this.hud.openPanelId !== 'roster') this.hud.openPanel('roster');

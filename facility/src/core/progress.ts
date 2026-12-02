@@ -51,6 +51,9 @@ export const STICKERS: StickerDef[] = [
   { id: 'ducks', name: 'Quack Quack', how: 'Build a duck pond', icon: 'duckpond', bg: '#d9f1ff' },
   { id: 'rainbow', name: 'Over the Rainbow', how: 'See a rainbow after the rain', icon: 'rain', bg: '#e3d5ff' },
   { id: 'eggs_10', name: 'Egg Basket', how: 'Collect 10 eggs', icon: 'egg', bg: '#fff6cc' },
+  { id: 'hearts_3', name: 'Good Friends', how: 'Give a horse 3 hearts', icon: 'heart', bg: '#ffd1dc' },
+  { id: 'hearts_5', name: 'Best Buddy', how: 'Give a horse all 5 hearts', icon: 'heart', bg: '#ffb3c7' },
+  { id: 'postcard_5', name: 'Postcard Fan', how: 'Make 5 postcards', icon: 'camera', bg: '#e8f6ff' },
   { id: 'unicorn', name: 'Magic Friend', how: 'A unicorn lives at your farm', icon: 'unicorn', bg: '#e6dcff' },
 ];
 
@@ -120,6 +123,9 @@ export function checkStickers(ctx: Ctx): void {
   has('ducks', s.structures.some((x) => x.kind === 'duckpond'));
   has('eggs_10', (c.eggs ?? 0) >= 10);
   has('rainbow', (c.rainbows ?? 0) >= 1);
+  has('hearts_3', (c.hearts3 ?? 0) + (c.hearts5 ?? 0) >= 1);
+  has('hearts_5', (c.hearts5 ?? 0) >= 1);
+  has('postcard_5', (c.photos ?? 0) >= 5);
   has('talent', (c.talent ?? 0) >= 1);
   has('ride', (c.rides ?? 0) >= 1);
   has('lesson', (c.lessons ?? 0) >= 1);

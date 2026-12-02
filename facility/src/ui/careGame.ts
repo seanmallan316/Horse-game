@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Ctx } from '../core/context';
 import { careHorse } from '../core/actions';
+import { favouriteTreat, TREATS, type Treat } from '../core/bond';
 import type { Horse } from '../core/types';
 import { footprintCenter, localToWorld, rotY } from '../grid/grid';
 import { DEFS, stallLayout } from '../structures/defs';
@@ -200,7 +201,7 @@ export class CareGame {
       <div class="care-hint" role="status"></div>
       <div class="care-stage" tabindex="0" role="button" aria-label="${esc(h.name)}"></div>
       <div class="care-tray hidden">
-        ${[0, 1, 2].map((i) => `<button class="treat" data-t="${i % 2 ? 'apple' : 'carrot'}" aria-label="${i % 2 ? 'Apple' : 'Carrot'}">${i % 2 ? APPLE : ICONS.carrot}</button>`).join('')}
+        ${TREATS.map((t) => `<button class="treat ${h.favKnown && favouriteTreat(h) === t ? 'fav' : ''}" data-t="${t}" aria-label="${S.bond.treatName[t]}">${TREAT_ICON[t]()}${h.favKnown && favouriteTreat(h) === t ? `<i class="fav-heart">${ICONS.heart}</i>` : ''}</button>`).join('')}
       </div>
       <div class="wardrobe hidden"></div>
       <div class="care-modes">
@@ -527,10 +528,23 @@ export class CareGame {
     const m = this.screenOf(new THREE.Vector3(0, 1.62, 1.05));
     this.host.sfx('chew', h.x, h.z);
     this.host.munch(h.id, this.dragKind);
-    careHorse(this.host.ctx, h.id, 'treat');
+    const kind = (TREATS as string[]).includes(this.dragKind) ? (this.dragKind as Treat) : 'carrot';
+    const res = careHorse(this.host.ctx, h.id, 'treat', kind);
     if (m) {
-      this.floatText(S.cuddle.yum, m.x, m.y - 30);
-      this.floatIcon(this.dragKind === 'apple' ? APPLE : ICONS.heart, m.x + 20, m.y);
+      this.floatText(res.loved ? S.bond.loves(h.name, kind) : S.cuddle.yum, m.x, m.y - 30);
+      this.floatIcon(res.loved ? ICONS.heart : TREAT_ICON[kind](), m.x + 20, m.y);
+      if (res.loved) this.floatIcon(ICONS.heart, m.x - 24, m.y - 8);
+    }
+    if (res.loved) this.host.sfx('heart_pop', h.x, h.z);
+    if (res.discovered) {
+      // first time: tell the kid, and mark the favourite in the tray from now on
+      this.host.ctx.bus.emit('toast', { text: S.bond.loves(h.name, kind), kind: 'good' });
+      if ((window as unknown as { __readAloud?: boolean }).__readAloud) speak(S.bond.loves(h.name, kind));
+      const b = this.layer?.querySelector<HTMLElement>(`.treat[data-t="${kind}"]`);
+      if (b && !b.classList.contains('fav')) {
+        b.classList.add('fav');
+        b.insertAdjacentHTML('beforeend', `<i class="fav-heart">${ICONS.heart}</i>`);
+      }
     }
     this.progress.feed = Math.min(1, this.progress.feed + 1 / 3);
     if (this.progress.feed >= 0.99) setTimeout(() => this.complete('feed'), 900);
@@ -627,3 +641,5 @@ export class CareGame {
 
 const BRUSH = `<svg class="ico" width="30" height="30" viewBox="0 0 32 32" stroke="#4a2f1d" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="9" width="22" height="9" rx="4" fill="#c98a4b"/><path d="M7 18v6M10 18v7M13 18v6M16 18v7M19 18v6M22 18v7M25 18v6" stroke="#5a3a22" stroke-width="2"/><ellipse cx="16" cy="12" rx="6" ry="1.6" fill="#e3b277" stroke="none"/></svg>`;
 const APPLE = `<svg class="ico" width="30" height="30" viewBox="0 0 32 32" stroke="#4a2f1d" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M16 9c-4-3-11-1-11 7 0 6 4 12 8 12 2 0 2-1 3-1s1 1 3 1c4 0 8-6 8-12 0-8-7-10-11-7z" fill="#ff5c5c"/><path d="M16 9c0-3 1-5 3-6" fill="none"/><path d="M17 6c2-2 5-2 6 0-2 2-4 2-6 0z" fill="#6cc04a"/><ellipse cx="11" cy="14" rx="2" ry="3" fill="#fff" opacity=".5" stroke="none"/></svg>`;
+
+const TREAT_ICON: Record<Treat, () => string> = { carrot: () => ICONS.carrot, apple: () => APPLE, sugar: () => ICONS.sugar };

@@ -1,3 +1,4 @@
+import { addBond, BOND_GAIN } from '../core/bond';
 import * as THREE from 'three';
 import type { Ctx } from '../core/context';
 import { CANTER_SPEED, HALF, TROT_SPEED, WALK_SPEED } from '../core/constants';
@@ -60,6 +61,7 @@ interface Item {
 export class RideMode {
   private layer: HTMLElement | null = null;
   private horse: Horse | null = null;
+  private rideStart = 0;
   private group = new THREE.Group();
   private items: Item[] = [];
   private logs: THREE.Vector3[] = [];
@@ -118,6 +120,7 @@ export class RideMode {
     this.buildUI();
     this.host.sfx('ride_sting');
     bump(ctx, 'rides');
+    this.rideStart = performance.now();
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKeyUp);
     this.last = performance.now();
@@ -148,6 +151,8 @@ export class RideMode {
       this.rider = null;
     }
     const h = this.horse;
+    // a real ride (not just a peek) makes friends
+    if (h && performance.now() - this.rideStart > 12000) addBond(this.host.ctx, h, BOND_GAIN.ride);
     const ctx = this.host.ctx;
     if (h) {
       // home to bed, a little tired and very happy

@@ -1,3 +1,4 @@
+import { favouriteTreat, heartProgress, heartsOf } from '../core/bond';
 import { BREEDING_FEE, EXTRA_FEED_COST, WEEKDAYS } from '../core/constants';
 import type { Ctx } from '../core/context';
 import { fmtMoney, freeStall } from '../core/actions';
@@ -163,6 +164,17 @@ export function renderMarket(ctx: Ctx): string {
 // ------------------------------------------------------------------ roster
 const VENUE_OPTS: VenuePref[] = ['auto', 'arena', 'jumping', 'dressage'];
 
+/** Friendship hearts (0..5) and the favourite treat once found out. */
+export function heartsRow(h: Horse): string {
+  const n = heartsOf(h);
+  const part = heartProgress(h);
+  const B = S.bond;
+  let hearts = '';
+  for (let i = 0; i < 5; i++) hearts += `<span class="ht ${i < n ? 'on' : 'off'}">${ICONS.heart}</span>`;
+  const fav = h.favKnown ? `<span class="fav-chip" title="${B.favourite}">${ICONS[favouriteTreat(h)] ?? ''}${B.treatName[favouriteTreat(h)]}</span>` : `<span class="meta">${B.favUnknown}</span>`;
+  return `<div class="hearts-row" data-hearts="${h.id}"><span class="hearts" role="img" aria-label="${B.hearts(n)}" title="${B.howTo}">${hearts}</span>${n < 5 ? `<i class="bar care heart-bar" title="${B.howTo}"><i style="width:${Math.round(part * 100)}%"></i></i>` : ''}${fav}</div>`;
+}
+
 export function renderRoster(ctx: Ctx, ui: UIState): string {
   const st = ctx.state;
   const R = S.roster;
@@ -178,6 +190,7 @@ export function renderRoster(ctx: Ctx, ui: UIState): string {
     html += `<div class="card ${h.id === ui.selectedHorse ? 'selected' : ''} ${h.boarder ? 'is-boarder' : ''} ${h.unicorn ? 'unicorn' : ''}" data-horse="${h.id}">
       <div class="card-top">${swatch(h)}<div><h3><button class="name-btn" data-act="rename" data-id="${h.id}" title="${S.naming.rename}" ${h.boarder ? 'disabled' : ''}>${esc(h.name)}</button> ${badges(ctx, h)}</h3><div class="meta"><span class="type-chip t-${typeOf(h)}" title="${S.horseTypeNote[typeOf(h)]}">${typeName(h)}</span> ${colorName(h)} ${sexWord(h, baby)}${baby ? '' : ` · ${S.years(h.age)}`} · ${R.sessions(h.sessions)}${h.wins ? ` · ${R.wins(h.wins)}` : ''}</div></div>
       <span class="status ${cls}" data-status="${h.id}">${label}</span></div>
+      ${heartsRow(h)}
       ${h.boarder ? `<div class="owner">${R.visitor(esc(h.boarder.owner), fmtMoney(h.boarder.fee), round(h.boarder.satisfaction))}</div>` : ''}
       ${traitRow(ctx, h)}
       ${h.growDays > 0 || h.boarder ? '' : trickRow(h)}
@@ -236,6 +249,15 @@ export function refreshRoster(root: HTMLElement, ctx: Ctx): void {
       const [label, cls] = taskLabel(ctx, h);
       s.textContent = label;
       s.className = `status ${cls}`;
+    }
+    const hr = root.querySelector<HTMLElement>(`[data-hearts="${h.id}"]`);
+    if (hr) {
+      const html = heartsRow(h);
+      if (hr.dataset.sig !== html.length + ':' + (h.bond ?? 0).toFixed(1) + (h.favKnown ? 'f' : '')) {
+        hr.outerHTML = html;
+        const n = root.querySelector<HTMLElement>(`[data-hearts="${h.id}"]`);
+        if (n) n.dataset.sig = html.length + ':' + (h.bond ?? 0).toFixed(1) + (h.favKnown ? 'f' : '');
+      }
     }
     const card = root.querySelector<HTMLElement>(`[data-horse="${h.id}"]`);
     if (card) {

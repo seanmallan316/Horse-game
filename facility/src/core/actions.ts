@@ -1,3 +1,4 @@
+import { addBond, BOND_GAIN, giveTreat, type Treat } from './bond';
 import { DEMOLISH_REFUND, EXTRA_FEED_COST, GAME_OVER_FUNDS, PATH_COST } from './constants';
 import type { Ctx } from './context';
 import { clamp } from './rng';
@@ -391,9 +392,12 @@ export function maybeShiny(ctx: Ctx, h: Horse): void {
   }
 }
 
-export function careHorse(ctx: Ctx, id: number, kind: 'pet' | 'brush' | 'treat'): void {
+export function careHorse(ctx: Ctx, id: number, kind: 'pet' | 'brush' | 'treat', treat: Treat = 'carrot'): { loved: boolean; discovered: boolean } {
   const h = ctx.state.horses.find((x) => x.id === id);
-  if (!h) return;
+  let res = { loved: false, discovered: false };
+  if (!h) return res;
+  if (kind === 'treat') res = giveTreat(ctx, h, treat);
+  else addBond(ctx, h, kind === 'pet' ? BOND_GAIN.pet : BOND_GAIN.brush);
   if (kind === 'pet') {
     // cuddly and shy horses love a cuddle even more
     h.morale = clamp(h.morale + (h.trait === 'cuddly' || h.trait === 'shy' ? 18 : 12), 0, 100);
@@ -412,4 +416,5 @@ export function careHorse(ctx: Ctx, id: number, kind: 'pet' | 'brush' | 'treat')
     bump(ctx, 'fed');
   }
   ctx.bus.emit('horseUpdated', h);
+  return res;
 }

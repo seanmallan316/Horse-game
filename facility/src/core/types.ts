@@ -151,6 +151,16 @@ export interface Horse extends HorseSpec {
   bestFriend?: number;
   /** minutes grazed together, per other horse */
   friendTime?: Record<number, number>;
+  /** friendship with the kid, 0..100 (20 per heart; core/bond.ts) */
+  bond?: number;
+  /** day and amount of friendship gained today (daily cap) */
+  bondDay?: number;
+  bondToday?: number;
+  /** favourite treat, and whether the kid has found it out yet */
+  favTreat?: 'carrot' | 'apple' | 'sugar';
+  favKnown?: boolean;
+  /** a 3- or 5-heart horse walking over to the kid (world point, until game minute) */
+  lure?: { x: number; z: number; until: number; gate?: boolean };
 }
 
 export type StaffRole = 'groom' | 'trainer' | 'vet';
