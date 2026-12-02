@@ -109,8 +109,7 @@
         "jump": 1.4,
         "graze": 2.4
       },
-      "withers": 1.55,
-      "note": "hide mark_*, tack and acc_* by default; show per horse. Accessories: acc_horn, acc_flower_crown, acc_bow, acc_blanket, acc_party_hat"
+      "withers": 1.55
     },
     "person": {
       "file": "person.glb",
@@ -122,7 +121,10 @@
         "idle": 2.5,
         "walk": 1.0,
         "carry": 1.0,
-        "brush": 1.2
+        "brush": 1.2,
+        "ride": 1.0,
+        "wave": 1.0,
+        "cheer": 0.8
       }
     },
     "welcome_sign": {

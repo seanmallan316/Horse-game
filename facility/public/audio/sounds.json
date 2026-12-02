@@ -98,5 +98,38 @@
     "gain": 0.5,
     "music": true,
     "note": "90 s; fades in/out, so play on repeat with a short gap or crossfade between plays"
+  },
+  "nicker": {
+    "file": "nicker.mp3",
+    "gain": 1.0
+  },
+  "collect": {
+    "file": "collect.mp3",
+    "gain": 1.0
+  },
+  "ride_sting": {
+    "file": "ride_sting.mp3",
+    "gain": 1.0
+  },
+  "kids_laugh": {
+    "file": "kids_laugh.mp3",
+    "gain": 1.0
+  },
+  "jingle_bells": {
+    "file": "jingle_bells.mp3",
+    "gain": 1.0
+  },
+  "snow_steps": {
+    "file": "snow_steps.mp3",
+    "gain": 1.0
+  },
+  "woosh_jump": {
+    "file": "woosh_jump.mp3",
+    "gain": 1.0
+  },
+  "gallop_loop": {
+    "file": "gallop_loop.mp3",
+    "gain": 1.0,
+    "loop": true
   }
 }

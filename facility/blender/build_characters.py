@@ -608,14 +608,47 @@ def person_brush(t):
     return rots, {}
 
 
+def person_ride(t):
+    # seated astride: thighs forward and spread around the barrel, shins hanging, hands on the reins
+    w = 2 * math.pi * t
+    rots = {"spine": (0.12 + 0.03 * math.sin(w * 2), 0, 0), "head": (-0.08 - 0.03 * math.sin(w * 2), 0, 0)}
+    for sx, s in ((1, "L"), (-1, "R")):
+        rots["uleg_" + s] = (-1.35, 0, -sx * 0.42)
+        rots["lleg_" + s] = (1.45, 0, 0)
+        rots["uarm_" + s] = (-0.55, 0, sx * 0.1)
+        rots["larm_" + s] = (-0.75, 0, 0)
+    return rots, {"root": (0, 0.0, 0.0)}
+
+
+def person_wave(t):
+    w = 2 * math.pi * t
+    rots = {"uarm_R": (-0.2, 0, 2.6), "larm_R": (0, 0, 0.35 + 0.45 * math.sin(w * 2)),
+            "uarm_L": (0.05, 0, 0.08), "larm_L": (-0.15, 0, 0), "head": (0, 0, -0.1), "spine": (0, 0, 0.04 * math.sin(w * 2))}
+    return rots, {"root": (0, 0.006 * math.sin(w * 2), 0)}
+
+
+def person_cheer(t):
+    w = 2 * math.pi * t
+    up = 0.5 + 0.5 * math.sin(w * 2)
+    rots = {"uarm_L": (-0.15, 0, -2.5 - 0.2 * up), "uarm_R": (-0.15, 0, 2.5 + 0.2 * up),
+            "larm_L": (0, 0, -0.3), "larm_R": (0, 0, 0.3), "head": (-0.15, 0, 0)}
+    for s in ("L", "R"):
+        rots["uleg_" + s] = (-0.25 * up, 0, 0)
+        rots["lleg_" + s] = (0.5 * up, 0, 0)
+    return rots, {"root": (0, 0.12 * up, 0)}
+
+
 bake_clip(parm, "idle", 2.5, person_idle, 3)
+bake_clip(parm, "ride", 1.0, person_ride, 3)
+bake_clip(parm, "wave", 1.0, person_wave, 2)
+bake_clip(parm, "cheer", 0.8, person_cheer, 2)
 bake_clip(parm, "walk", 1.0, lambda t: walk_pose(t), 2)
 bake_clip(parm, "carry", 1.0, lambda t: walk_pose(t, True, 0.35), 2)
 bake_clip(parm, "brush", 1.2, person_brush, 2)
-export_rig(parm, "person.glb", {"strideMetres": {"walk": 1.3, "carry": 1.0}, "clipSeconds": {"idle": 2.5, "walk": 1.0, "carry": 1.0, "brush": 1.2}})
+export_rig(parm, "person.glb", {"strideMetres": {"walk": 1.3, "carry": 1.0}, "clipSeconds": {"idle": 2.5, "walk": 1.0, "carry": 1.0, "brush": 1.2, "ride": 1.0, "wave": 1.0, "cheer": 0.8}})
 
 if PREVIEW:
-    preview_poses(parm, "person", [("idle", 0.0), ("walk", 0.25), ("carry", 0.25), ("brush", 0.3)], (0, 0, 0.95), 3.4)
+    preview_poses(parm, "person", [("idle", 0.0), ("walk", 0.25), ("carry", 0.25), ("brush", 0.3), ("ride", 0.0), ("wave", 0.2), ("cheer", 0.2)], (0, 0, 0.95), 3.4)
 
 json.dump(manifest, open(manifest_path, "w"), indent=2)
 print("CHAR manifest", len(manifest["models"]))
