@@ -1,0 +1,102 @@
+{
+  "neigh": {
+    "file": "neigh.mp3",
+    "gain": 1.0
+  },
+  "snort": {
+    "file": "snort.mp3",
+    "gain": 1.0
+  },
+  "chew": {
+    "file": "chew.mp3",
+    "gain": 1.0
+  },
+  "foal": {
+    "file": "foal.mp3",
+    "gain": 1.0
+  },
+  "coin": {
+    "file": "coin.mp3",
+    "gain": 1.0
+  },
+  "cheer": {
+    "file": "cheer.mp3",
+    "gain": 1.0
+  },
+  "fanfare": {
+    "file": "fanfare.mp3",
+    "gain": 1.0
+  },
+  "woof": {
+    "file": "woof.mp3",
+    "gain": 1.0
+  },
+  "meow": {
+    "file": "meow.mp3",
+    "gain": 1.0
+  },
+  "build": {
+    "file": "build.mp3",
+    "gain": 1.0
+  },
+  "star": {
+    "file": "star.mp3",
+    "gain": 1.0
+  },
+  "wash": {
+    "file": "wash.mp3",
+    "gain": 1.0
+  },
+  "jump": {
+    "file": "jump.mp3",
+    "gain": 1.0
+  },
+  "rain_loop": {
+    "file": "rain_loop.mp3",
+    "gain": 1.0,
+    "loop": true
+  },
+  "birds_loop": {
+    "file": "birds_loop.mp3",
+    "gain": 1.0,
+    "loop": true
+  },
+  "hoof_dirt_1": {
+    "file": "hoof_dirt_1.mp3",
+    "gain": 1.0
+  },
+  "hoof_dirt_2": {
+    "file": "hoof_dirt_2.mp3",
+    "gain": 1.0
+  },
+  "hoof_dirt_3": {
+    "file": "hoof_dirt_3.mp3",
+    "gain": 1.0
+  },
+  "hoof_dirt_4": {
+    "file": "hoof_dirt_4.mp3",
+    "gain": 1.0
+  },
+  "hoof_sand_1": {
+    "file": "hoof_sand_1.mp3",
+    "gain": 1.0
+  },
+  "hoof_sand_2": {
+    "file": "hoof_sand_2.mp3",
+    "gain": 1.0
+  },
+  "hoof_sand_3": {
+    "file": "hoof_sand_3.mp3",
+    "gain": 1.0
+  },
+  "hoof_sand_4": {
+    "file": "hoof_sand_4.mp3",
+    "gain": 1.0
+  },
+  "music_farm": {
+    "file": "music_farm.mp3",
+    "gain": 0.5,
+    "music": true,
+    "note": "90 s; fades in/out, so play on repeat with a short gap or crossfade between plays"
+  }
+}

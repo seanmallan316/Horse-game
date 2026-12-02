@@ -1,0 +1,2 @@
+Sound effects, ambience loops and music generated with ElevenLabs (Sound Effects v3, Music v2.5)
+on the project owner's account, trimmed and loudness-matched for the game.
