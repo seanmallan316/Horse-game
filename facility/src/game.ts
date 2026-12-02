@@ -1172,7 +1172,7 @@ export class Game {
       setGroundWetness(w.wetness);
       setPathWetness(w.wetness);
     }
-    this.renderer.toneMappingExposure = this.lighting.exposure * (1 - 0.14 * this.season.snow);
+    this.renderer.toneMappingExposure = this.lighting.exposure * (1 - 0.2 * this.season.snow);
     this.sky.mesh.position.copy(this.rig.camera.position);
     this.dust.setLight(this.lighting.sun.color, Math.min(1.1, 0.25 + this.lighting.sun.intensity * 0.1 + this.lighting.hemi.intensity * 0.15));
 

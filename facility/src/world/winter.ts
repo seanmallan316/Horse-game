@@ -3,7 +3,6 @@ import type { Ctx } from '../core/context';
 import { HALF } from '../core/constants';
 import { localToWorld } from '../grid/grid';
 import { DEFS, stallLayout } from '../structures/defs';
-import { assets, cloneWithMaterials } from '../assets/assets';
 import { heightAt } from './terrain';
 
 /** Shared amount of snow lying on upward-facing surfaces (0..1). */
@@ -37,7 +36,7 @@ export function addSnowCap(mat: THREE.Material): void {
 {
   float sn = fract(sin(dot(floor(vSnowW.xz * 6.0), vec2(12.9898, 78.233))) * 43758.5453);
   float capK = smoothstep(0.45 + sn * 0.15, 0.8, vSnowUp) * uSnowCap;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.88), capK);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.71, 0.8), capK);
 }`,
       );
   };
@@ -59,7 +58,7 @@ export function patchForSnow(root: THREE.Object3D): void {
       if (seen.has(mat)) continue;
       seen.add(mat);
       const sm = mat as THREE.MeshStandardMaterial;
-      if (!sm.isMeshStandardMaterial || sm.transparent) continue;
+      if (!sm.isMeshStandardMaterial) continue;
       const name = `${mat.name} ${o.name}`;
       if (TRODDEN.test(name)) {
         trodden.push({ mat: sm, base: sm.color.clone() });
@@ -90,6 +89,10 @@ export class SeasonProps {
   private lights = new THREE.Group();
   private tree = new THREE.Group();
   private bulbMat: THREE.MeshStandardMaterial[] = [];
+  private pumpkinGeo = new THREE.SphereGeometry(1, 14, 10);
+  private pumpkinMat = new THREE.MeshStandardMaterial({ color: '#f07c1c', roughness: 0.55 });
+  private stalkGeo = new THREE.CylinderGeometry(0.04, 0.05, 0.16, 6);
+  private stalkMat = new THREE.MeshStandardMaterial({ color: '#4f7a2a', roughness: 0.8 });
   private t = 0;
 
   constructor(private ctx: Ctx) {
@@ -134,8 +137,7 @@ export class SeasonProps {
   private rebuild(): void {
     this.pumpkins.clear();
     this.lights.clear();
-    const src = assets.prop('pumpkin_patch');
-    const bulbGeo = new THREE.SphereGeometry(0.07, 6, 5);
+    const bulbGeo = new THREE.SphereGeometry(0.09, 8, 6);
     for (const s of this.ctx.state.structures) {
       const lay = stallLayout(s.kind);
       if (!lay) continue;
@@ -143,29 +145,28 @@ export class SeasonProps {
       const hw = (def.w * 2) / 2;
       // pumpkins at the barn's corner
       const p = localToWorld(s, hw + 0.9, lay.walkZ + 0.4);
-      let pk: THREE.Object3D;
-      if (src) pk = cloneWithMaterials(src);
-      else {
-        pk = new THREE.Group();
-        for (let i = 0; i < 3; i++) {
-          const m = new THREE.Mesh(new THREE.SphereGeometry(0.28 - i * 0.05, 10, 8), new THREE.MeshStandardMaterial({ color: '#f08a24', roughness: 0.6 }));
-          m.scale.y = 0.8;
-          m.position.set(i * 0.45 - 0.45, 0.2, (i % 2) * 0.3);
-          pk.add(m);
-        }
+      // a little pile of round orange pumpkins with green stalks
+      const pk = new THREE.Group();
+      for (let i = 0; i < 4; i++) {
+        const r = 0.36 - (i % 3) * 0.06;
+        const m = new THREE.Mesh(this.pumpkinGeo, this.pumpkinMat);
+        m.scale.set(r, r * 0.78, r);
+        m.position.set((i % 2) * 0.7 - 0.35, r * 0.75, Math.floor(i / 2) * 0.65 - 0.3);
+        const stalk = new THREE.Mesh(this.stalkGeo, this.stalkMat);
+        stalk.position.set(m.position.x, r * 1.5, m.position.z);
+        pk.add(m, stalk);
       }
       pk.position.set(p.x, 0, p.z);
-      pk.scale.setScalar(0.8);
       this.pumpkins.add(pk);
       // a sagging string of coloured bulbs along the front of the barn
       for (let i = 0; i <= 18; i++) {
         const u = i / 18;
         const lx = -hw + 0.2 + u * (hw * 2 - 0.4);
-        const w = localToWorld(s, lx, lay.walkZ - 0.15);
+        const w = localToWorld(s, lx, lay.walkZ + 1.0);
         const sag = Math.sin(((u * 4) % 1) * Math.PI) * 0.18;
         const mat = this.bulbMat[i % this.bulbMat.length];
         const b = new THREE.Mesh(bulbGeo, mat);
-        b.position.set(w.x, 2.55 - sag, w.z);
+        b.position.set(w.x, 2.7 - sag, w.z);
         this.lights.add(b);
       }
     }

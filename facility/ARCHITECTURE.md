@@ -371,3 +371,34 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
 * **Code splitting & loading**: `main.ts` shows the loading card at once and downloads the game chunk alongside
   the models (progress %, rotating tips). three.js is its own long-cached chunk; the care game, show scene,
   sticker book and photo mode are dynamic imports, prefetched quietly 8 s after start.
+
+## Polish round 5: snow that reads, riding, lessons, personalities, save slots
+
+* **Winter** (`world/winter.ts`): snow on the ground is darker and cooler (drift noise, blue hollows, tiny glints),
+  the sun is a little weaker and the hemisphere light bluer in snow, and exposure drops a touch, so white fields
+  keep their shape. `addSnowCap` patches lit materials once (structures, vegetation, world decor; path tiles are
+  skipped via `userData.noSnow`) so anything facing up (roofs, rails, tree tops, hay) gets a snow cap from a shared
+  `snowCap` uniform; arena sand and dirt turn darker and trodden (`setTrodden`). Horses breathe little frosty puffs
+  (`'breath'` dust particles). Late winter (day 4+ of the season): coloured string lights along every barn front
+  (glow brighter at night) and a decorated tree by the welcome sign. Autumn: a pile of pumpkins by each barn.
+* **Go for a ride!** (`ui/rideMode.ts`, lazy chunk; "Ride!" on the horse card): chase camera behind the horse, an
+  on-screen stick (touch/mouse) or arrows/WASD (hold to speed up, Shift = canter, Space/Jump button = hop). Ground
+  speed eases to the gait's true speed (`WALK/TROT/CANTER_SPEED`), which is what the clip rates are synced to via
+  `strideMetres`, so feet don't slide. Buildings block (grid occupancy; rings, jump fields and paddocks are open),
+  little logs give automatic hops, and 7 golden horseshoes (+$50) and 3 carrots (happier horse) are scattered on
+  free grass, new every day (`GameState.rideItems`). A child rider (person.glb at kid size with a sitting pose made
+  from leg-bone offsets) sits on the saddled horse; the farm is paused, the ridden horse animates (`HorseView.rideId`).
+* **Riding lessons** (`sim/lessons.ts` + `render/lessonView.ts`): weekday mornings at 9:30, one or two children walk
+  in from the road along the paths to the riding ring; the calmest free horse is lunged with a child on board
+  (forced `lunge` mode, so the existing trainer-and-line visual shows); then they pay ($180 each, +1 reputation),
+  wave goodbye and walk home. All visuals are derived from `state.lesson` and the clock.
+* **Personalities & friendships** (`horses/personality.ts`): Cheeky (trots about the field), Sleepy (rests faster,
+  dozes head-down at night), Brave (small jumping bonus), Shy and Cuddly (love pets more), Greedy (hungrier, nose in
+  the manger). Shown on the horse card with an icon and a one-line meaning. Horses grazing in the same field for 3
+  game hours become best friends (one each): they graze side by side and hearts float up between them.
+* **Sticker pops vs Biscuit**: a pop that would cover Biscuit's arrow or bubble moves to a second slot or waits;
+  after a few tries it shows and the arrow hides for those seconds. Toasts sit higher while Biscuit is around.
+* **Save slots** (`core/save.ts`): three farms. Slot 0 keeps the old save key (old farms appear in slot 1 on screen).
+  The title screen shows a card per slot with a thumbnail (captured with saves, at most every 30 s), the farm name
+  ("<first horse>'s Farm") and day / horses; empty slots start a new farm there; × deletes after a confirm.
+  Nothing is saved until a farm has actually been started.

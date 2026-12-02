@@ -86,8 +86,8 @@ float gNoise(vec2 p){
   float snowN = gNoise(wp * 0.16) * 0.6 + gNoise(wp * 0.7) * 0.4;
   float snowK = smoothstep(0.0, 0.25, uSnow + (snowN - 0.5) * 0.5) * min(0.92, uSnow * 1.15);
   // drifts: soft rolling brightness, cooler in the hollows, tiny glints here and there
-  float drift = gNoise(wp * 0.35 + 7.0) * 0.6 + gNoise(wp * 1.3) * 0.4;
-  vec3 snowC = mix(vec3(0.52, 0.58, 0.7), vec3(0.74, 0.78, 0.86), drift);
+  float drift = smoothstep(0.2, 0.8, gNoise(wp * 0.22 + 7.0) * 0.55 + gNoise(wp * 0.9) * 0.3 + gNoise(wp * 3.1) * 0.15);
+  vec3 snowC = mix(vec3(0.3, 0.36, 0.5), vec3(0.6, 0.64, 0.74), drift);
   float glint = step(0.996, gHash(floor(wp * 9.0))) * 0.5;
   diffuseColor.rgb = mix(diffuseColor.rgb, snowC + glint, snowK);
   // soft cloud shadows drifting across the fields

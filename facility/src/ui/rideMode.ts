@@ -90,10 +90,11 @@ export class RideMode {
       const s = st.structures.find((x) => x.id === h.stableId);
       const lay = s ? stallLayout(s.kind) : null;
       if (s && lay) {
-        const p = localToWorld(s, lay.x[h.stall] ?? 0, lay.walkZ + 2.6);
+        // out in front, facing along the barn so the chase camera isn't stuck behind its roof
+        const p = localToWorld(s, lay.x[h.stall] ?? 0, lay.walkZ + 3.6);
         h.x = p.x;
         h.z = p.z;
-        h.heading = rotY(s.rot);
+        h.heading = rotY(s.rot) + Math.PI / 2;
       }
     }
     h.task = 'resting';
@@ -107,7 +108,7 @@ export class RideMode {
     rig.tiltGoal = this.host.calm() ? 0 : 0.35;
     rig.follow = () => (this.horse ? { x: this.horse.x, z: this.horse.z } : null);
     rig.rotateTo(h.heading + Math.PI);
-    rig.setZoom(12, true);
+    rig.setZoom(10, true);
     this.spawnItems();
     this.host.scene.add(this.group);
     this.mountRider();
@@ -348,7 +349,7 @@ export class RideMode {
     const h = this.horse;
     if (!h || !this.layer) return;
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.t += dt;
     // input: stick or keys (holding "up" goes faster and faster)
