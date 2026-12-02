@@ -174,7 +174,7 @@ func cell(x: float, z: float) -> int:
 	return grid[j * N + i]
 
 
-func _set(i: int, j: int, v: int) -> void:
+func _setc(i: int, j: int, v: int) -> void:
 	if i >= 0 and j >= 0 and i < N and j < N:
 		grid[j * N + i] = v
 
@@ -330,15 +330,15 @@ func _lots_along(s: Dictionary, rng: RandomNumberGenerator, plaza_ring: bool) ->
 				var dd := rng.randf_range(dr[0], dr[1])
 				if tpos + w > seg_len + 1.5:
 					break
-				var c := a + dv * (tpos + w * 0.5) + nv * side * (hw + dd * 0.5)
-				var face := -nv * side
+				var c: Vector2 = a + dv * (tpos + w * 0.5) + nv * float(side) * (hw + dd * 0.5)
+				var face: Vector2 = -nv * float(side)
 				var yaw := atan2(face.x, face.y)
 				if _lot_fits(c, yaw, w, dd):
 					var dist_c := c.length()
 					var floors := rng.randi_range(int(fl[0]), int(fl[1]))
 					if style == "bloom" and dist_c < plaza + 30.0:
 						floors = int(fl[1])
-					var shop := (s.kind != "ring" or style == "desert") and dist_c < (float(t.ring) if float(t.ring) > 0.0 else 70.0) + 10.0 and rng.randf() < 0.6
+					var shop: bool = (s.kind != "ring" or style == "desert") and dist_c < (float(t.ring) if float(t.ring) > 0.0 else 70.0) + 10.0 and rng.randf() < 0.6
 					if plaza_ring:
 						shop = rng.randf() < 0.75
 					lots.append({"c": c, "yaw": yaw, "w": w, "d": dd, "floors": floors, "shop": shop,
@@ -426,7 +426,7 @@ func _stamp_lot(c: Vector2, yaw: float, w: float, d: float, v: int) -> void:
 		for i in range(int(floor(c.x - r + HALF)), int(ceil(c.x + r + HALF)) + 1):
 			var rel := Vector2(i - HALF + 0.5, j - HALF + 0.5) - c
 			if absf(rel.dot(right)) <= w * 0.5 and absf(rel.dot(fwd)) <= d * 0.5:
-				_set(i, j, v)
+				_setc(i, j, v)
 
 
 # --- props ---------------------------------------------------------------------
@@ -446,7 +446,7 @@ func _place_lamps(rng: RandomNumberGenerator) -> void:
 			var dv := (b - a) / maxf(L, 0.001)
 			var tpos := acc
 			while tpos < L:
-				var p := a + dv * tpos + dv.orthogonal() * side * off
+				var p: Vector2 = a + dv * tpos + dv.orthogonal() * side * off
 				if p.length() > plaza + 4.0 and p.length() < edge + 25.0 and cell(p.x, p.y) == PAVED:
 					lamps.append({"p": p, "yaw": atan2(-dv.orthogonal().x * side, -dv.orthogonal().y * side)})
 				side = -side
@@ -477,7 +477,7 @@ func _place_trees_on_streets(rng: RandomNumberGenerator) -> void:
 		var tpos := 14.0
 		while tpos < L - 6.0:
 			for side in [1.0, -1.0]:
-				var p := a + dv * tpos + dv.orthogonal() * side * off
+				var p: Vector2 = a + dv * tpos + dv.orthogonal() * side * off
 				if p.length() < edge - 2.0 and p.length() > plaza + 6.0 and absf(p.length() - float(t.ring)) > float(t.ring_w) * 0.5 + 5.0:
 					trees.append({"p": p, "kind": kind, "s": rng.randf_range(0.85, 1.15)})
 					_stamp_disc(p, 0.8, PROP)

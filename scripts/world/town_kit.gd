@@ -623,7 +623,7 @@ func _snow_house(w: float, d: float, floors: int, rng: RandomNumberGenerator, ou
 		for i in n:
 			var x := -w * 0.5 + (i + rng.randf()) * w / n
 			var l := rng.randf_range(0.15, 0.5)
-			var z := sz * (d * 0.5 + 0.5)
+			var z: float = sz * (d * 0.5 + 0.5)
 			tri("ice", Vector3(x - 0.05, ye, z), Vector3(x + 0.05, ye, z), Vector3(x, ye - l, z), Color(0.85, 0.92, 1.0))
 	if rng.randf() < 0.9:
 		_chimney("stone", (w * 0.5 - 0.9) * (1.0 if rng.randf() < 0.5 else -1.0), -d * 0.18, H - 0.3, yr + 0.8, Color(0.62, 0.6, 0.6), out)
@@ -637,7 +637,7 @@ func _desert_house(w: float, d: float, floors: int, shop: bool, rng: RandomNumbe
 	var key := "adobe" if rng.randf() < 0.7 else "sandstone"
 	if key == "sandstone":
 		wall = Color(1.0, 0.92, 0.82)
-	var teal := [Color(0.15, 0.55, 0.6), Color(0.2, 0.35, 0.7), Color(0.75, 0.35, 0.2), Color(0.25, 0.5, 0.35)][rng.randi() % 4]
+	var teal: Color = [Color(0.15, 0.55, 0.6), Color(0.2, 0.35, 0.7), Color(0.75, 0.35, 0.2), Color(0.25, 0.5, 0.35)][rng.randi() % 4]
 	_walls(key, w, d, 0.0, H, wall)
 	box("sandstone", Vector3(0, 0.2, 0), Vector3(w + 0.12, 0.4, d + 0.12), Color(0.9, 0.78, 0.62), 0b110011)
 	_flat_top(key, w, d, H, wall)
@@ -675,7 +675,7 @@ func _desert_house(w: float, d: float, floors: int, shop: bool, rng: RandomNumbe
 		var tz := -d * 0.5 + 1.6
 		box(key, Vector3(tx, (top + top + 3.0) * 0.5, tz), Vector3(3.0, 3.0, 3.0), wall, 0b110111)
 		box("sandstone", Vector3(tx, top + 3.05, tz), Vector3(3.3, 0.2, 3.3), Color(0.9, 0.78, 0.62), 0b111111)
-		var dome_col := [Color(0.25, 0.6, 0.65), Color(1, 1, 1), Color(0.95, 0.8, 0.5)][rng.randi() % 3]
+		var dome_col: Color = [Color(0.25, 0.6, 0.65), Color(1, 1, 1), Color(0.95, 0.8, 0.5)][rng.randi() % 3]
 		blob("flat" if dome_col != Color(1, 1, 1) else "plaster", Vector3(tx, top + 3.15, tz), Vector3(1.45, 1.6, 1.45), dome_col, 12, 6, 0.0, 1, Color(0, 0, 0, 0), 0.5)
 		cyl("metal", Vector3(tx, top + 4.7, tz), 0.06, 0.0, 0.8, 6, Color(0.85, 0.7, 0.3))
 
