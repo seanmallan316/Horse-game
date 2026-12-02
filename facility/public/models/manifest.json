@@ -400,7 +400,7 @@
     },
     "duckpond": {
       "file": "duckpond.glb",
-      "tris": 3376,
+      "tris": 3324,
       "w": 3,
       "d": 3,
       "friend": true,

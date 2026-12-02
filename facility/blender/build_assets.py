@@ -36,7 +36,7 @@ PAL = {
     "pink": (0.95, 0.5, 0.62), "yellow": (0.98, 0.82, 0.2), "purple": (0.6, 0.42, 0.85),
     "orange": (0.96, 0.52, 0.18), "blue": (0.25, 0.5, 0.9), "lav": (0.72, 0.66, 0.9),
     "pot": (0.72, 0.36, 0.22), "glass": (0.75, 0.88, 0.95), "black": (0.06, 0.06, 0.07),
-    "lamp": (1.0, 0.85, 0.5),
+    "lamp": (1.0, 0.85, 0.5), "dirt": (0.5, 0.37, 0.24),
 }
 _mats = {}
 
@@ -1291,7 +1291,7 @@ def heart(x, y, z, s=1.0, mat="pink"):
 
 
 def chicken_coop():
-    ground_pad(3.9, 3.9, "sand", 0.04)
+    ground_pad(3.9, 3.9, "dirt", 0.04)
     e = 1.85
     rail_fence([(-e, -e), (e, -e), (e, e), (-e, e), (-e, -e)], "white", "white", h=0.7, rails=2, post_every=0.95, gaps=[(0, -e)])
     hx, hy, base = 0.3, 0.95, 0.45
@@ -1328,7 +1328,7 @@ def chicken_coop():
 
 
 def goat_pen():
-    ground_pad(5.9, 5.9, "sand", 0.04)
+    ground_pad(5.9, 5.9, "dirt", 0.04)
     e = 2.85
     rail_fence([(-e, -e), (e, -e), (e, e), (-e, e), (-e, -e)], "wood", "wood_light", h=1.1, rails=3, post_every=1.43, gaps=[(0, -e)])
     sx, sy = -1.45, 1.75
@@ -1419,7 +1419,7 @@ def duck_pond():
             v.co.y *= sy * k
         bm.to_mesh(me); bm.free()
         ob = _link(me, name); ob.location = (0, 0, z); _finish(ob, mat, 0)
-    ellipse(rx + 0.35, ry + 0.3, 0.03, "sand", "bank")
+    ellipse(rx + 0.35, ry + 0.3, 0.03, "dirt", "bank")
     ellipse(rx, ry, 0.06, "water", "water")
     for k in range(24):
         a = k / 24 * math.tau
