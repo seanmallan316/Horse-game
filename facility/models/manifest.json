@@ -1,0 +1,426 @@
+{
+  "version": 1,
+  "models": {
+    "stable": {
+      "file": "stable.glb",
+      "tris": 16852,
+      "w": 4,
+      "d": 3
+    },
+    "tree_oak": {
+      "file": "tree_oak.glb",
+      "tris": 2620,
+      "prop": true
+    },
+    "arena": {
+      "file": "arena.glb",
+      "tris": 17032,
+      "w": 10,
+      "d": 6
+    },
+    "feedbarn": {
+      "file": "feedbarn.glb",
+      "tris": 13796,
+      "w": 4,
+      "d": 3
+    },
+    "washbay": {
+      "file": "washbay.glb",
+      "tris": 7508,
+      "w": 3,
+      "d": 3
+    },
+    "jumping": {
+      "file": "jumping.glb",
+      "tris": 20472,
+      "w": 12,
+      "d": 8
+    },
+    "dressage": {
+      "file": "dressage.glb",
+      "tris": 24452,
+      "w": 12,
+      "d": 7
+    },
+    "breeding": {
+      "file": "breeding.glb",
+      "tris": 13208,
+      "w": 5,
+      "d": 4
+    },
+    "jump_vertical": {
+      "file": "jump_vertical.glb",
+      "tris": 2644,
+      "prop": true
+    },
+    "jump_oxer": {
+      "file": "jump_oxer.glb",
+      "tris": 4936,
+      "prop": true
+    },
+    "tree_round": {
+      "file": "tree_round.glb",
+      "tris": 380,
+      "prop": true
+    },
+    "tree_pine": {
+      "file": "tree_pine.glb",
+      "tris": 1024,
+      "prop": true
+    },
+    "bush": {
+      "file": "bush.glb",
+      "tris": 460,
+      "prop": true
+    },
+    "hedge": {
+      "file": "hedge.glb",
+      "tris": 328,
+      "prop": true
+    },
+    "flowers": {
+      "file": "flowers.glb",
+      "tris": 2004,
+      "prop": true
+    },
+    "hay_bale": {
+      "file": "hay_bale.glb",
+      "tris": 472,
+      "prop": true
+    },
+    "fence_post_rail": {
+      "file": "fence_post_rail.glb",
+      "tris": 472,
+      "prop": true
+    },
+    "horse": {
+      "file": "horse.glb",
+      "realistic": true,
+      "clipSeconds": {
+        "back": 1.053,
+        "canter": 0.625,
+        "gallop": 0.476,
+        "graze": 3.0,
+        "idle": 4.0,
+        "jump": 1.0,
+        "rear": 2.2,
+        "trot": 0.741,
+        "walk": 1.053
+      },
+      "strideMetres": {
+        "canter": 4.69,
+        "gallop": 6.67,
+        "trot": 3.11,
+        "walk": 1.79
+      },
+      "withers": 1.62,
+      "height": 2.182,
+      "note": "Realistic horse (Equinox Realms rig + HD scan, Sketchfab 'Rigged Mid Poly Horse' by antemeossa CC BY 4.0 + '1801005 - Ping Pong' scan by artylobster CC BY 4.0). Faces +Z. Materials: Coat (grey detail texture, multiply by coat colour), Hair (mane+tail), Eye, Hoof. Bones: Head, Neck_01, Neck_02, Spine_04, Bone (withers/chest), Bone_001 (back), Root (hips), Tail_01..Tail_04, F_Thigh_01_L, F_Thigh_02_L, F_Shin_L, F_Ankle_L, F_Foot_L (and _R, and B_ for hind; hind upper is B_Tigh_02_L). Clips: idle, walk, trot, canter, gallop, back, graze, jump, rear. No mark_*/acc_* nodes."
+    },
+    "person": {
+      "file": "person.glb",
+      "strideMetres": {
+        "walk": 1.3,
+        "carry": 1.0
+      },
+      "clipSeconds": {
+        "idle": 2.5,
+        "walk": 1.0,
+        "carry": 1.0,
+        "brush": 1.2,
+        "ride": 1.0,
+        "wave": 1.0,
+        "cheer": 0.8
+      }
+    },
+    "welcome_sign": {
+      "file": "welcome_sign.glb",
+      "tris": 5800,
+      "prop": true,
+      "decor": true
+    },
+    "trophy": {
+      "file": "trophy.glb",
+      "tris": 1212,
+      "prop": true,
+      "decor": true
+    },
+    "rosette": {
+      "file": "rosette.glb",
+      "tris": 960,
+      "prop": true,
+      "decor": true
+    },
+    "bench": {
+      "file": "bench.glb",
+      "tris": 972,
+      "prop": true,
+      "decor": true
+    },
+    "picnic_table": {
+      "file": "picnic_table.glb",
+      "tris": 1444,
+      "prop": true,
+      "decor": true
+    },
+    "wheelbarrow": {
+      "file": "wheelbarrow.glb",
+      "tris": 856,
+      "prop": true,
+      "decor": true
+    },
+    "water_trough": {
+      "file": "water_trough.glb",
+      "tris": 432,
+      "prop": true,
+      "decor": true
+    },
+    "mailbox": {
+      "file": "mailbox.glb",
+      "tris": 512,
+      "prop": true,
+      "decor": true
+    },
+    "pond": {
+      "file": "pond.glb",
+      "tris": 1786,
+      "prop": true,
+      "decor": true
+    },
+    "windmill": {
+      "file": "windmill.glb",
+      "tris": 2424,
+      "prop": true,
+      "decor": true,
+      "note": "node 'spin' rotates about its local Z (glTF) to turn the blades"
+    },
+    "rocks": {
+      "file": "rocks.glb",
+      "tris": 100,
+      "prop": true,
+      "decor": true
+    },
+    "mushrooms": {
+      "file": "mushrooms.glb",
+      "tris": 1800,
+      "prop": true,
+      "decor": true
+    },
+    "lamp_post": {
+      "file": "lamp_post.glb",
+      "tris": 812,
+      "prop": true,
+      "decor": true
+    },
+    "bunting": {
+      "file": "bunting.glb",
+      "tris": 592,
+      "prop": true,
+      "decor": true
+    },
+    "dog": {
+      "file": "dog.glb",
+      "tris": 892,
+      "prop": true,
+      "decor": true
+    },
+    "cat": {
+      "file": "cat.glb",
+      "tris": 324,
+      "prop": true,
+      "decor": true
+    },
+    "butterfly": {
+      "file": "butterfly.glb",
+      "tris": 100,
+      "prop": true,
+      "decor": true
+    },
+    "bird": {
+      "file": "bird.glb",
+      "tris": 280,
+      "prop": true,
+      "decor": true
+    },
+    "pumpkin_patch": {
+      "file": "pumpkin_patch.glb",
+      "tris": 2080,
+      "prop": true,
+      "decor": true
+    },
+    "horse_trailer": {
+      "file": "horse_trailer.glb",
+      "tris": 6692,
+      "prop": true,
+      "decor": true
+    },
+    "grandstand": {
+      "file": "grandstand.glb",
+      "tris": 3192,
+      "prop": true,
+      "decor": true
+    },
+    "podium": {
+      "file": "podium.glb",
+      "tris": 1596,
+      "prop": true,
+      "decor": true
+    },
+    "carrot": {
+      "file": "carrot.glb",
+      "tris": 464,
+      "prop": true,
+      "decor": true
+    },
+    "apple": {
+      "file": "apple.glb",
+      "tris": 360,
+      "prop": true,
+      "decor": true
+    },
+    "brush": {
+      "file": "brush.glb",
+      "tris": 504,
+      "prop": true,
+      "decor": true
+    },
+    "horseshoe": {
+      "file": "horseshoe.glb",
+      "tris": 1700,
+      "prop": true,
+      "decor": true
+    },
+    "chicken": {
+      "file": "chicken.glb",
+      "animal": true,
+      "clipSeconds": {
+        "idle": 2.4,
+        "walk": 0.5,
+        "peck": 1.2
+      },
+      "strideMetres": {
+        "walk": 0.22
+      },
+      "height": 0.47
+    },
+    "goat": {
+      "file": "goat.glb",
+      "animal": true,
+      "clipSeconds": {
+        "idle": 3.0,
+        "walk": 0.9,
+        "hop": 0.9
+      },
+      "strideMetres": {
+        "walk": 0.62
+      },
+      "height": 1.0
+    },
+    "bunny": {
+      "file": "bunny.glb",
+      "animal": true,
+      "clipSeconds": {
+        "idle": 2.0,
+        "hop": 0.55
+      },
+      "strideMetres": {
+        "hop": 0.35
+      },
+      "height": 0.34
+    },
+    "duck": {
+      "file": "duck.glb",
+      "animal": true,
+      "clipSeconds": {
+        "idle": 3.0,
+        "walk": 0.55,
+        "swim": 3.0
+      },
+      "strideMetres": {
+        "walk": 0.18,
+        "swim": 0.3
+      },
+      "height": 0.38,
+      "waterline": 0.09,
+      "note": "swim: place the root about 0.09 m below the water surface"
+    },
+    "coop": {
+      "file": "coop.glb",
+      "tris": 10452,
+      "w": 2,
+      "d": 2,
+      "friend": true,
+      "doorway": [
+        -0.15,
+        0.7
+      ],
+      "note": "henhouse at x 0.3 z -0.95 (game coords), raised 0.45; doorway = foot of the ramp"
+    },
+    "goatpen": {
+      "file": "goatpen.glb",
+      "tris": 12360,
+      "w": 3,
+      "d": 3,
+      "friend": true,
+      "perches": [
+        [
+          1.25,
+          -1.56,
+          0.84
+        ],
+        [
+          1.25,
+          -1.8,
+          0.44
+        ],
+        [
+          1.25,
+          -1.33,
+          0.44
+        ],
+        [
+          1.4,
+          0.9,
+          0.64
+        ],
+        [
+          -1.55,
+          1.3,
+          0.45
+        ]
+      ],
+      "note": "perches are [x, z, top y] in game coords for goats to climb; shed door at x -1.25 z -1.0"
+    },
+    "hutch": {
+      "file": "hutch.glb",
+      "tris": 11316,
+      "w": 2,
+      "d": 2,
+      "friend": true,
+      "doorway": [
+        -0.55,
+        0.3
+      ],
+      "note": "hutch raised 0.45 at z -1.05; doorway = foot of the ramp; log tunnel at x -1.0 z 0.95"
+    },
+    "duckpond": {
+      "file": "duckpond.glb",
+      "tris": 3324,
+      "w": 3,
+      "d": 3,
+      "friend": true,
+      "water": {
+        "y": 0.06,
+        "rx": 2.4,
+        "rz": 2.0,
+        "cx": 0,
+        "cz": 0
+      },
+      "duckHouse": [
+        1.15,
+        -0.85
+      ],
+      "note": "keep ducks out of the duck house square (x 0.7..1.6, z -1.25..-0.45) when swimming"
+    }
+  }
+}
