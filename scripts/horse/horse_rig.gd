@@ -97,7 +97,8 @@ func build() -> void:
 		bone[clean] = i
 	_capture_base_pose()
 	_compute_axes()
-	_neutralize()
+	if not hd:
+		_neutralize()   # the HD model's rest pose already is its natural stance
 	_compute_frame()
 	_setup_materials()
 	_setup_animation()

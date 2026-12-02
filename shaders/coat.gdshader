@@ -40,6 +40,8 @@ uniform vec3 mud_color : source_color = vec3(0.16, 0.11, 0.07);
 // HD scan body: photographed shading + baked normal map; COLOR.r = mane/tail
 // hair, COLOR.g = eye
 uniform float hd = 0.0;
+uniform float hoof_front = 0.055;   // HD coronet heights (rest, metres)
+uniform float hoof_hind = 0.085;
 uniform sampler2D hd_normal : hint_normal, filter_linear_mipmap;
 uniform vec3 hair_color : source_color = vec3(0.02, 0.015, 0.012);
 
@@ -271,8 +273,17 @@ void fragment() {
 
 	// hoof walls: dark horn with fine vertical growth lines and a waxy sheen
 	float hoof = 1.0 - smoothstep(0.08 + leg_offset * 0.6, 0.13 + leg_offset * 0.6, p.y);
+	if (hd > 0.5) {
+		// the scan's coronet band: lower on the fore hooves than the hind
+		hoof = vcol.b;   // baked: the vertices bound rigidly to the hoof bones
+	}
 	float growth = 0.85 + 0.15 * vnoise(vec3(atan(p.x, p.z) * 40.0, p.y * 4.0, 0.0));
-	col = mix(col, vec3(0.035, 0.03, 0.028) * growth * (1.0 + sock * 2.5), hoof);
+	// horn: dark slate under dark legs; under a white sock, pale amber horn
+	// with darker growth stripes (never paper white)
+	vec3 horn_dark = vec3(0.035, 0.03, 0.028) * growth;
+	float stripe = smoothstep(0.35, 0.65, vnoise(vec3(atan(p.x, p.z) * 9.0, p.y * 2.0, seed)));
+	vec3 horn_pale = mix(vec3(0.19, 0.15, 0.095), vec3(0.07, 0.06, 0.05), stripe * 0.65) * growth;
+	col = mix(col, mix(horn_dark, horn_pale, clamp(sock, 0.0, 1.0)), hoof);
 	// real coats are never one flat colour: soft tonal drifts, lighter hair on
 	// the barrel and flank, darker along the topline and down the legs
 	float drift = fbm(p * 2.3 + 7.0);

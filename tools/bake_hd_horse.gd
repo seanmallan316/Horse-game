@@ -96,6 +96,9 @@ func _initialize() -> void:
 	var old_s := _samples(old.pos, old.idx, 60000, old.kind, 0)
 	var scan_s := _samples(scan.pos, scan.idx, 80000, PackedInt32Array(), -1)
 	var newP := _refit(P, old_s, scan_s)
+	var legs := _fit_lower_legs(newP, scan, scan_s)
+	if OS.has_environment("BAKE_LEGS"):
+		_leg_report(newP, scan)
 
 	# new neutral globals: same rotations, new origins -> new local positions
 	var inv_m := to_m.affine_inverse()
@@ -114,6 +117,11 @@ func _initialize() -> void:
 	var rest_rot: Array[Quaternion] = []
 	for i in n:
 		rest_rot.append(rest_local[i].basis.get_rotation_quaternion())
+	# the HD rest pose IS the scan's standing pose: rest rotations = neutral
+	# rotations, so the skin binds exactly and nothing re-bends the legs later
+	rest_rot = []
+	for i in n:
+		rest_rot.append(base_local[i])
 	var G2 := _globals(rest_rot, new_pos)
 
 	# --- transfer weights from the old meshes posed on the refitted bones
@@ -122,6 +130,8 @@ func _initialize() -> void:
 	_geometric_weights(scan, w, newP)
 	_fix_hair(scan, w, newP)
 	_smooth_weights(scan, w, 3)
+	_weld_weights(scan, w)
+	_rigid_hooves(scan, w, legs)
 	_weld_weights(scan, w)
 	print("BAKE weights done ", Time.get_ticks_msec() - t0, " ms")
 
@@ -597,6 +607,202 @@ func _refit(P: Array, old_s: Dictionary, scan_s: Dictionary) -> Array:
 	return newP
 
 
+## Finds each leg's real fetlock and coronet on the scan by following the leg
+## up from its hoof and reading its front-to-back depth, then moves the
+## Ankle (fetlock), Foot (coronet) and Foot_end (toe) joints there.
+## Returns per-leg data used for rigid hoof weights.
+func _fit_lower_legs(P: Array, scan: Dictionary, dense: Dictionary) -> Array:
+	var sp: PackedVector3Array = dense.p   # area samples: even density on thin legs
+	var found := {}   # "F_.L" -> {path, cor, fet, ok}
+	for side in [".L", ".R"]:
+		for front in [true, false]:
+			var pre: String = "F_" if front else "B_"
+			var foot_n: String = pre + "Foot" + side
+			if not bone.has(foot_n):
+				continue
+			var guess: Vector3 = P[bone[foot_n]]
+			var c := Vector2(guess.x, guess.z)
+			var acc := Vector2.ZERO
+			var cnt := 0
+			for q in sp:
+				if q.y < 0.03 and Vector2(q.x, q.z).distance_to(c) < 0.22 and signf(q.x) == signf(guess.x):
+					acc += Vector2(q.x, q.z)
+					cnt += 1
+			if cnt < 5:
+				continue
+			c = acc / cnt
+			var path := []
+			for k in 46:
+				var y := 0.015 + k * 0.01
+				var pts := []
+				for q in sp:
+					if absf(q.y - y) < 0.01 and Vector2(q.x, q.z).distance_to(c) < 0.09:
+						pts.append(q)
+				if pts.size() < 4:
+					continue
+				var cc := Vector2.ZERO
+				var zs := PackedFloat32Array()
+				for q in pts:
+					cc += Vector2(q.x, q.z)
+					zs.append(q.z)
+				zs.sort()
+				# robust depth: 5th..95th percentile, ignores stray samples
+				var dpt := zs[int(zs.size() * 0.95) - 1] - zs[int(zs.size() * 0.05)]
+				c = c.lerp(cc / pts.size(), 0.6)
+				path.append([y, c, dpt])
+			if path.size() < 20:
+				continue
+			var base_d := 0.0
+			for e in path.slice(0, 3):
+				base_d += e[2] / 3.0
+			var cor := -1.0
+			for e in path:
+				if e[0] > 0.06 and e[2] < base_d * 0.8:
+					cor = e[0]
+					break
+			var fet := -1.0
+			var best := -1.0
+			for e in path:
+				if cor > 0.0 and e[0] > cor + 0.07 and e[0] < cor + 0.22 and e[2] > best:
+					best = e[2]
+					fet = e[0]
+			var ok := cor > 0.06 and cor < 0.15 and fet > 0.15 and fet < 0.34
+			found[pre + side] = {"path": path, "cor": cor, "fet": fet, "ok": ok}
+			print("BAKE lower leg %s%s coronet=%.3f fetlock=%.3f ok=%s" % [pre, side, cor, fet, ok])
+	# symmetric anatomy: each pair takes the heights of its cleanly measured side,
+	# a missing leg mirrors its partner's path
+	var defaults := {"F_": [0.095, 0.21], "B_": [0.1, 0.25]}
+	var out := []
+	for pre in ["F_", "B_"]:
+		var hts: Array = defaults[pre]
+		for side in [".L", ".R"]:
+			if found.has(pre + side) and found[pre + side].ok:
+				hts = [found[pre + side].cor, found[pre + side].fet]
+				break
+		for side in [".L", ".R"]:
+			var other := ".R" if side == ".L" else ".L"
+			var path: Array
+			if found.has(pre + side):
+				path = found[pre + side].path
+			elif found.has(pre + other):
+				path = []
+				for e in found[pre + other].path:
+					path.append([e[0], Vector2(-(e[1] as Vector2).x, (e[1] as Vector2).y), e[2]])
+			else:
+				continue
+			var foot_n: String = pre + "Foot" + side
+			var ankle_n: String = pre + "Ankle" + side
+			var shin_n: String = pre + "Shin" + side
+			var end_n: String = pre + "Foot" + side + "_end"
+			if not bone.has(end_n):
+				end_n = pre + "Foot_end" + side
+			var at := func(y: float) -> Vector2:
+				var r: Vector2 = path[0][1]
+				for e in path:
+					if e[0] <= y:
+						r = e[1]
+				return r
+			var cor: float = hts[0]
+			var fet: float = hts[1]
+			var cf: Vector2 = at.call(cor)
+			var fa: Vector2 = at.call(fet)
+			P[bone[foot_n]] = Vector3(cf.x, cor, cf.y)
+			P[bone[ankle_n]] = Vector3(fa.x, fet, fa.y)
+			if bone.has(end_n):
+				var base: Vector2 = path[0][1]
+				var toe := Vector3(base.x, 0.01, base.y)
+				for q in sp:
+					if q.y < 0.03 and Vector2(q.x, q.z).distance_to(base) < 0.12 and q.z < toe.z:
+						toe = Vector3(base.x, 0.01, q.z)
+				P[bone[end_n]] = toe
+			print("BAKE   set %s%s coronet=%.3f fetlock=%.3f" % [pre, side, cor, fet])
+			out.append({"foot": bone[foot_n], "ankle": bone[ankle_n], "shin": bone[shin_n], "cor": cor, "fet": fet, "path": path})
+	return out
+
+
+## Hooves are rigid horn: every hoof vertex follows only its hoof bone; the
+## pastern follows the pastern bone; short soft blends at coronet and fetlock.
+func _rigid_hooves(scan: Dictionary, w: Dictionary, legs: Array) -> void:
+	var sp: PackedVector3Array = scan.pos
+	var n_set := 0
+	var hoof := PackedFloat32Array()
+	hoof.resize(sp.size())
+	for i in sp.size():
+		var q := sp[i]
+		if q.y > 0.62:
+			continue
+		var best := -1
+		var bd := 0.11
+		for li in legs.size():
+			var L: Dictionary = legs[li]
+			if q.y > float(L.fet) + 0.09:
+				continue
+			var cxz: Vector2 = L.path[0][1]
+			for e in L.path:
+				if e[0] <= q.y:
+					cxz = e[1]
+			var d := Vector2(q.x, q.z).distance_to(cxz)
+			if d < bd:
+				bd = d
+				best = li
+		if best < 0:
+			continue
+		var L2: Dictionary = legs[best]
+		var cor: float = L2.cor
+		var fet: float = L2.fet
+		var y := q.y
+		var d2 := {}
+		hoof[i] = 1.0 - smoothstep(cor - 0.008, cor + 0.004, y)
+		if y <= cor - 0.005:
+			d2[L2.foot] = 1.0
+		elif y < cor + 0.025:
+			var t := smoothstep(cor - 0.005, cor + 0.025, y)
+			d2[L2.foot] = 1.0 - t
+			d2[L2.ankle] = t
+		elif y < fet - 0.03:
+			d2[L2.ankle] = 1.0
+		elif y < fet + 0.03:
+			var t2 := smoothstep(fet - 0.03, fet + 0.03, y)
+			d2[L2.ankle] = 1.0 - t2
+			d2[L2.shin] = t2
+		else:
+			# just above the fetlock: fold into the cannon, keep a little of the old
+			var old: Dictionary = w.w[i]
+			var k := smoothstep(fet + 0.03, fet + 0.09, y)
+			d2[L2.shin] = 1.0 - k
+			for b in old.keys():
+				d2[b] = d2.get(b, 0.0) + float(old[b]) * k
+		w.w[i] = d2
+		n_set += 1
+	w.hoof = hoof
+	print("BAKE rigid hooves: ", n_set, " lower-leg verts")
+
+
+## Debug: joint heights of each leg vs the scan's leg width profile.
+func _leg_report(P: Array, scan: Dictionary) -> void:
+	for side in [".L"]:
+		for front in [true, false]:
+			var ch: Array = (["F_Shin", "F_Ankle", "F_Foot", "F_Foot_end"] if front else ["B_Shin", "B_Ankle", "B_Foot", "B_Foot_end"])
+			var line := "BAKE leg %s%s joints:" % ["F" if front else "B", side]
+			for nm in ch:
+				if bone.has(nm + side):
+					line += " %s=%.3f" % [nm, (P[bone[nm + side]] as Vector3).y]
+			print(line)
+			var foot: Vector3 = P[bone[ch[2] + side]]
+			var prof := "BAKE   width:"
+			for k in 16:
+				var y := 0.02 + k * 0.03
+				var xs := []
+				for q in (scan.pos as PackedVector3Array):
+					if absf(q.y - y) < 0.012 and Vector2(q.x - foot.x, q.z - foot.z).length() < 0.16:
+						xs.append(q.z)
+				var w := 0.0
+				if xs.size() > 3:
+					w = (xs.max() - xs.min())
+				prof += " %.2f:%.3f" % [y, w]
+			print(prof)
+
+
 ## For each scan vertex: bone weights from the nearest old vertices (posed on the
 ## refitted skeleton), and a kind mask (mane/tail hair, eye).
 func _transfer(scan: Dictionary, old: Dictionary, kinds: PackedInt32Array) -> Dictionary:
@@ -921,7 +1127,7 @@ func _build_mesh(scan: Dictionary, w: Dictionary, N2: Array, G2: Array) -> Dicti
 			else:
 				bones_a.append(0)
 				weights_a.append(0.0)
-		cols.append(Color(kind[i * 2], kind[i * 2 + 1], 0.0, 1.0))
+		cols.append(Color(kind[i * 2], kind[i * 2 + 1], (w.hoof as PackedFloat32Array)[i] if w.has("hoof") else 0.0, 1.0))
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts

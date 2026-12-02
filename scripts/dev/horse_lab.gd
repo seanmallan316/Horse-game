@@ -75,6 +75,9 @@ func _ready() -> void:
 	elif view == "close":
 		cam.position = Vector3(2.3, 1.45, -0.6)
 		cam.look_at(Vector3(0, 1.25, -0.45))
+	elif view == "legs":
+		cam.position = Vector3(2.6, 0.45, -0.2)
+		cam.look_at(Vector3(0, 0.35, -0.2))
 	elif view == "head":
 		cam.position = Vector3(1.3, 1.75, -2.0)
 		cam.look_at(Vector3(0, 1.55, -1.15))
