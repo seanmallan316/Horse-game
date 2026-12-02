@@ -24,6 +24,7 @@ const TRAITS := {
 	"Fire-Hearted": "Gains speed as stamina runs low.",
 	"Pathfinder": "Spots hidden things: lore glows from further away.",
 	"Skyborn": "Flies. Nothing else is like it.",
+	"Crystalstep": "Flies on crystal wings, and whatever its hooves touch turns to crystal.",
 }
 
 
@@ -90,9 +91,22 @@ static func crystal_horse() -> Dictionary:
 		"stats": {"speed": 19.0, "accel": 7.0, "stamina": 200.0, "jump": 2.2, "handling": 1.25}}
 
 
+## Prismara, the Crystal Featherwing.
+static func featherwing_horse() -> Dictionary:
+	return {"template": "prismara", "name": "Prismara", "rarity": "mythic", "origin": "", "trait": "Crystalstep",
+		"coat": "crystal featherwing",
+		"look": {"featherwing": true, "pattern": 12, "pattern_amount": 1.0, "pattern_scale": 1.0,
+			"base": Color(0.5, 0.46, 0.58), "points": Color(0.4, 0.36, 0.5), "mane": Color(0.4, 0.18, 0.82),
+			"pattern_color": Color(0.35, 0.92, 0.88), "glow_color": Color(0.5, 0.72, 1.0), "glow": 0.35, "gloss": 0.7,
+			"socks": Vector4.ZERO, "blaze": 0.0},
+		"stats": {"speed": 18.5, "accel": 6.8, "stamina": 190.0, "jump": 2.2, "handling": 1.2}}
+
+
 static func template(id: String) -> Dictionary:
 	if id == "aurelith":
 		return crystal_horse()
+	if id == "prismara":
+		return featherwing_horse()
 	for t in templates():
 		if t.template == id:
 			return t

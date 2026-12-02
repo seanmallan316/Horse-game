@@ -2,3 +2,5 @@ Sound effects, ambience loops and music: generated with ElevenLabs
 (Sound Effects v3 and Music v2.5) on the project owner's account, then
 mastered for the game by tools/audio/master_sfx.py (trimmed to the transient,
 seamless loops, loudness-matched, OGG for long sounds).
+
+crystal_grow_1..3.wav — generated with ElevenLabs Sound Effects (text-to-sound v3), trimmed and loudness-mastered for Prismara.

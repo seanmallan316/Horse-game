@@ -21,6 +21,8 @@ var data: Dictionary = {}
 var stats: Dictionary = {}
 var trait_name := ""
 var can_fly := false
+var crystal_touch := false     # Prismara: whatever her hooves touch turns to crystal
+var _still_stamp := 0.0
 
 ## Commands written by the brain every tick.
 var cmd := {
@@ -94,7 +96,8 @@ func _ready() -> void:
 func set_horse(h: Dictionary) -> void:
 	data = h
 	trait_name = h.get("trait", "")
-	can_fly = trait_name == "Skyborn"
+	can_fly = trait_name in ["Skyborn", "Crystalstep"]
+	crystal_touch = trait_name == "Crystalstep"
 	recompute_stats()
 	stamina = stats.stamina
 	if rig == null:
@@ -133,6 +136,7 @@ func top_speed_for(g: int) -> float:
 
 
 func _physics_process(delta: float) -> void:
+	_crystal_stand(delta)
 	_tick_buffs(delta)
 	_tick_condition(delta)
 	if brain and brain.has_method("think"):
@@ -429,6 +433,21 @@ func _tick_buffs(delta: float) -> void:
 func _on_rig_footstep(_leg: int, pos: Vector3, strength: float) -> void:
 	surface = WorldGen.surface_at(global_position)
 	footfall.emit(surface, pos, strength)
+	if crystal_touch and Game.main and Game.main.crystal_field and not flying:
+		Game.main.crystal_field.stamp(pos, strength, surface)
+
+
+## Standing still, Prismara's hooves crystallise the ground under them too.
+func _crystal_stand(delta: float) -> void:
+	if not crystal_touch or flying or absf(speed) > 0.3 or Game.main == null or Game.main.crystal_field == null:
+		return
+	_still_stamp -= delta
+	if _still_stamp > 0.0:
+		return
+	_still_stamp = 2.5
+	for fb in HorseRig.FEET:
+		var p := rig.bone_world(fb).origin
+		Game.main.crystal_field.stamp(p, 0.55, surface)
 
 
 func forward() -> Vector3:

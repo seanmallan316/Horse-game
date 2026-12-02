@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/land_common.gdshaderinc"
+#include "res://shaders/crystal_ground.gdshaderinc"
 
 uniform sampler2D wind_noise : filter_linear_mipmap, repeat_enable;
 uniform vec2 wind_dir = vec2(0.82, 0.57);
@@ -14,6 +15,7 @@ uniform float wet = 0.0;
 varying float v_h;
 varying vec3 v_col;
 varying vec3 wpos_g;
+varying float v_crys;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
@@ -26,7 +28,10 @@ void vertex() {
 	vec2 wuv = root.xz * 0.012 - wind_dir * TIME * 0.075;
 	float gust = texture(wind_noise, wuv).r;
 	float flutter = sin(TIME * 2.6 + root.x * 0.41 + root.z * 0.29 + INSTANCE_CUSTOM.x * 6.283) * 0.10;
-	float bend = (gust * 1.25 - 0.25 + flutter) * wind_strength;
+	float crys = crystal_at(root.xz);
+	v_crys = crys;
+	// crystal blades no longer bend in the wind
+	float bend = (gust * 1.25 - 0.25 + flutter) * wind_strength * (1.0 - crys);
 	vec3 offs = vec3(wind_dir.x, 0.0, wind_dir.y) * bend * h * h * 0.5;
 	offs.y -= abs(bend) * h * h * 0.12;
 
@@ -57,6 +62,13 @@ void fragment() {
 #endif
 	ROUGHNESS = mix(0.82, 0.35, wet);
 	SPECULAR = mix(0.18, 0.5, wet);
+	if (v_crys > 0.01) {
+		vec3 cc = crystal_color(wpos_g, NORMAL, VIEW, crystal_now);
+		ALBEDO = mix(ALBEDO, cc * 0.5, v_crys);
+		EMISSION = cc * v_crys * (0.25 + 0.75 * v_h * v_h);
+		ROUGHNESS = mix(ROUGHNESS, 0.06, v_crys);
+		SPECULAR = mix(SPECULAR, 0.9, v_crys);
+	}
 	AO = mix(0.45, 1.0, v_h);
 	AO_LIGHT_AFFECT = 0.4;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY

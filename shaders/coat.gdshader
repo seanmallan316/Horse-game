@@ -44,6 +44,7 @@ uniform float hoof_front = 0.055;   // HD coronet heights (rest, metres)
 uniform float hoof_hind = 0.085;
 uniform sampler2D hd_normal : hint_normal, filter_linear_mipmap;
 uniform vec3 hair_color : source_color = vec3(0.02, 0.015, 0.012);
+uniform float fw_plates = 1.0;   // 0 when Prismara wears her modelled crystal armor
 
 varying vec3 rp;
 varying vec4 vcol;
@@ -151,6 +152,8 @@ void fragment() {
 	col = mix(col, points, max(leg, muzzle * 0.8));
 
 	vec3 emit = vec3(0.0);
+	float glassy = 0.0;      // crystal surfaces (Prismara): glossy, emissive
+	float fw_relief = 0.0;
 	float ps = pattern_scale;
 
 	if (pattern == 1) {
@@ -220,6 +223,56 @@ void fragment() {
 		float tw = 0.5 + 0.5 * sin(TIME * 3.0 + hash31(floor(p * 90.0)) * 40.0);
 		col = mix(col, pattern_color, star);
 		emit += glow_color * star * tw * (0.5 + glow * 3.0);
+	} else if (pattern == 12) {
+		// Prismara, the Crystal Featherwing
+		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+		// lavender-grey hide with faint marbled veins
+		float vein = 1.0 - smoothstep(0.0, 0.035, abs(fbm(p * 6.0 + seed) - 0.5));
+		col = mix(col, col * vec3(0.78, 0.8, 1.0), vein * 0.6 * fw_plates);
+		// crystal scale plates: barrel, back and quarters, ragged edge toward
+		// the belly, shoulder front and legs
+		float region = smoothstep(0.82, 1.0, p.y) * smoothstep(-0.55, -0.32, p.z) * (1.0 - leg);
+		region *= smoothstep(0.42, 0.6, region * 0.75 + fbm(p * 2.2 + 4.0) * 0.5);
+		vec3 sp = p * vec3(6.0, 7.5, 6.0) * ps;
+		vec2 sc = worley(sp);
+		float seam = smoothstep(0.0, 0.075, sc.y - sc.x);
+		float plate = region * seam * fw_plates;
+		// under the modelled armor: deep indigo glass in the gaps between plates
+		col = mix(col, vec3(0.07, 0.06, 0.2), region * (1.0 - fw_plates));
+		emit += vec3(0.1, 0.12, 0.45) * region * (1.0 - fw_plates) * 0.25;
+		float cid = hash31(floor(sp + 0.5));
+		vec3 ir = mix(vec3(0.22, 0.42, 1.0), vec3(0.56, 0.3, 0.98), cid);
+		ir = mix(ir, pattern_color, fres * 0.85 + 0.15 * sin(TIME * 0.6 + cid * 9.0));
+		col = mix(col, ir * 0.5, plate);
+		col = mix(col, col * 0.45, region * (1.0 - seam) * fw_plates);             // dark grooves between plates
+		float core = pow(clamp(1.0 - sc.x, 0.0, 1.0), 5.0);
+		emit += ir * plate * (0.12 + 0.7 * core) * (0.7 + glow);
+		glassy = max(glassy, plate);
+		fw_relief += plate * clamp(1.0 - sc.x * 0.9, 0.0, 1.0) * 0.016;
+		// neck: bold diagonal stripes of purple and teal glass
+		float neck = smoothstep(-0.42, -0.62, p.z) * (1.0 - smoothstep(-1.28, -1.18, p.z * 1.0 + 0.0) * 0.0)
+			* smoothstep(-1.3, -1.12, p.z) * smoothstep(1.15, 1.32, p.y);
+		float st = sin((p.y * 8.0 - p.z * 5.5) * ps + fbm(p * 3.0) * 1.2 * fw_plates);
+		float band = smoothstep(0.1, 0.45, st) * neck * (0.75 + 0.25 * fw_plates);
+		vec3 scol = mix(vec3(0.42, 0.2, 0.75), pattern_color * 0.7, step(0.0, sin((p.y * 5.5 - p.z * 3.5) * ps)));
+		col = mix(col, scol * 0.75, band);
+		emit += scol * band * (0.35 + fres * 0.6) * (0.7 + glow);
+		glassy = max(glassy, band);
+		// face: small crystal plates round the eyes, a diamond on the forehead
+		float face = smoothstep(0.02, 0.12, th) * (1.0 - smoothstep(0.5, 0.65, th));
+		float near_eye = face * (1.0 - smoothstep(0.1, 0.2, abs(abs(p.x) - 0.09)));
+		vec2 fc = worley(p * 26.0);
+		float fplate = near_eye * smoothstep(0.0, 0.08, fc.y - fc.x) * step(0.35, fbm(p * 9.0)) * fw_plates;
+		col = mix(col, ir * 0.5, fplate);
+		emit += ir * fplate * 0.35;
+		glassy = max(glassy, fplate);
+		vec3 hd2 = nose_pos - head_pos;
+		vec3 fh = head_pos + hd2 * 0.22;
+		float dia = abs(p.x - fh.x) * 18.0 + abs(dot(p - fh, normalize(hd2))) * 12.0;
+		float gem = 1.0 - smoothstep(0.8, 1.0, dia);
+		col = mix(col, vec3(0.6, 0.4, 1.0) * 0.6, gem);
+		emit += vec3(0.65, 0.45, 1.0) * gem * (0.8 + 0.4 * sin(TIME * 1.7));
+		glassy = max(glassy, gem);
 	} else if (pattern == 11) {
 		// storm: bold diagonal stripes like windswept cloud
 		float s = sin((p.z * 7.0 + p.y * 4.0 + fbm(p * 2.0) * 3.0) * ps);
@@ -265,7 +318,7 @@ void fragment() {
 	float det = dot(dpdx, r1);
 	// muscle relief: anatomical muscle groups plus the painted texture shading
 	float mh = muscle_count > 0 ? muscle_height(p) : 0.0;
-	float relief = (lum * 0.018 * (1.0 - hd * 0.8) + mh * 0.11 * muscle_strength) * (1.0 - leg * 0.7) + grain * 0.0018 * fade;
+	float relief = fw_relief + (lum * 0.018 * (1.0 - hd * 0.8) + mh * 0.11 * muscle_strength) * (1.0 - leg * 0.7) + grain * 0.0018 * fade;
 	// grooves between muscles sit a touch darker, bellies catch light
 	col *= mix(0.8, 1.08, smoothstep(0.05, 0.6, mh));
 	vec3 grad = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2);
@@ -297,8 +350,23 @@ void fragment() {
 	float eye = vcol.g * hd;
 	if (hd > 0.5) {
 		// mane and tail: the horse's own hair colour, with the scan's strands
-		col = mix(col, hair_color * clamp(pow(lum / 0.08, 0.9), 0.5, 1.8), hair);
+		vec3 hc = hair_color;
+		if (pattern == 12) {
+			// violet-to-teal iridescent hair with a soft inner light
+			float hfr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+			hc = mix(hair_color, pattern_color * 0.8, smoothstep(0.35, 0.75, fbm(p * 2.6 + seed)) * 0.7 + hfr * 0.3);
+			emit += hc * hair * 0.1;
+			glassy = max(glassy, hair * 0.35);
+			// crystal hooves
+			col = mix(col, vec3(0.3, 0.42, 0.95) * 0.5, vcol.b);
+			emit += mix(vec3(0.35, 0.55, 1.0), pattern_color, hfr) * vcol.b * 0.5;
+			glassy = max(glassy, vcol.b);
+		}
+		col = mix(col, hc * clamp(pow(lum / 0.08, 0.9), 0.5, 1.8), hair);
 		col = mix(col, vec3(0.012, 0.009, 0.008), eye);
+		if (pattern == 12) {
+			emit += vec3(0.85, 0.8, 1.0) * eye * 2.2;   // glowing eyes
+		}
 		NORMAL_MAP = texture(hd_normal, UV).rgb;
 		NORMAL_MAP_DEPTH = 1.0;
 	}
@@ -308,8 +376,10 @@ void fragment() {
 	float sheen = mix(mix(0.74, 0.6, gloss), 0.42, hoof);
 	ROUGHNESS = clamp(mix(sheen + (1.0 - grain) * 0.1, 0.3, soak) + mud_mask * 0.3, 0.0, 1.0);
 	SPECULAR = mix(0.2, 0.5, soak);
+	ROUGHNESS = mix(ROUGHNESS, 0.08, glassy);
+	SPECULAR = mix(SPECULAR, 0.85, glassy);
 	if (hd > 0.5) {
-		ROUGHNESS = mix(mix(ROUGHNESS, 0.5, hair), 0.04, eye);
+		ROUGHNESS = mix(mix(ROUGHNESS, 0.5, hair * (1.0 - glassy)), 0.04, eye);
 		SPECULAR = mix(SPECULAR, 0.9, eye);
 	}
 	RIM = 0.18;

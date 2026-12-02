@@ -16,10 +16,15 @@ uniform float sway = 0.12;
 uniform float fade_end = 0.0;    // > 0: shrink away before this distance
 uniform vec3 tint = vec3(1.0);
 uniform float wet = 0.0;
+#include "res://shaders/crystal_ground.gdshaderinc"
+varying float v_crys;
+varying vec3 v_root;
 
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	float w = COLOR.a;
+	v_root = root;
+	v_crys = crystal_at(root.xz);
+	float w = COLOR.a * (1.0 - v_crys);
 	float gust = texture(wind_noise, root.xz * 0.012 - wind_dir * TIME * 0.075).r;
 	float flutter = sin(TIME * 2.2 + root.x * 0.5 + root.z * 0.37 + VERTEX.x * 3.0) * 0.25;
 	vec3 wdir_local = (inverse(MODEL_MATRIX) * vec4(wind_dir.x, 0.0, wind_dir.y, 0.0)).xyz;
@@ -52,6 +57,13 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.3;
 	ROUGHNESS = mix(arm.g, 0.3, wet);
 	SPECULAR = 0.35;
+	if (v_crys > 0.01) {
+		vec3 cc = crystal_color(v_root + vec3(UV, 0.0), NORMAL, VIEW, crystal_now);
+		ALBEDO = mix(ALBEDO, cc * 0.5, v_crys);
+		EMISSION = cc * v_crys * 0.45;
+		ROUGHNESS = mix(ROUGHNESS, 0.06, v_crys);
+		SPECULAR = mix(SPECULAR, 0.9, v_crys);
+	}
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	BACKLIGHT = a.rgb * 0.35;
 #endif

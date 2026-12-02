@@ -51,6 +51,7 @@ func _ready() -> void:
 		l.material_override = lm
 		add_child(l)
 	var looks := HorseCatalog.templates()
+	looks.append(HorseCatalog.featherwing_horse())   # last index: Prismara
 	var li := int(args.get("look", "0"))
 	var horse := Horse.new()
 	add_child(horse)

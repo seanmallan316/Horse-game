@@ -53,3 +53,17 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=1
 
 [audio]
 
+[shader_globals]
+
+crystal_mask={
+"type": "sampler2D",
+"value": ""
+}
+crystal_rect={
+"type": "vec4",
+"value": Vector4(-1000, -1000, 1, 1)
+}
+crystal_now={
+"type": "float",
+"value": 0.0
+}

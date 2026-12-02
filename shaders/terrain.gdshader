@@ -3,6 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/land_common.gdshaderinc"
 #include "res://shaders/bump.gdshaderinc"
+#include "res://shaders/crystal_ground.gdshaderinc"
 
 // Used by the single low-resolution far terrain mesh: it cuts a hole where the
 // detailed near chunks are drawn and sits slightly lower to hide any seam.
@@ -119,7 +120,32 @@ void fragment() {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	col *= mix(1.6, 1.0, smoothstep(15.0, 70.0, cam_dist));
 #endif
+	float spec = mix(0.15, 0.6, wet);
+	float crys = cam_dist < 90.0 ? crystal_at(wpos.xz) : 0.0;
+	if (crys > 0.01) {
+		// faceted crystal crust: cells with bright seams and an inner glow
+		vec2 cxz = wpos.xz * 3.2;
+		vec2 ci = floor(cxz);
+		vec2 cf = fract(cxz);
+		float d1 = 8.0;
+		float d2 = 8.0;
+		for (int y = -1; y <= 1; y++) {
+			for (int x = -1; x <= 1; x++) {
+				vec2 o = vec2(float(x), float(y));
+				vec2 h = fract(sin(vec2(dot(ci + o, vec2(127.1, 311.7)), dot(ci + o, vec2(269.5, 183.3)))) * 43758.5453);
+				float d = length(o + h - cf);
+				if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+			}
+		}
+		float seam = 1.0 - smoothstep(0.0, 0.06, d2 - d1);
+		vec3 cc = crystal_color(wpos, NORMAL, VIEW, crystal_now);
+		col = mix(col, cc * mix(0.45, 0.8, seam), crys);
+		EMISSION = cc * crys * (0.18 + seam * 0.6 + 0.25 * (1.0 - d1));
+		rough = mix(rough, mix(0.05, 0.25, seam), crys);
+		spec = mix(spec, 0.9, crys);
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(vec3(cf.x - 0.5, 0.0, cf.y - 0.5) * 0.35, 0.0)).xyz * crys);
+	}
 	ALBEDO = col;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.15, 0.6, wet);
+	SPECULAR = spec;
 }

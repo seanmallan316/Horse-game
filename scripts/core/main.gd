@@ -9,6 +9,7 @@ extends Node3D
 ##   --weather=rain   --realm=pine_highlands   --horse=windsong   --speed=14
 
 var terrain: Node3D
+var crystal_field: CrystalField
 var grass: Node3D
 var scatter: Node3D
 var landmarks: Landmarks
@@ -39,6 +40,18 @@ func _record_audio(path: String, secs: float) -> void:
 		w.save_to_wav(path)
 	print("RECAUDIO saved ", path, " ", w.get_length() if w else -1.0)
 	get_tree().quit()
+
+
+## Prismara arrives at every rider's stable (once).
+func _gift_featherwing() -> void:
+	if Horses.owns_template("prismara"):
+		return
+	var h := HorseCatalog.instance_of(HorseCatalog.featherwing_horse(), SaveData.new_uid())
+	h.affinity = 60.0
+	Horses.add_horse(h, "gift")
+	SaveData.save_game()
+	await get_tree().create_timer(6.0).timeout
+	ui.toast("A crystal featherwing has landed at your stable: Prismara. Whatever her hooves touch turns to crystal.", "mystery")
 
 
 func _trace(label: String) -> void:
@@ -98,6 +111,8 @@ func _ready() -> void:
 	add_child(post)
 	marks = GroundMarks.new()
 	add_child(marks)
+	crystal_field = CrystalField.new()
+	add_child(crystal_field)
 	env_fx = EnvFX.new()
 	env_fx.atm = atmosphere
 	add_child(env_fx)
@@ -367,6 +382,7 @@ func new_game() -> void:
 
 func continue_game() -> void:
 	_start_explore()
+	_gift_featherwing()
 	if not SaveData.state.get("intro_played", false):
 		SaveData.state.intro_played = true
 		await _play_intro()
@@ -736,6 +752,20 @@ func _run_demo(demo: String) -> void:
 			get_tree().quit()
 		"lore":
 			ui.show_lore(Lore.STONES.verdant_steppe[0][0], Lore.STONES.verdant_steppe[0][1])
+		"featherwing":
+			var hf := HorseCatalog.instance_of(HorseCatalog.featherwing_horse(), "demo")
+			_on_active_changed(hf)
+			if _args.has("fly"):
+				Game.player.brain = null
+				Game.player.flying = true
+				Game.player.speed = 16.0
+				Game.player.global_position.y += 14.0
+				Game.player.cmd.dir = Game.player.forward()
+				Game.player.cmd.gait = Horse.Gait.GALLOP
+			elif _args.has("run"):
+				Game.player.brain = null
+				Game.player.cmd.gait = Horse.Gait.GALLOP
+				Game.player.cmd.dir = Game.player.forward()
 		"crystal":
 			var h := HorseCatalog.instance_of(HorseCatalog.crystal_horse(), "demo")
 			_on_active_changed(h)

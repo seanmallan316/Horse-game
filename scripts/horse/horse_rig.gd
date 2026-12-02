@@ -16,6 +16,8 @@ const MODEL_HD := "res://assets/models/horse/horse_hd.scn"
 var hd := false
 const WITHERS_HEIGHT := 1.62   # metres at the withers (a 16 hand horse)
 const HD_SCALE := 0.82
+const ARMOR_MESH := "res://assets/models/horse/prismara_armor.res"
+const ARMOR_SKIN := "res://assets/models/horse/prismara_armor_skin.res"
 const COAT_SHADER := preload("res://shaders/coat.gdshader")
 const HAIR_SHADER := preload("res://shaders/hair.gdshader")
 const CRYSTAL_SHADER := preload("res://shaders/crystal.gdshader")
@@ -149,6 +151,15 @@ func _compute_axes() -> void:
 	var croup := _base_global(bone["Root"]).origin
 	var left := (_base_global(bone["F_Thigh_02.L"]).origin - _base_global(bone["F_Thigh_02.R"]).origin).normalized()
 	var fwd := (neck - croup)
+	if hd:
+		# the scan stands with one foreleg ahead: the thigh-to-thigh line is
+		# skewed, so take "up" from it but keep forward along the spine
+		var up0 := fwd.cross(left).normalized()
+		fwd = (fwd - up0 * fwd.dot(up0)).normalized()
+		axis_fwd = fwd
+		axis_up = up0
+		axis_lat = (-axis_up).cross(fwd).normalized()
+		return
 	fwd = (fwd - left * fwd.dot(left)).normalized()
 	axis_fwd = fwd
 	axis_up = fwd.cross(left).normalized()
@@ -423,6 +434,8 @@ func _process(delta: float) -> void:
 			sm.set_shader_parameter("stream", stream)
 	if _crystal:
 		_animate_crystal(delta)
+	if featherwing:
+		_animate_featherwing(delta)
 
 
 func _track_footfalls(delta: float) -> void:
@@ -682,6 +695,8 @@ func apply_look(look_d: Dictionary) -> void:
 	coat_mat.set_shader_parameter("seed", look_d.get("seed", 0.0))
 	coat_mat.set_shader_parameter("gloss", look_d.get("gloss", 0.5))
 	coat_mat.set_shader_parameter("hair_color", look_d.get("mane", Color(0.02, 0.015, 0.012)))
+	if look_d.get("featherwing", false) and not featherwing:
+		_add_featherwing()
 	for sm in _shell_mats:
 		sm.set_shader_parameter("hair_color", look_d.get("mane", Color(0.02, 0.015, 0.012)))
 		sm.set_shader_parameter("glow_color", look_d.get("glow_color", Color.BLACK))
@@ -690,6 +705,111 @@ func apply_look(look_d: Dictionary) -> void:
 		hair_mat.set_shader_parameter("hair_color", look_d.get("mane", Color(0.02, 0.015, 0.012)))
 		hair_mat.set_shader_parameter("glow_color", look_d.get("glow_color", Color.BLACK))
 		hair_mat.set_shader_parameter("glow", look_d.get("glow", 0.0) * look_d.get("mane_glow", 0.0))
+
+
+var featherwing := false
+var _fw := []            # wings: {root, arm, fore, hand, side}
+var _fw_open := 0.78
+var _fw_t := 0.0
+
+
+## Prismara, the Crystal Featherwing: crystal clusters on hooves and knees
+## (riding the leg bones) and two jointed wings of crystal feathers.
+func _add_featherwing() -> void:
+	featherwing = true
+	var upm := units_per_m
+	# the Blender-modelled armor (plates, hoof crowns, gems), skinned in the bake
+	if hd and ResourceLoader.exists(ARMOR_MESH):
+		var am := MeshInstance3D.new()
+		am.name = "PrismaraArmor"
+		am.mesh = load(ARMOR_MESH)
+		am.skin = load(ARMOR_SKIN)
+		am.material_override = CrystalKit.armor_material("armor")
+		skeleton.add_child(am)
+		am.skeleton = am.get_path_to(skeleton)
+		if coat_mat:
+			coat_mat.set_shader_parameter("fw_plates", 0.0)
+	else:
+		_add_crystal_clusters(upm)
+	for side in [-1.0, 1.0]:
+		var w := CrystalKit.build_wing(side, 1.0, 11 if side > 0 else 23)
+		w["side"] = side
+		add_child(w.root)
+		_fw.append(w)
+
+
+func _add_crystal_clusters(upm: float) -> void:
+	for pre in ["F_", "B_"]:
+		for side in [".L", ".R"]:
+			var fi: int = bone.get(pre + "Foot" + side, -1)
+			var ai: int = bone.get(pre + "Ankle" + side, -1)
+			var si: int = bone.get(pre + "Shin" + side, -1)
+			if fi < 0 or ai < 0 or si < 0:
+				continue
+			# hoof ring at the coronet, up = toward the fetlock
+			var gf := skeleton.get_bone_global_rest(fi)
+			var ga := skeleton.get_bone_global_rest(ai)
+			var up := (ga.origin - gf.origin).normalized()
+			var lat := (axis_lat - up * axis_lat.dot(up)).normalized()
+			var b := Basis(lat, up, lat.cross(up)).scaled(Vector3.ONE * upm)
+			_attach(fi, Transform3D(b, gf.origin - up * 0.035 * upm), CrystalKit.hoof_cluster(0.085, hash(pre + side)), "hoof")
+			# a plume of shards on the front of the knee / hock
+			var gs := skeleton.get_bone_global_rest(si)
+			var up2 := (gs.origin - ga.origin).normalized()
+			var fw2 := (axis_fwd - up2 * axis_fwd.dot(up2)).normalized() * (1.0 if pre == "F_" else -1.0)
+			var lat2 := up2.cross(fw2).normalized()
+			var b2 := Basis(lat2, up2, -fw2).scaled(Vector3.ONE * upm)
+			_attach(si, Transform3D(b2, gs.origin - up2 * 0.06 * upm + fw2 * 0.045 * upm), CrystalKit.knee_cluster(hash(pre + side) + 7), "hoof")
+
+
+func _attach(bone_i: int, xf: Transform3D, mesh: Mesh, kind: String) -> void:
+	var ba := BoneAttachment3D.new()
+	ba.bone_idx = bone_i
+	skeleton.add_child(ba)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = CrystalKit.material(kind)
+	mi.transform = skeleton.get_bone_global_rest(bone_i).affine_inverse() * xf
+	ba.add_child(mi)
+
+
+func _animate_featherwing(delta: float) -> void:
+	# open: folded against the flank at rest, half-raised at the gallop, wide in flight
+	# raised in a proud V at rest (as in the concept art), swept back at
+	# speed, spread wide and beating in flight
+	var target := 0.78
+	if flying:
+		target = 1.0
+	elif absf(speed) > 9.0:
+		target = 0.5
+	elif absf(speed) > 4.0:
+		target = 0.62
+	_fw_open = move_toward(_fw_open, target, delta * (1.6 if target > _fw_open else 1.0))
+	var prev := sin(_fw_t)
+	_fw_t += delta * (4.2 if flying else 1.6 + absf(speed) * 0.12)
+	if flying and prev < 0.0 and sin(_fw_t) >= 0.0:
+		wing_beat.emit()
+	var withers := to_local(bone_world("Spine_03").origin)
+	var body := model.transform.basis.orthonormalized()
+	var e := ease(_fw_open, -1.8)
+	for w in _fw:
+		var side: float = w.side
+		var root: Node3D = w.root
+		root.transform = Transform3D(body, withers + body * Vector3(side * 0.16, -0.04, 0.12))
+		# folded: arm back along the body, feathers hanging down the flank
+		var fold_arm := Quaternion(Vector3.UP, -side * 1.38) * Quaternion(Vector3.RIGHT, 1.45)
+		var fold_fore := Quaternion(Vector3.UP, side * 0.35)
+		var fold_hand := Quaternion(Vector3.UP, -side * 0.25)
+		# spread: raised up and out in a wide V, feathers trailing back
+		var beat := sin(_fw_t) * (0.55 if flying else 0.06) * e
+		var spread_arm := Quaternion(Vector3.BACK, side * (0.72 + beat)) * Quaternion(Vector3.UP, -side * 0.18) * Quaternion(Vector3.RIGHT, 0.2)
+		var spread_fore := Quaternion(Vector3.UP, -side * 0.1) * Quaternion(Vector3.BACK, side * beat * 0.4)
+		var spread_hand := Quaternion(Vector3.BACK, side * (0.12 + beat * 0.6))
+		# breathing: a slow shimmer of the folded wing
+		var idle := Quaternion(Vector3.RIGHT, sin(_fw_t * 0.7) * 0.03)
+		(w.arm as Node3D).quaternion = fold_arm.slerp(spread_arm, e) * idle
+		(w.fore as Node3D).quaternion = fold_fore.slerp(spread_fore, e)
+		(w.hand as Node3D).quaternion = fold_hand.slerp(spread_hand, e)
 
 
 var _wings: Array[Node3D] = []

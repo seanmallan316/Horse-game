@@ -35,6 +35,10 @@ var axis_fwd := Vector3.FORWARD
 var axis_up := Vector3.UP
 var axis_lat := Vector3.RIGHT
 var to_m := Transform3D()                  # skeleton space -> metric frame
+var place := Vector3(1, 0, 0)              # scan placement: (scale, scan_mid, old_mid)
+const PARTS := "res://assets/models/horse/prismara_parts.glb"
+const ARMOR_OUT := "res://assets/models/horse/prismara_armor.res"
+const ARMOR_SKIN_OUT := "res://assets/models/horse/prismara_armor_skin.res"
 
 
 func _initialize() -> void:
@@ -137,6 +141,7 @@ func _initialize() -> void:
 
 	# --- build the skinned mesh in rest space
 	var mesh := _build_mesh(scan, w, N2, G2)
+	_bake_armor(scan, w, N2, G2)
 	# --- write the scene
 	for mi in skel.find_children("*", "MeshInstance3D", true, false):
 		mi.get_parent().remove_child(mi)
@@ -376,6 +381,7 @@ func _place_scan(scan: Dictionary, old: Dictionary) -> void:
 	var s_h := top_old / maxf(top_scan, 0.01)
 	var s := s_h * 0.6 + s_len * 0.4
 	print("BAKE spread old=", old_spread, " scan=", scan_h - scan_f, " top old=", top_old, " scan=", top_scan, " -> s_len=", s_len, " s_h=", s_h, " s=", s)
+	place = Vector3(s, scan_mid, old_mid)
 	for i in sp.size():
 		var p := sp[i]
 		sp[i] = Vector3(p.x * s, p.y * s, (p.z - scan_mid) * s + old_mid)
@@ -1148,3 +1154,81 @@ func _build_mesh(scan: Dictionary, w: Dictionary, N2: Array, G2: Array) -> Dicti
 	mat.normal_texture = load("res://assets/models/horse/horse_scan_normal.png")
 	mesh.surface_set_material(0, mat)
 	return {"mesh": mesh, "skin": skin}
+
+
+## Prismara's crystal armor (modelled in Blender on the same scan): placed like
+## the scan, then each plate / crystal / gem rides rigidly on the weights of
+## the scan vertex nearest its centre, so it never shears or sinks in.
+func _bake_armor(scan: Dictionary, w: Dictionary, N2: Array, G2: Array) -> void:
+	if not ResourceLoader.exists(PARTS):
+		return
+	var root: Node = (load(PARTS) as PackedScene).instantiate()
+	var mi: MeshInstance3D = null
+	for m in root.find_children("*", "MeshInstance3D", true, false):
+		if String(m.name).begins_with("Armor"):
+			mi = m
+	if mi == null:
+		print("BAKE armor: no Armor mesh")
+		return
+	var arr := (mi.mesh as ArrayMesh).surface_get_arrays(0)
+	var pos: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var uv2: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
+	var sc := place.x
+	for i in pos.size():
+		var p := pos[i]
+		pos[i] = Vector3(p.x * sc, p.y * sc, (p.z - place.y) * sc + place.z)
+	# group vertices by piece (UV2 = random id, kind) -> centroid
+	var groups := {}
+	for i in pos.size():
+		var key := Vector2i(int(uv2[i].x * 1e6), int(uv2[i].y))
+		if not groups.has(key):
+			groups[key] = PackedInt32Array()
+		var g: PackedInt32Array = groups[key]
+		g.append(i)
+		groups[key] = g
+	var sp: PackedVector3Array = scan.pos
+	var kinds: PackedFloat32Array = w.kind
+	var body_s := {"p": PackedVector3Array(), "k": PackedInt32Array(), "idx": PackedInt32Array()}
+	for i in sp.size():
+		if kinds[i * 2] < 0.3:          # skin only, not mane/tail hair
+			(body_s.p as PackedVector3Array).append(sp[i])
+			(body_s.k as PackedInt32Array).append(0)
+			(body_s.idx as PackedInt32Array).append(i)
+	body_s["grid"] = _grid(body_s.p, 0.1)
+	var vert_w := []
+	vert_w.resize(pos.size())
+	for key in groups.keys():
+		var ids: PackedInt32Array = groups[key]
+		var c := Vector3.ZERO
+		for i in ids:
+			c += pos[i]
+		c /= ids.size()
+		var best := -1
+		var r := 0.06
+		while best < 0 and r < 1.0:
+			var near := _near(body_s, c, r)
+			var bd := 1e9
+			for j in near:
+				var d: float = (body_s.p as PackedVector3Array)[j].distance_squared_to(c)
+				if d < bd:
+					bd = d
+					best = (body_s.idx as PackedInt32Array)[j]
+			r *= 2.0
+		var d: Dictionary = w.w[best] if best >= 0 else {bone["Spine_02"]: 1.0}
+		for i in ids:
+			vert_w[i] = d
+	var fake := {"pos": pos, "nrm": nrm, "uv": arr[Mesh.ARRAY_TEX_UV], "tan": null, "idx": arr[Mesh.ARRAY_INDEX], "tex": null}
+	var kind := PackedFloat32Array()
+	kind.resize(pos.size() * 2)
+	var built := _build_mesh(fake, {"w": vert_w, "kind": kind}, N2, G2)
+	var am: ArrayMesh = built.mesh
+	# keep UV2 (piece id / kind) for the crystal shader
+	var a2 := am.surface_get_arrays(0)
+	a2[Mesh.ARRAY_TEX_UV2] = uv2
+	a2[Mesh.ARRAY_COLOR] = null
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a2)
+	var e1 := ResourceSaver.save(out, ARMOR_OUT)
+	var e2 := ResourceSaver.save(built.skin, ARMOR_SKIN_OUT)
+	print("BAKE armor pieces=", groups.size(), " verts=", pos.size(), " save=", e1, ",", e2)
