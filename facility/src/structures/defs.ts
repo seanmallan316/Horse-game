@@ -21,6 +21,8 @@ export interface StructureDef {
   decor?: boolean;
   /** GLB prop used for decorations */
   model?: string;
+  /** farm friends' homes: no path needed */
+  friend?: boolean;
 }
 
 export const STABLE_STALLS = 4;
@@ -144,6 +146,22 @@ DEFS.paddock = {
   entrance: { lx: 2, lz: 6 },
   description: S.build.paddock.desc,
 };
+const friend = (kind: 'coop' | 'goatpen' | 'hutch' | 'duckpond', w: number, d: number, cost: number): StructureDef => ({
+  kind,
+  name: S.build[kind].name,
+  short: S.build[kind].name,
+  w,
+  d,
+  cost,
+  upkeep: 10,
+  entrance: { lx: 0, lz: d },
+  description: S.build[kind].desc,
+  friend: true,
+});
+DEFS.coop = friend('coop', 2, 2, 1_500);
+DEFS.goatpen = friend('goatpen', 3, 3, 2_200);
+DEFS.hutch = friend('hutch', 2, 2, 1_200);
+DEFS.duckpond = friend('duckpond', 3, 3, 1_800);
 DEFS.bench = decor('bench', 200, 'bench');
 DEFS.lamppost = decor('lamppost', 300, 'lamp_post');
 DEFS.flowerbed = decor('flowerbed', 120, 'flowers');
@@ -153,7 +171,10 @@ DEFS.trough = decor('trough', 250, 'water_trough');
 
 export const BUILD_ORDER: StructureKind[] = ['stable', 'arena', 'paddock', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
 export const DECOR_ORDER: DecorKind[] = ['flowerbed', 'bench', 'lamppost', 'bunting', 'pumpkins', 'trough'];
+export const FRIEND_ORDER: StructureKind[] = ['coop', 'goatpen', 'hutch', 'duckpond'];
 export const isDecor = (k: StructureKind): boolean => !!DEFS[k].decor;
+/** Decorations and farm-friend homes need no door or path. */
+export const needsPath = (k: StructureKind): boolean => !DEFS[k].decor && !DEFS[k].friend;
 
 export const VENUES: VenueKind[] = ['arena', 'jumping', 'dressage'];
 export const isVenue = (k: StructureKind): k is VenueKind => k === 'arena' || k === 'jumping' || k === 'dressage';

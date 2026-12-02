@@ -4,7 +4,7 @@ import { clamp } from './rng';
 import type { Boarder, Horse, HorseSpec, Rot, StaffSpec, StructureKind, VenuePref } from './types';
 import { entranceCell, gridToWorld, idx, inBounds } from '../grid/grid';
 import { findPath } from '../grid/pathfinding';
-import { DEFS, isHousing, isVenue, stallLayout } from '../structures/defs';
+import { DEFS, isHousing, isVenue, stallLayout, needsPath } from '../structures/defs';
 import { createStaff } from '../staff/staffAI';
 import { horseValue } from '../horses/horseData';
 import { sendHome, sendToPasture, stallPose, startTraining, structureById } from '../horses/horseAI';
@@ -300,7 +300,7 @@ export function checkConnectivity(ctx: Ctx): string[] {
     label.set(s.id, `${DEFS[s.kind].short} ${counters[s.kind]}`);
   }
   for (const s of ctx.state.structures) {
-    if (DEFS[s.kind].decor) continue;
+    if (!needsPath(s.kind)) continue;
     const e = entranceCell(s);
     if (!ctx.grid.isPath(e.gx, e.gz)) warnings.push(S.banners.noPath(label.get(s.id) ?? ''));
   }

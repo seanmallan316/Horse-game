@@ -1,6 +1,6 @@
 import { GRID, TILE } from '../core/constants';
 import type { GameState, Rot, Structure, StructureKind, Vec2 } from '../core/types';
-import { DEFS } from '../structures/defs';
+import { DEFS, needsPath } from '../structures/defs';
 import { S } from '../ui/strings';
 
 export interface Cell {
@@ -93,7 +93,7 @@ export class GridIndex {
     this.entrances.fill(0);
     for (const s of state.structures) {
       for (const c of footprintCells(s.kind, s.gx, s.gz, s.rot)) this.occ[idx(c.gx, c.gz)] = s.id;
-      if (DEFS[s.kind].decor) continue;
+      if (!needsPath(s.kind)) continue;
       const e = entranceCell(s);
       if (inBounds(e.gx, e.gz)) this.entrances[idx(e.gx, e.gz)] = s.id;
     }
@@ -116,7 +116,7 @@ export class GridIndex {
       if (this.occ[i] !== 0) return S.blockers.building;
       if (this.path[i] !== 0) return S.blockers.path;
     }
-    if (DEFS[kind].decor) return null;
+    if (!needsPath(kind)) return null;
     const e = entranceCellFor(kind, gx, gz, rot);
     if (!inBounds(e.gx, e.gz)) return S.blockers.doorOff;
     if (this.occ[idx(e.gx, e.gz)] !== 0) return S.blockers.doorBlocked;

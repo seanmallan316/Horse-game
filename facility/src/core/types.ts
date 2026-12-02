@@ -1,5 +1,6 @@
 export type DecorKind = 'bench' | 'lamppost' | 'flowerbed' | 'bunting' | 'pumpkins' | 'trough';
-export type StructureKind = 'stable' | 'arena' | 'feedbarn' | 'washbay' | 'jumping' | 'dressage' | 'breeding' | 'paddock' | DecorKind;
+export type FriendKind = 'coop' | 'goatpen' | 'hutch' | 'duckpond';
+export type StructureKind = 'stable' | 'arena' | 'feedbarn' | 'washbay' | 'jumping' | 'dressage' | 'breeding' | 'paddock' | FriendKind | DecorKind;
 export type VenueKind = 'arena' | 'jumping' | 'dressage';
 export type Rot = 0 | 1 | 2 | 3;
 export type ToolId = 'select' | 'path' | 'demolish' | StructureKind;
@@ -12,7 +13,14 @@ export interface Structure {
   rot: Rot;
   /** per-stall cleanliness 0..100 (stables and breeding barns) */
   clean?: number[];
+  /** eggs waiting to be collected (chicken coop) */
+  eggs?: number;
+  /** player's paint colours */
+  paint?: { wall?: string | null; roof?: string | null };
 }
+
+/** Horse body type (proportions on the shared rig). */
+export type HorseType = 'riding' | 'pony' | 'draft' | 'arabian';
 
 export interface HorseStats {
   stamina: number;
@@ -58,6 +66,8 @@ export interface HorseSpec {
   stats: HorseStats;
   /** rare magical horse: horn, pearly coat, rainbow mane */
   unicorn?: boolean;
+  /** body type: pony, draft, arabian or riding horse */
+  type?: HorseType;
 }
 
 /** Dress-up wardrobe: what a horse is wearing (colours are hex strings). */

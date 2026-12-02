@@ -19,7 +19,7 @@ import type { StructureKind } from '../core/types';
 export interface Manifest {
   version?: number;
   /** flat form produced by the Blender pipeline: { name: { file, ... } } */
-  models?: Record<string, { file: string; decor?: boolean; strideMetres?: Record<string, number>; clipSeconds?: Record<string, number> } | null>;
+  models?: Record<string, { file: string; decor?: boolean; animal?: boolean; strideMetres?: Record<string, number>; clipSeconds?: Record<string, number> } | null>;
   structures?: Partial<Record<StructureKind, string>>;
   vegetation?: Partial<Record<VegetationAsset, string>>;
   horse?: { file: string; strideMetres?: Partial<Record<'walk' | 'trot' | 'canter', number>> };
@@ -40,6 +40,14 @@ export type VegetationAsset =
 
 const STRUCTURE_KINDS: StructureKind[] = ['stable', 'arena', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
 
+/** Farm animal (chicken, goat, bunny, duck...) with its clips and stride lengths. */
+export interface AnimalAsset {
+  scene: THREE.Object3D;
+  animations: THREE.AnimationClip[];
+  strideMetres: Record<string, number>;
+  clipSeconds: Record<string, number>;
+}
+
 export interface CharacterAsset {
   scene: THREE.Object3D;
   animations: THREE.AnimationClip[];
@@ -52,6 +60,8 @@ class AssetStore {
   readonly vegetation = new Map<VegetationAsset, THREE.Object3D>();
   horse: CharacterAsset | null = null;
   person: CharacterAsset | null = null;
+  /** farm animals flagged "animal": true in the manifest */
+  readonly animals = new Map<string, AnimalAsset>();
   readonly failed: string[] = [];
   /** props flagged as decorations in the manifest (placed by WorldDecor, not scattered) */
   readonly decorNames = new Set<string>();
@@ -71,6 +81,7 @@ class AssetStore {
       return;
     }
     const m = this.manifest;
+    const animalJobs: { name: string; file: string; strideMetres: Record<string, number>; clipSeconds: Record<string, number> }[] = [];
     // normalise the flat { models: {...} } form into the grouped form
     if (m.models) {
       m.structures ??= {};
@@ -80,7 +91,10 @@ class AssetStore {
         if ((STRUCTURE_KINDS as string[]).includes(name)) m.structures[name as StructureKind] = entry.file;
         else if (name === 'horse') m.horse = { file: entry.file, strideMetres: entry.strideMetres };
         else if (name === 'person') m.person = { file: entry.file };
-        else {
+        else if (entry.animal) {
+          const e = entry;
+          animalJobs.push({ name, file: e.file, strideMetres: e.strideMetres ?? {}, clipSeconds: e.clipSeconds ?? {} });
+        } else {
           m.vegetation[name as VegetationAsset] = entry.file;
           if (entry.decor) this.decorNames.add(name);
         }
@@ -102,6 +116,9 @@ class AssetStore {
     }
     if (m.person?.file) {
       jobs.push({ file: m.person.file, apply: (g) => (this.person = { scene: prepare(g.scene), animations: g.animations, strideMetres: {} }) });
+    }
+    for (const a of animalJobs) {
+      jobs.push({ file: a.file, apply: (g) => this.animals.set(a.name, { scene: prepare(g.scene), animations: g.animations, strideMetres: a.strideMetres, clipSeconds: a.clipSeconds }) });
     }
     let done = 0;
     onProgress?.(0, jobs.length);
