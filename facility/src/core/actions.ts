@@ -9,6 +9,7 @@ import { createStaff } from '../staff/staffAI';
 import { horseValue } from '../horses/horseData';
 import { sendHome, stallPose, startTraining, structureById } from '../horses/horseAI';
 import { dayOf } from '../sim/clock';
+import { S } from '../ui/strings';
 
 export const fmtMoney = (n: number): string => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 
@@ -41,18 +42,18 @@ export function placeStructure(ctx: Ctx, kind: StructureKind, gx: number, gz: nu
     return false;
   }
   if (def.minRating && ctx.state.rating < def.minRating) {
-    ctx.bus.emit('toast', { text: `${def.name} unlocks at a ${def.minRating}-star facility rating.`, kind: 'bad' });
+    ctx.bus.emit('toast', { text: S.toast.needStars(def.name, def.minRating), kind: 'bad' });
     return false;
   }
   if (!canAfford(ctx, def.cost)) {
-    ctx.bus.emit('toast', { text: `Not enough funds for ${def.name} (${fmtMoney(def.cost)}).`, kind: 'bad' });
+    ctx.bus.emit('toast', { text: S.toast.poor(def.name, fmtMoney(def.cost)), kind: 'bad' });
     return false;
   }
   const lay = stallLayout(kind);
   ctx.state.structures.push({ id: ctx.state.nextId++, kind, gx, gz, rot, ...(lay ? { clean: lay.x.map(() => 100) } : {}) });
   ctx.grid.rebuild(ctx.state);
-  changeFunds(ctx, -def.cost, `Built ${def.name}`);
-  ctx.bus.emit('toast', { text: `${def.name} built. Connect its entrance to a dirt path.`, kind: 'money' });
+  changeFunds(ctx, -def.cost, def.name);
+  ctx.bus.emit('toast', { text: S.toast.built(def.name), kind: 'money' });
   ctx.bus.emit('structuresChanged', undefined);
   ctx.bus.emit('pathsChanged', undefined);
   checkConnectivity(ctx);
@@ -64,7 +65,7 @@ export function placePath(ctx: Ctx, gx: number, gz: number, silent = false): boo
   const i = idx(gx, gz);
   if (ctx.grid.path[i] || ctx.grid.occ[i]) return false;
   if (!canAfford(ctx, PATH_COST)) {
-    if (!silent) ctx.bus.emit('toast', { text: 'Not enough funds for more path.', kind: 'bad' });
+    if (!silent) ctx.bus.emit('toast', { text: S.toast.poorPath, kind: 'bad' });
     return false;
   }
   ctx.state.paths.push(i);
@@ -97,7 +98,7 @@ export function demolishAt(ctx: Ctx, gx: number, gz: number, silent = false): bo
   const s = structureById(ctx, sid);
   if (!s) return false;
   if (isHousing(s.kind) && ctx.state.horses.some((h) => h.stableId === s.id)) {
-    ctx.bus.emit('toast', { text: `Move out or sell the horses housed here before demolishing the ${DEFS[s.kind].name}.`, kind: 'bad' });
+    ctx.bus.emit('toast', { text: S.toast.emptyFirst(DEFS[s.kind].name), kind: 'bad' });
     return false;
   }
   if (isVenue(s.kind)) for (const h of ctx.state.horses) if (h.arenaId === s.id && h.task !== 'resting') sendHome(ctx, h);
@@ -106,7 +107,7 @@ export function demolishAt(ctx: Ctx, gx: number, gz: number, silent = false): bo
   ctx.grid.rebuild(ctx.state);
   const refund = Math.round(DEFS[s.kind].cost * DEMOLISH_REFUND);
   changeFunds(ctx, refund, `Demolished ${DEFS[s.kind].name} (refund)`);
-  ctx.bus.emit('toast', { text: `${DEFS[s.kind].name} demolished. Refund ${fmtMoney(refund)}.`, kind: 'money' });
+  ctx.bus.emit('toast', { text: S.toast.removed(DEFS[s.kind].name, fmtMoney(refund)), kind: 'money' });
   ctx.bus.emit('structuresChanged', undefined);
   ctx.bus.emit('pathsChanged', undefined);
   checkConnectivity(ctx);
@@ -184,18 +185,18 @@ export function buyHorse(ctx: Ctx, marketIndex: number): boolean {
   if (!spec) return false;
   const slot = freeStall(ctx);
   if (!slot) {
-    ctx.bus.emit('toast', { text: 'You need a stable with a free stall first.', kind: 'bad' });
+    ctx.bus.emit('toast', { text: S.toast.needBed, kind: 'bad' });
     return false;
   }
   if (!canAfford(ctx, spec.price)) {
-    ctx.bus.emit('toast', { text: `Not enough funds to buy ${spec.name}.`, kind: 'bad' });
+    ctx.bus.emit('toast', { text: S.toast.poorHorse(spec.name), kind: 'bad' });
     return false;
   }
   const nh = addHorse(ctx, spec, slot, null);
   ctx.bus.emit('celebrate', { x: nh.x, z: nh.z, big: true });
   ctx.state.market.splice(marketIndex, 1);
   changeFunds(ctx, -spec.price, `Bought ${spec.name}`);
-  ctx.bus.emit('toast', { text: `${spec.name} has arrived at the stables!`, kind: 'good' });
+  ctx.bus.emit('toast', { text: S.toast.arrived(spec.name), kind: 'good' });
   ctx.bus.emit('marketChanged', undefined);
   return true;
 }
@@ -207,7 +208,7 @@ export function sellHorse(ctx: Ctx, id: number): void {
   ctx.state.pregnancies = ctx.state.pregnancies.filter((p) => p.mareId !== h.id);
   ctx.state.horses = ctx.state.horses.filter((x) => x !== h);
   changeFunds(ctx, value, `Sold ${h.name}`);
-  ctx.bus.emit('toast', { text: `${h.name} sold for ${fmtMoney(value)}.`, kind: 'money' });
+  ctx.bus.emit('toast', { text: S.toast.sold(h.name, fmtMoney(value)), kind: 'money' });
   ctx.bus.emit('horsesChanged', undefined);
 }
 
@@ -215,12 +216,13 @@ export function feedHorse(ctx: Ctx, id: number): void {
   const h = ctx.state.horses.find((x) => x.id === id);
   if (!h) return;
   if (h.hunger < 5) {
-    ctx.bus.emit('toast', { text: `${h.name} isn't hungry.`, kind: 'info' });
+    ctx.bus.emit('toast', { text: S.toast.notHungry(h.name), kind: 'info' });
     return;
   }
   h.hunger = 0;
   h.morale = clamp(h.morale + 4, 0, 100);
   ctx.bus.emit('celebrate', { x: h.x, z: h.z });
+  ctx.bus.emit('toast', { text: S.toast.fed(h.name), kind: 'good' });
   changeFunds(ctx, -EXTRA_FEED_COST, `Extra feed for ${h.name}`);
   ctx.bus.emit('horseUpdated', h);
 }
@@ -230,13 +232,13 @@ export function restHorse(ctx: Ctx, id: number): void {
   if (!h) return;
   sendHome(ctx, h);
   h.restBoost = 240;
-  ctx.bus.emit('toast', { text: `${h.name} will rest in the stall (faster recovery).`, kind: 'info' });
+  ctx.bus.emit('toast', { text: S.toast.nap(h.name), kind: 'info' });
   ctx.bus.emit('horseUpdated', h);
 }
 
 export function trainHorse(ctx: Ctx, id: number): void {
   const h = ctx.state.horses.find((x) => x.id === id);
-  if (h && startTraining(ctx, h, true)) ctx.bus.emit('toast', { text: `${h.name} heads to the arena.`, kind: 'info' });
+  if (h && startTraining(ctx, h, true)) ctx.bus.emit('toast', { text: S.toast.offToTrain(h.name), kind: 'info' });
 }
 
 export function toggleSchedule(ctx: Ctx, id: number): void {
@@ -264,14 +266,14 @@ export function checkConnectivity(ctx: Ctx): string[] {
   }
   for (const s of ctx.state.structures) {
     const e = entranceCell(s);
-    if (!ctx.grid.isPath(e.gx, e.gz)) warnings.push(`${label.get(s.id)}: entrance not connected to a path`);
+    if (!ctx.grid.isPath(e.gx, e.gz)) warnings.push(S.banners.noPath(label.get(s.id) ?? ''));
   }
   if (stables.length && arenas.length) {
     for (const st of stables) {
       const e1 = entranceCell(st);
       if (!ctx.grid.isPath(e1.gx, e1.gz)) continue;
       const ok = arenas.some((a) => findPath(ctx.grid.path, e1, entranceCell(a)) !== null);
-      if (!ok) warnings.push(`${label.get(st.id)}: no path route to a training venue`);
+      if (!ok) warnings.push(S.banners.noRoute(label.get(st.id) ?? ''));
     }
   }
   ctx.bus.emit('connectivity', warnings);
@@ -284,7 +286,7 @@ export function retireHorse(ctx: Ctx, id: number): void {
   sendHome(ctx, h);
   h.retired = true;
   h.scheduled = false;
-  ctx.bus.emit('toast', { text: `${h.name} has retired from competition. Retired horses can be used for breeding.`, kind: 'info' });
+  ctx.bus.emit('toast', { text: S.toast.retired(h.name), kind: 'info' });
   ctx.bus.emit('horsesChanged', undefined);
 }
 
@@ -292,7 +294,7 @@ export function returnBoarder(ctx: Ctx, id: number): void {
   const h = ctx.state.horses.find((x) => x.id === id);
   if (!h?.boarder) return;
   ctx.state.horses = ctx.state.horses.filter((x) => x !== h);
-  ctx.bus.emit('toast', { text: `${h.name} has gone home to ${h.boarder.owner}.`, kind: 'info' });
+  ctx.bus.emit('toast', { text: S.toast.wentHome(h.name, h.boarder.owner), kind: 'info' });
   ctx.bus.emit('horsesChanged', undefined);
 }
 
@@ -308,13 +310,13 @@ export function hireStaff(ctx: Ctx, index: number): boolean {
   if (!spec) return false;
   const fee = spec.wage * 2;
   if (!canAfford(ctx, fee)) {
-    ctx.bus.emit('toast', { text: `Hiring ${spec.name} needs a ${fmtMoney(fee)} signing fee.`, kind: 'bad' });
+    ctx.bus.emit('toast', { text: S.toast.poorHire(spec.name, fmtMoney(fee)), kind: 'bad' });
     return false;
   }
   ctx.state.staff.push(createStaff(ctx, spec));
   ctx.state.staffMarket.splice(index, 1);
   changeFunds(ctx, -fee, `Hired ${spec.name} (signing fee)`);
-  ctx.bus.emit('toast', { text: `${spec.name} has joined the team.`, kind: 'good' });
+  ctx.bus.emit('toast', { text: S.toast.hired(spec.name), kind: 'good' });
   ctx.bus.emit('staffChanged', undefined);
   return true;
 }
@@ -323,6 +325,6 @@ export function fireStaff(ctx: Ctx, id: number): void {
   const s = ctx.state.staff.find((x) => x.id === id);
   if (!s) return;
   ctx.state.staff = ctx.state.staff.filter((x) => x !== s);
-  ctx.bus.emit('toast', { text: `${s.name} has left the yard.`, kind: 'info' });
+  ctx.bus.emit('toast', { text: S.toast.bye(s.name), kind: 'info' });
   ctx.bus.emit('staffChanged', undefined);
 }

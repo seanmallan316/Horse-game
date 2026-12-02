@@ -1,4 +1,3 @@
-import { PATH_COST } from '../core/constants';
 import type { Ctx } from '../core/context';
 import type { CompetitionResult } from '../core/events';
 import {
@@ -22,8 +21,11 @@ import { formatClock, formatDate, hourOf } from '../sim/clock';
 import { computeRating } from '../sim/rating';
 import { BUILD_ORDER, DEFS } from '../structures/defs';
 import { WEATHER_LABEL } from '../weather/weather';
-import { CREST, esc, ICONS } from './icons';
+import { CREST, esc, GUIDE_PICS, ICONS } from './icons';
+import { S } from './strings';
+import { nextStep } from './nextStep';
 import {
+  PANEL_ICONS,
   PANEL_TITLES,
   refreshRoster,
   refreshStaff,
@@ -58,13 +60,12 @@ export interface UIHost {
   blip(kind: 'build' | 'cash' | 'error' | 'click'): void;
 }
 
-const BUILD_HINT = (k: StructureKind): string =>
-  `<b>Click</b> to build ${DEFS[k].name} · <b>R</b> rotate · the brass marker is the entrance: connect it to a path`;
+const BUILD_HINT = (k: StructureKind): string => S.hints.build(DEFS[k].name);
 
 const TOOL_HINTS: Record<ToolId, string> = {
-  select: '<b>Drag</b> to pan · <b>Wheel</b> zoom · <b>Q/E</b> rotate · click a horse to select it',
-  path: '<b>Click &amp; drag</b> to lay dirt paths · paths auto-connect · link building entrances',
-  demolish: '<b>Click</b> a building or <b>drag</b> over paths to demolish · 50% refund',
+  select: S.hints.select,
+  path: S.hints.path,
+  demolish: S.hints.demolish,
   stable: BUILD_HINT('stable'),
   arena: BUILD_HINT('arena'),
   feedbarn: BUILD_HINT('feedbarn'),
@@ -86,10 +87,14 @@ export class HUD {
   private lastClock = '';
   private lastFunds = NaN;
   private lastRating = -1;
+  private lastRatingShown = -1;
+  private moneyAnim = 0;
   private refreshTimer = 0;
   private dirtyPanel = false;
   private warnings: string[] = [];
   private tool: ToolId = 'select';
+  private panelChanged = false;
+  private lastGoal = '';
   readonly ui: UIState = { selectedHorse: 0, discipline: 'jumping', tier: 'local', showTab: 'enter', mare: 0, sire: 0 };
 
   constructor(container: HTMLElement, private host: UIHost) {
@@ -105,13 +110,19 @@ export class HUD {
     toasts.id = 'toasts';
     const hint = this.div('hint');
     hint.id = 'hint';
-    this.root.append(banners, toasts, hint);
+    const goal = this.div('goal');
+    goal.id = 'goal';
+    this.root.append(banners, toasts, hint, goal);
+    this.el.goal = goal;
     this.el.banners = banners;
     this.el.toasts = toasts;
     this.el.hint = hint;
 
     const bus = host.ctx.bus;
     bus.on('toast', (t) => this.toast(t.text, t.kind));
+    this.root.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement).closest('.btn, .pick, .seg button, .tb-btn, .chip-btn, .pal-item, .close')) host.blip('click');
+    });
     bus.on('funds', () => this.updateFunds());
     bus.on('connectivity', (w) => {
       this.warnings = w;
@@ -150,24 +161,25 @@ export class HUD {
   private buildTopBar(): void {
     const bar = this.div('wood');
     bar.id = 'topbar';
+    const H = S.hud;
     bar.innerHTML = `
-      <div class="crest">${CREST}<div><div class="title">Meadowbrook Equestrian</div><div class="sub">Training Facility</div></div></div>
-      <div class="stat-chip" title="Funds"><span style="color:var(--brass-2)">${ICONS.coin}</span><div><span class="lbl">Funds</span><span class="val" data-k="funds">$0</span></div></div>
-      <button class="stat-chip chip-btn" data-k="ratingchip" title="Facility rating"><span style="color:var(--brass-2)">${ICONS.star}</span><div><span class="lbl">Facility</span><span class="val" data-k="rating"></span></div></button>
-      <div class="stat-chip" title="Horses / stalls"><span style="color:var(--brass-2)">${ICONS.horse}</span><div><span class="lbl">Horses</span><span class="val" data-k="horses">0/0</span></div></div>
+      <div class="crest">${CREST}<div><div class="title">${S.gameTitle}</div><div class="sub">${S.gameSub}</div></div></div>
+      <div class="stat-chip money" title="${H.money}">${ICONS.coin}<div><span class="lbl">${H.money}</span><span class="val" data-k="funds">$0</span></div></div>
+      <button class="stat-chip chip-btn starchip" data-k="ratingchip" title="${H.starsTip}">${ICONS.star}<div><span class="lbl">${H.stars}</span><span class="val" data-k="rating"></span></div></button>
+      <div class="stat-chip" title="${H.horses}">${ICONS.horse}<div><span class="lbl">${H.horses}</span><span class="val" data-k="horses">0/0</span></div></div>
       <div class="spacer"></div>
-      <button class="stat-chip chip-btn" data-k="weather" title="Weather: click to change (Clear, Overcast, Rain, Auto)"><span style="color:var(--brass-2)" data-k="wicon">${ICONS.sun}</span><div><span class="lbl">Weather</span><span class="val small" data-k="wlabel">Clear</span></div></button>
-      <div class="stat-chip clock"><span style="color:var(--brass-2)" data-k="sky">${ICONS.sun}</span><div><span class="lbl" data-k="date">Mon · Day 1</span><span class="val" data-k="time">07:00</span></div></div>
-      <div class="btn-group" role="group" aria-label="Game speed">
-        <button class="tb-btn" data-speed="0" title="Pause (Space)">${ICONS.pause}</button>
-        <button class="tb-btn" data-speed="1" title="Normal speed (1)">1x</button>
-        <button class="tb-btn" data-speed="3" title="Fast (2)">3x</button>
+      <button class="stat-chip chip-btn" data-k="weather" title="${H.weatherTip}"><span data-k="wicon">${ICONS.sun}</span><div><span class="lbl">${H.weather}</span><span class="val small" data-k="wlabel"></span></div></button>
+      <div class="stat-chip clock"><span data-k="sky">${ICONS.sun}</span><div><span class="lbl" data-k="date"></span><span class="val" data-k="time">07:00</span></div></div>
+      <div class="btn-group" role="group">
+        <button class="tb-btn" data-speed="0" title="${H.pause}">${ICONS.pause}</button>
+        <button class="tb-btn" data-speed="1" title="${H.play}">${ICONS.play}</button>
+        <button class="tb-btn" data-speed="3" title="${H.fast}">${ICONS.fast}</button>
       </div>
       <div class="btn-group">
-        <button class="tb-btn" data-k="mute" title="Mute / unmute">${ICONS.sound}</button>
-        <input class="vol" type="range" min="0" max="100" data-k="vol" title="Volume"/>
-        <button class="tb-btn" data-k="save" title="Save game">${ICONS.save}</button>
-        <button class="tb-btn" data-k="settings" title="Settings">${ICONS.gear}</button>
+        <button class="tb-btn" data-k="mute" title="${H.sound}">${ICONS.sound}</button>
+        <input class="vol" type="range" min="0" max="100" data-k="vol" title="${H.volume}"/>
+        <button class="tb-btn" data-k="save" title="${H.save}">${ICONS.save}</button>
+        <button class="tb-btn" data-k="settings" title="${H.settings}">${ICONS.gear}</button>
       </div>`;
     this.root.appendChild(bar);
     for (const k of ['funds', 'rating', 'ratingchip', 'horses', 'date', 'time', 'sky', 'mute', 'vol', 'save', 'settings', 'weather', 'wicon', 'wlabel']) {
@@ -206,14 +218,15 @@ export class HUD {
   private updateWeatherButton(): void {
     const w = this.host.ctx.state.weather;
     this.el.wicon.innerHTML = WEATHER_ICON[w.kind];
-    this.el.wlabel.textContent = `${WEATHER_LABEL[w.kind]}${w.auto ? ' · auto' : ''}`;
+    this.el.wlabel.textContent = w.auto ? `${WEATHER_LABEL[w.kind]}*` : WEATHER_LABEL[w.kind];
   }
 
   private updateFunds(): void {
     const f = this.host.ctx.state.funds;
     if (f === this.lastFunds) return;
+    const from = Number.isNaN(this.lastFunds) ? f : this.lastFunds;
     this.lastFunds = f;
-    this.el.funds.textContent = fmtMoney(f);
+    this.rollMoney(from, f);
     this.el.funds.classList.toggle('neg', f < 0);
     this.renderBanners();
     this.markDirty(['market', 'shows', 'staff', 'breeding']);
@@ -225,10 +238,14 @@ export class HUD {
     if (r === this.lastRating) return;
     const crossed = Math.floor(r) !== Math.floor(this.lastRating) && this.lastRating >= 0;
     this.lastRating = r;
-    this.el.rating.innerHTML = `${r.toFixed(1)} ${starsHtml(r)}`;
+    const rising = r > this.lastRatingShown && this.lastRatingShown >= 0;
+    this.lastRatingShown = r;
+    this.el.rating.innerHTML = `${starsHtml(r)}`;
     const b = computeRating(this.host.ctx);
     const pc = (v: number): string => `${Math.round(v * 100)}%`;
-    this.el.ratingchip.title = `Facility rating ${r.toFixed(2)} stars\nCleanliness ${pc(b.cleanliness)} · Care ${pc(b.care)} · Competition ${pc(b.wins)} · Staff ${pc(b.staff)} · Amenities ${pc(b.facilities)}\nClick for the full breakdown.`;
+    const F = S.facility;
+    this.el.ratingchip.title = `${S.hud.starsTip}\n${F.clean} ${pc(b.cleanliness)} · ${F.care} ${pc(b.care)} · ${F.wins} ${pc(b.wins)} · ${F.staff} ${pc(b.staff)}`;
+    if (rising && Math.floor(r * 2) > Math.floor((r - 0.05) * 2)) this.sparkleAt(this.el.ratingchip);
     if (crossed) {
       this.renderPalette();
       this.markDirty(['breeding', 'shows']);
@@ -243,19 +260,20 @@ export class HUD {
       `<button class="tool" data-tool="${id}" title="${name} (${key})">${icon}<span class="name">${name}</span><span class="cost">${cost}</span></button>`;
     const mgmt = (id: PanelId, icon: string, name: string, sub: string): string =>
       `<button class="tool mgmt" data-panel="${id}">${icon}<span class="name">${name}</span><span class="cost" data-sub="${id}">${sub}</span></button>`;
+    const T = S.tools;
     bar.innerHTML = [
-      tool('select', ICONS.select, 'Select', 'Pan & inspect', 'Esc'),
+      tool('select', ICONS.select, T.select.name, T.select.sub, 'Esc'),
       '<div class="tool-sep"></div>',
-      `<button class="tool" data-k="build" title="Build structures">${ICONS.build}<span class="name">Build</span><span class="cost">7 structures</span></button>`,
-      tool('path', ICONS.path, 'Dirt Path', `${fmtMoney(PATH_COST)}/tile`, 'P'),
-      tool('demolish', ICONS.demolish, 'Demolish', '50% refund', 'X'),
+      `<button class="tool" data-k="build" title="${T.build.name}">${ICONS.build}<span class="name">${T.build.name}</span><span class="cost">${T.build.sub}</span></button>`,
+      tool('path', ICONS.path, T.path.name, T.path.sub, 'P'),
+      tool('demolish', ICONS.demolish, T.demolish.name, T.demolish.sub, 'X'),
       '<div class="tool-sep"></div>',
-      mgmt('market', ICONS.horse, 'Buy Horse', 'Sales yard'),
-      mgmt('roster', ICONS.roster, 'Roster', 'Care & train'),
-      mgmt('staff', ICONS.staff, 'Staff', 'Hire & fire'),
-      mgmt('shows', ICONS.trophy, 'Shows', 'Weekends'),
-      mgmt('breeding', ICONS.breeding, 'Breeding', 'Foals'),
-      mgmt('ledger', ICONS.ledger, 'Ledger', 'Finances'),
+      mgmt('market', ICONS.market, T.market.name, T.market.sub),
+      mgmt('roster', ICONS.horse, T.roster.name, T.roster.sub),
+      mgmt('staff', ICONS.staff, T.staff.name, T.staff.sub),
+      mgmt('shows', ICONS.trophy, T.shows.name, T.shows.sub),
+      mgmt('breeding', ICONS.breeding, T.breeding.name, T.breeding.sub),
+      mgmt('ledger', ICONS.ledger, T.ledger.name, T.ledger.sub),
     ].join('');
     this.root.appendChild(bar);
     bar.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) =>
@@ -303,15 +321,15 @@ export class HUD {
     if (!this.palette) return;
     const st = this.host.ctx.state;
     this.palette.innerHTML =
-      `<div class="pal-title">Build</div>` +
+      `<div class="pal-title">${S.build.title}</div>` +
       BUILD_ORDER.map((k) => {
         const d = DEFS[k];
         const locked = !!d.minRating && st.rating < d.minRating;
         const icon = (ICONS as Record<string, string>)[k] ?? ICONS.build;
         return `<button class="pal-item ${locked ? 'locked' : ''} ${this.tool === k ? 'active' : ''}" data-build="${k}" ${locked ? 'disabled' : ''} title="${esc(d.description)}">
-          <span class="pi-icon">${icon}</span><span class="pi-body"><b>${d.name}</b><span class="meta">${d.w}×${d.d} tiles · ${fmtMoney(d.upkeep)}/day upkeep</span>
-          <span class="meta">${esc(d.description)}</span></span>
-          <span class="pi-cost">${locked ? `${ICONS.lock} ${d.minRating}★` : fmtMoney(d.cost)}</span></button>`;
+          <span class="pi-icon">${icon}</span><span class="pi-body"><b>${d.name}</b>
+          <span class="meta">${esc(d.description)}</span><span class="meta dim">${S.build.size(d.w, d.d, fmtMoney(d.upkeep))}</span></span>
+          <span class="pi-cost">${locked ? `${ICONS.lock} ${S.build.locked(d.minRating ?? 0)}` : fmtMoney(d.cost)}</span></button>`;
       }).join('');
   }
 
@@ -352,6 +370,7 @@ export class HUD {
 
   togglePanel(id: PanelId | null): void {
     this.panel = id === this.panel ? null : id;
+    this.panelChanged = true;
     this.el.panel.classList.toggle('hidden', !this.panel);
     this.palette.classList.add('hidden');
     this.root.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach((b) => b.classList.toggle('active', b.dataset.panel === this.panel));
@@ -375,7 +394,11 @@ export class HUD {
     if (!this.panel) return;
     const ctx = this.host.ctx;
     this.ui.selectedHorse = this.host.selectedHorse();
-    (this.el.panel.querySelector('h2') as HTMLElement).textContent = PANEL_TITLES[this.panel];
+    (this.el.panel.querySelector('h2') as HTMLElement).innerHTML = `${ICONS[PANEL_ICONS[this.panel]]}<span>${PANEL_TITLES[this.panel]}</span>`;
+    this.el.panel.classList.remove('popin');
+    void this.el.panel.offsetWidth;
+    if (this.panelChanged) this.el.panel.classList.add('popin');
+    this.panelChanged = false;
     const scroll = this.panelBody.scrollTop;
     const html: Record<PanelId, () => string> = {
       market: () => renderMarket(ctx),
@@ -425,10 +448,10 @@ export class HUD {
         this.host.focusHorse(id);
         break;
       case 'sell':
-        if (confirm('Sell this horse?')) sellHorse(ctx, id);
+        if (confirm(S.roster.confirmSell)) sellHorse(ctx, id);
         break;
       case 'retire':
-        if (confirm('Retire this horse from competition? Retired horses can be used for breeding.')) retireHorse(ctx, id);
+        if (confirm(S.roster.confirmRetire)) retireHorse(ctx, id);
         break;
       case 'return':
         returnBoarder(ctx, id);
@@ -473,8 +496,12 @@ export class HUD {
       case 'save':
         this.host.saveNow();
         break;
+      case 'guide':
+        this.togglePanel(null);
+        this.showGuide(() => undefined);
+        return;
       case 'newgame':
-        if (confirm('Start a new game? Your current progress will be lost.')) this.host.newGame();
+        if (confirm(S.settings.confirmNew)) this.host.newGame();
         break;
       default:
         return;
@@ -497,7 +524,7 @@ export class HUD {
   private renderBanners(): void {
     const f = this.host.ctx.state.funds;
     let html = '';
-    if (f < 0) html += `<div class="banner danger">${ICONS.warn} Bankruptcy warning: your account is overdrawn. The bank forecloses below -$10,000.</div>`;
+    if (f < 0) html += `<div class="banner danger">${ICONS.sad} ${S.banners.broke}</div>`;
     for (const w of this.warnings.slice(0, 3)) html += `<div class="banner warn">${ICONS.warn} ${esc(w)}</div>`;
     this.el.banners.innerHTML = html;
   }
@@ -531,19 +558,38 @@ export class HUD {
   }
 
   showWelcome(onClose: () => void): void {
-    this.modal(
-      'Welcome to Meadowbrook',
-      `<p>You have inherited a rolling pasture and <b>$50,000</b>. Build a training yard that wins at the weekend shows.</p>
-      <ol>
-        <li><b>Build</b> Stables and a Riding Arena (press <span class="kbd">R</span> to rotate). The brass marker shows each entrance.</li>
-        <li><b>Dirt Path</b>: drag paths linking entrances. Horses and staff walk on them.</li>
-        <li><b>Buy Horse</b>, then press <b>Train</b> or enable the daily schedule. Pick a venue per horse.</li>
-        <li><b>Staff</b>: grooms clean stalls and feed, trainers coach, vets prevent injuries.</li>
-        <li>Grow your <b>Facility rating</b> for boarders, harder shows and the Breeding Barn.</li>
-      </ol>
-      <p class="panel-note">Feed, wages and upkeep are charged each midnight. Fall below -$10,000 and the bank forecloses.</p>`,
-      [{ label: 'Saddle up', cls: 'primary', onClick: onClose }],
-    );
+    this.showGuide(onClose);
+  }
+
+  /** Short, skippable picture guide (build a barn, make a path, buy a horse, train, win a show). */
+  showGuide(onClose: () => void): void {
+    const G = S.guide;
+    let step = 0;
+    const wrap = this.div('modal-wrap guide');
+    const render = (): void => {
+      const st = G.steps[step];
+      const last = step === G.steps.length - 1;
+      wrap.innerHTML = `<div class="modal guide-card pop">
+        <div class="guide-pic-wrap">${GUIDE_PICS[st.pic]}</div>
+        <div class="guide-step">${G.steps.map((_, i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</div>
+        <h2>${step + 1}. ${st.title}</h2><p>${st.text}</p>
+        <div class="foot"><button class="btn" data-act="guide-skip">${G.skip}</button><button class="btn primary big" data-act="guide-next">${last ? G.done : G.next}</button></div>
+      </div>`;
+    };
+    render();
+    wrap.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+      if (!b) return;
+      this.host.blip('click');
+      if (b.dataset.act === 'guide-next' && step < G.steps.length - 1) {
+        step++;
+        render();
+        return;
+      }
+      wrap.remove();
+      onClose();
+    });
+    this.root.appendChild(wrap);
   }
 
   private showCompetition(r: CompetitionResult): void {
@@ -553,23 +599,77 @@ export class HUD {
           `<tr class="${f.mine ? 'mine' : ''}"><td>${i < 3 ? `<span class="rosette r${i + 1}">${i + 1}</span>` : ordinal(i + 1)}</td><td>${esc(f.name)}</td><td style="text-align:right">${f.score.toFixed(1)}</td></tr>`,
       )
       .join('');
-    const head =
-      r.placing <= 3
-        ? `<p><b>${esc(r.horseName)}</b> placed <b>${ordinal(r.placing)}</b> in the ${r.tier} ${r.discipline} and won <b class="pos">${fmtMoney(r.prize)}</b>! A trophy joins the cabinet. Reputation +${r.repGain}.</p>`
-        : `<p><b>${esc(r.horseName)}</b> finished ${ordinal(r.placing)} in the ${r.tier} ${r.discipline}. ${r.repGain ? `Reputation +${r.repGain}.` : 'No prize this time; keep training.'}</p>`;
-    this.host.blip(r.placing <= 3 ? 'cash' : 'click');
-    this.modal(`${r.tier} ${r.discipline}`, `${head}<table class="placings">${rows}</table>`, [{ label: 'Back to the yard', cls: 'primary' }]);
+    const win = r.placing <= 3;
+    const head = win
+      ? `<p class="big-text">${S.shows.resultWin(esc(r.horseName), ordinal(r.placing), fmtMoney(r.prize))}</p>`
+      : `<p class="big-text">${S.shows.resultLose(esc(r.horseName), ordinal(r.placing))}</p>`;
+    this.host.blip(win ? 'cash' : 'click');
+    this.modal(`${r.tier}: ${r.discipline}`, `${win ? `<div class="result-cup">${ICONS.trophy}</div>` : ''}${head}<table class="placings">${rows}</table>`, [{ label: S.shows.back, cls: 'primary big' }]);
+    if (win) this.confetti();
     this.markDirty(['shows', 'roster']);
   }
 
   private showGameOver(): void {
     const st = this.host.ctx.state;
+    const G = S.gameOver;
     this.modal(
-      'Foreclosure',
-      `<p>The bank has called in your loans. With debts of <b class="neg">${fmtMoney(st.funds)}</b>, Meadowbrook Equestrian has been sold at auction.</p>
-       <p class="panel-note">You kept the yard running until Day ${Math.floor(st.minutes / 1440) + 1} with ${st.horses.length} horse${st.horses.length === 1 ? '' : 's'}, ${st.trophies.length} trophies and a ${st.rating.toFixed(1)}-star rating.</p>`,
-      [{ label: 'Start again', cls: 'primary', onClick: () => this.host.newGame() }],
+      G.title,
+      `<div class="result-cup">${ICONS.sad}</div><p class="big-text">${G.body}</p>
+       <p class="panel-note">${G.stats(Math.floor(st.minutes / 1440) + 1, st.horses.length, st.trophies.length)}</p>`,
+      [{ label: G.again, cls: 'primary big', onClick: () => this.host.newGame() }],
     );
+  }
+
+  // ---------------------------------------------------------------- juice
+  /** Money counter rolls to the new value. */
+  private rollMoney(from: number, to: number): void {
+    const el = this.el.funds;
+    const id = ++this.moneyAnim;
+    const t0 = performance.now();
+    const dur = Math.min(700, 200 + Math.abs(to - from) / 40);
+    el.classList.remove('bump-up', 'bump-down');
+    void el.offsetWidth;
+    if (to !== from) el.classList.add(to > from ? 'bump-up' : 'bump-down');
+    const tick = (): void => {
+      if (id !== this.moneyAnim) return;
+      const k = Math.min(1, (performance.now() - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmtMoney(from + (to - from) * e);
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  /** Little burst of sparkles over an element (stars going up). */
+  sparkleAt(el: HTMLElement): void {
+    const r = el.getBoundingClientRect();
+    for (let i = 0; i < 10; i++) {
+      const s = this.div('spark');
+      s.innerHTML = ICONS.sparkle;
+      s.style.left = `${r.left + r.width / 2}px`;
+      s.style.top = `${r.top + r.height / 2}px`;
+      s.style.setProperty('--dx', `${(Math.random() - 0.5) * 160}px`);
+      s.style.setProperty('--dy', `${-20 - Math.random() * 90}px`);
+      s.style.animationDelay = `${Math.random() * 0.15}s`;
+      this.root.appendChild(s);
+      setTimeout(() => s.remove(), 1300);
+    }
+  }
+
+  /** Confetti shower for show wins. */
+  confetti(): void {
+    const cols = ['#ff5c8a', '#ffc53d', '#42a5f5', '#8bd46a', '#b388ff', '#ff8a3d'];
+    for (let i = 0; i < 90; i++) {
+      const c = this.div('confetti');
+      c.style.left = `${Math.random() * 100}vw`;
+      c.style.background = cols[i % cols.length];
+      c.style.animationDuration = `${1.8 + Math.random() * 1.6}s`;
+      c.style.animationDelay = `${Math.random() * 0.6}s`;
+      c.style.setProperty('--rot', `${Math.random() * 720 - 360}deg`);
+      c.style.setProperty('--drift', `${(Math.random() - 0.5) * 120}px`);
+      this.root.appendChild(c);
+      setTimeout(() => c.remove(), 4200);
+    }
   }
 
   // ---------------------------------------------------------------- per-frame
@@ -579,7 +679,7 @@ export class HUD {
     if (clock !== this.lastClock) {
       this.lastClock = clock;
       this.el.time.textContent = clock;
-      this.el.date.textContent = formatDate(st.minutes);
+      this.el.date.textContent = formatDate(st.minutes).replace(' · ', ' ');
       const h = hourOf(st.minutes);
       this.el.sky.innerHTML = nightFactor > 0.5 || h < 5.5 || h > 20.5 ? ICONS.moon : ICONS.sun;
       const stalls = st.structures.filter((s) => s.kind === 'stable').length * 4 + st.structures.filter((s) => s.kind === 'breeding').length * 2;
@@ -589,6 +689,15 @@ export class HUD {
     this.refreshTimer -= dt;
     if (this.refreshTimer <= 0) {
       this.refreshTimer = 0.3;
+      const ns = nextStep(this.host.ctx, this.warnings);
+      const html = `${ICONS[ns.icon] ?? ''}<span><b>${S.next.title}</b> ${ns.text}</span>`;
+      if (html !== this.lastGoal) {
+        this.lastGoal = html;
+        this.el.goal.innerHTML = html;
+        this.el.goal.classList.remove('pop');
+        void this.el.goal.offsetWidth;
+        this.el.goal.classList.add('pop');
+      }
       if (this.panel === 'roster' && !this.dirtyPanel) refreshRoster(this.panelBody, this.host.ctx);
       if (this.panel === 'staff' && !this.dirtyPanel) refreshStaff(this.panelBody, this.host.ctx);
     }

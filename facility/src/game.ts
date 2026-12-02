@@ -37,6 +37,7 @@ import { createLighting, type LightingRig } from './world/lighting';
 import { createSky, type Sky } from './world/sky';
 import { createTerrain, type Terrain } from './world/terrain';
 import { createVegetation, type Vegetation } from './world/vegetation';
+import { S } from './ui/strings';
 
 /** Composition root: owns state, systems, views, UI and the frame loop. */
 export class Game {
@@ -174,7 +175,7 @@ export class Game {
       },
       saveNow: () => {
         const ok = saveGame(this.ctx.state);
-        this.ctx.bus.emit('toast', { text: ok ? 'Game saved.' : 'Could not save (storage unavailable).', kind: ok ? 'good' : 'bad' });
+        this.ctx.bus.emit('toast', { text: ok ? S.toast.saved : S.toast.saveFail, kind: ok ? 'good' : 'bad' });
       },
       newGame: () => {
         clearSave();
@@ -190,7 +191,7 @@ export class Game {
           };
           this.rig.setZoom(Math.min(this.rig.distance, 30));
           this.selectHorse(id);
-          this.ctx.bus.emit('toast', { text: `Following ${h.name}. Pan to stop following.`, kind: 'info' });
+          this.ctx.bus.emit('toast', { text: S.toast.following(h.name), kind: 'info' });
         }
       },
       selectHorse: (id) => this.selectHorse(id),
@@ -220,6 +221,13 @@ export class Game {
     this.audio.setVolume(this.settings.volume);
     this.audio.setMuted(this.settings.muted);
     window.addEventListener('resize', () => this.resize());
+    // never lose progress: save when the tab is hidden and every two minutes of play
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && !this.skipSave && !this.ctx.state.gameOver) saveGame(this.ctx.state);
+    });
+    window.setInterval(() => {
+      if (!this.skipSave && !this.ctx.state.gameOver) saveGame(this.ctx.state);
+    }, 120_000);
     window.addEventListener('beforeunload', () => {
       if (!this.skipSave && !this.ctx.state.gameOver) saveGame(this.ctx.state);
     });
@@ -235,7 +243,7 @@ export class Game {
         this.input.setTool('stable');
       });
     } else {
-      this.ctx.bus.emit('toast', { text: 'Welcome back! Your yard has been restored.', kind: 'good' });
+      this.ctx.bus.emit('toast', { text: S.toast.welcomeBack, kind: 'good' });
       if (state.gameOver) this.ctx.bus.emit('gameOver', undefined);
     }
     this.hud.updateSpeedButtons();

@@ -182,3 +182,54 @@ breeding barn in `stable.ts` via a shared parametrised shedrow builder, `batch.t
   lower roughness sheen on sand/dirt/paths, greener grass with pasture health; rain audio).
 * **Saves**: `STATE_VERSION = 3`. `core/migrate.ts` upgrades v2 saves in place (genotypes inferred
   from the old coat colour, new per-horse fields defaulted, stall cleanliness added).
+
+## Phase 3: kid-friendly UI, VFX polish, authored GLB assets
+
+### Folders added
+```
+src/assets/assets.ts     manifest + GLTFLoader, never throws; structures / props / characters
+src/horses/gltfHorse.ts  skinned horse.glb rig (crossfaded clips, stride-synced playback, markings, dapple)
+src/render/post.ts       EffectComposer chain + colour grade / vignette / sun-shaft pass
+src/render/envLight.ts   PMREM environment baked from the live sky (re-baked when time/weather changes)
+src/render/decals.ts     hoofprints, rain ripples (GPU-faded pools), reflective puddles
+src/world/critters.ts    fireflies (dusk/night), butterflies and birds (day), all vertex-shader driven
+src/ui/strings.ts        EVERY player-facing word (written for ages 6-15)
+src/ui/nextStep.ts       "Next:" helper that always suggests the most useful action
+public/models/           optional GLB models + manifest.json (Blender pipeline in /blender)
+```
+
+### Authored GLB assets (`public/models/manifest.json`)
+* Loaded before the game starts (`main.ts`); both the flat `{ models: { name: { file } } }` form and
+  the grouped form are accepted. Anything missing or failing to load falls back to procedural meshes.
+* **Structures** `<kind>.glb`: origin = footprint centre on the ground, front/entrance +Z, footprint
+  `w*2 x d*2` m. Node-name conventions: `roof*` -> cutaway fade (and shadow toggle), `lamp*` -> emissive
+  glow at night (+ nearest-lamp point-light pool on Ultra), optional `door_N` (swing when the stall's
+  horse is out) and `straw_N` (tinted by cleanliness). Ground-like materials (`sand*`, `grass*`,
+  `stone*`, `tile*`) darken and gain sheen in rain. `jumping.glb` gets `jump_vertical` / `jump_oxer`
+  props placed on the logical jump positions (`jumpPlacements()`), so jumps still line up with `jumpT`.
+* **Props / vegetation**: tree_oak / tree_round / tree_pine replace the procedural trees, `hedge` (2 m
+  segments) the hedgerow, `bush` / `flowers` / `hay_bale` are scattered inside the hedge line. Each file
+  is merged per material into InstancedMeshes with the wind-sway shader. Unknown extra props in the
+  manifest get a small deterministic scatter automatically.
+* **Characters**: `horse.glb` (clips idle/walk/trot/canter/jump/graze; Coat/Mane tinted; `mark_*` and
+  `tack` toggled per horse; dapple via onBeforeCompile object-space cellular noise; playback rate =
+  ground speed / stride * clip length; jump clip scrubbed by `jumpT`; foals scaled). `person.glb` for
+  staff and the lunge handler (Shirt/Pants/Skin/Hair tinted by role, `hat`, `prop_bucket` only while
+  carrying). Both cloned with `SkeletonUtils.clone` and driven by an `AnimationMixer` with crossfades.
+  Views only depend on the `HorseRig` / `PersonRig` interfaces, so procedural and GLB rigs are swappable.
+
+### Rendering pipeline
+* Ultra: MSAA half-float target -> RenderPass -> GTAO -> subtle UnrealBloom (stronger at night) ->
+  OutputPass (ACES) -> grade pass (split toning, saturation/contrast, vignette, golden-hour and
+  after-rain sun shafts from the sun's screen direction). VSM soft shadows (radius 5). PMREM sky
+  environment, critters, decals, sparkles, lamp point lights.
+* Performance: no AO/bloom/VSM, FXAA instead of MSAA, fewer particles/critters/decals, 1024 shadows,
+  slower environment re-bakes. The grade pass stays (cheap).
+
+### UI
+* Chunky rounded panels, Fredoka/Nunito fonts bundled from `@fontsource` (OFL, served locally),
+  inline multi-colour SVG icons (`ui/icons.ts`), every stat/meter paired with an icon, all care
+  meters "full bar = good" (Energy, Tummy, Happy, Legs).
+* Juice: squash on press, pop-in panels with overshoot, money counter roll, star sparkles when the
+  farm rating rises, confetti on podium finishes, 3D sparkles on happy events (`celebrate` event).
+* First-time picture guide (5 steps, skippable, replayable from Settings) and the "Next:" helper.

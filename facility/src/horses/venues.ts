@@ -1,5 +1,6 @@
 import type { Gait, HorseStats, TrainMode, Vec2, VenueKind } from '../core/types';
 import { ARENA_HALF_X, ARENA_HALF_Z } from '../structures/defs';
+import { S } from '../ui/strings';
 
 /** A closed training figure in venue-local metres, parameterised by arc length. */
 export interface Figure {
@@ -19,15 +20,15 @@ export interface ModeInfo {
 }
 
 export const MODE_INFO: Record<TrainMode, ModeInfo> = {
-  lunge: { label: 'Lunging', gains: { agility: 1.1, temperament: 0.25, stamina: 0.3 }, speed: 4.4, gait: 'canter' },
-  loop: { label: 'Cantering', gains: { speed: 1, stamina: 1.1 }, speed: 5.8, gait: 'canter' },
-  transitions: { label: 'Transitions', gains: { speed: 1.1, stamina: 1.1, agility: 0.4 }, speed: 5.2, gait: 'canter', advanced: true },
-  course: { label: 'Jumping course', gains: { agility: 1.25, speed: 0.9 }, speed: 5.4, gait: 'canter' },
-  flatwork: { label: 'Flatwork', gains: { agility: 0.5, temperament: 0.3, stamina: 0.4 }, speed: 3.2, gait: 'trot' },
-  gridwork: { label: 'Gridwork', gains: { agility: 1.5, speed: 0.8 }, speed: 5.0, gait: 'canter', advanced: true },
-  circles: { label: '20 m circles', gains: { temperament: 0.9, stamina: 0.6 }, speed: 3.0, gait: 'trot' },
-  serpentine: { label: 'Serpentines', gains: { stamina: 1.0, temperament: 0.7, agility: 0.3 }, speed: 4.6, gait: 'canter' },
-  lateral: { label: 'Lateral work', gains: { temperament: 1.4, agility: 0.5, stamina: 0.4 }, speed: 2.4, gait: 'trot', advanced: true },
+  lunge: { label: S.modes.lunge, gains: { agility: 1.1, temperament: 0.25, stamina: 0.3 }, speed: 4.4, gait: 'canter' },
+  loop: { label: S.modes.loop, gains: { speed: 1, stamina: 1.1 }, speed: 5.8, gait: 'canter' },
+  transitions: { label: S.modes.transitions, gains: { speed: 1.1, stamina: 1.1, agility: 0.4 }, speed: 5.2, gait: 'canter', advanced: true },
+  course: { label: S.modes.course, gains: { agility: 1.25, speed: 0.9 }, speed: 5.4, gait: 'canter' },
+  flatwork: { label: S.modes.flatwork, gains: { agility: 0.5, temperament: 0.3, stamina: 0.4 }, speed: 3.2, gait: 'trot' },
+  gridwork: { label: S.modes.gridwork, gains: { agility: 1.5, speed: 0.8 }, speed: 5.0, gait: 'canter', advanced: true },
+  circles: { label: S.modes.circles, gains: { temperament: 0.9, stamina: 0.6 }, speed: 3.0, gait: 'trot' },
+  serpentine: { label: S.modes.serpentine, gains: { stamina: 1.0, temperament: 0.7, agility: 0.3 }, speed: 4.6, gait: 'canter' },
+  lateral: { label: S.modes.lateral, gains: { temperament: 1.4, agility: 0.5, stamina: 0.4 }, speed: 2.4, gait: 'trot', advanced: true },
 };
 
 export function modesFor(kind: VenueKind, advanced: boolean): [TrainMode, TrainMode] {

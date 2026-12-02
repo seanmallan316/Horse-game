@@ -8,6 +8,7 @@ import type { CameraRig } from '../render/camera';
 import { buildStructureMesh, placeObject } from '../render/structureView';
 import { DEFS } from '../structures/defs';
 import { applyGhost, ghostInvalid, ghostValid } from '../structures/materials';
+import { S } from './strings';
 
 export interface InputHost {
   ctx: Ctx;
@@ -368,9 +369,9 @@ export class InputController {
       // arrow points toward the building (local -Z rotated)
       this.entranceMarker.rotation.y = (this.rot * Math.PI) / 2 + Math.PI;
       const { W, D } = footprintSize(kind, this.rot);
-      const why = blocker ?? (locked ? `Needs a ${DEFS[kind].minRating}-star rating` : !afford ? `Need ${fmtMoney(DEFS[kind].cost)}` : null);
+      const why = blocker ?? (locked ? S.hints.needStars(DEFS[kind].minRating ?? 0) : !afford ? S.hints.needMoney(fmtMoney(DEFS[kind].cost)) : null);
       this.host.onHint(
-        `${DEFS[kind].name} ${W}×${D} tiles · <b>${fmtMoney(DEFS[kind].cost)}</b> · upkeep ${fmtMoney(DEFS[kind].upkeep)}/day · <b>R</b> rotate${why ? ` · <span style="color:#ff9d8a">${why}</span>` : ''}`,
+        S.hints.buildInfo(DEFS[kind].name, W, D, fmtMoney(DEFS[kind].cost), fmtMoney(DEFS[kind].upkeep)) + (why ? ` · <span class="hint-bad">${why}</span>` : ''),
       );
       return;
     }
@@ -400,7 +401,7 @@ export class InputController {
           this.demolishBox.scale.set(W * TILE + 0.3, TALL[s.kind] ?? 1.8, D * TILE + 0.3);
           this.demolishBox.position.set(g.x + ((W - 1) * TILE) / 2, this.demolishBox.scale.y / 2, g.z + ((D - 1) * TILE) / 2);
           this.demolishBox.visible = true;
-          this.host.onHint(`Demolish ${DEFS[s.kind].name} · refund <b>${fmtMoney(DEFS[s.kind].cost / 2)}</b>`);
+          this.host.onHint(S.hints.removeInfo(DEFS[s.kind].name, fmtMoney(DEFS[s.kind].cost / 2)));
         }
       } else if (ctx.grid.isPath(c.gx, c.gz)) {
         const w = gridToWorld(c.gx, c.gz);

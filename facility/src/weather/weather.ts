@@ -1,8 +1,9 @@
 import type { Ctx } from '../core/context';
 import { clamp } from '../core/rng';
 import type { WeatherKind } from '../core/types';
+import { S } from '../ui/strings';
 
-export const WEATHER_LABEL: Record<WeatherKind, string> = { clear: 'Clear', overcast: 'Overcast', rain: 'Light rain' };
+export const WEATHER_LABEL: Record<WeatherKind, string> = { clear: S.weather.clear, overcast: S.weather.overcast, rain: S.weather.rain };
 
 /** Set weather manually (disables the automatic cycle) or switch to the automatic cycle. */
 export function setWeather(ctx: Ctx, kind: WeatherKind | 'auto'): void {

@@ -7,6 +7,7 @@ import { localToWorld, rotY, worldToGrid } from '../grid/grid';
 import { pathRouteBetween } from '../grid/navigation';
 import { DEFS, isVenue, stallLayout, WASH_SPOTS } from '../structures/defs';
 import { figureFor, figurePoint, jumpPhase, MODE_INFO, modesFor, nearestS } from './venues';
+import { S } from '../ui/strings';
 
 export { structureById };
 export { lungeCenterLocal, LUNGE_RADIUS } from './venues';
@@ -28,10 +29,10 @@ function stallExit(s: Structure, h: Horse): Vec2[] {
 
 /** Why a horse can't train right now (null = can train). */
 export function trainBlocker(ctx: Ctx, h: Horse): string | null {
-  if (h.growDays > 0) return 'is still a foal';
-  if (h.retired) return 'is retired';
-  if (h.injuryDays > 0) return `is injured (${h.injuryDays} day${h.injuryDays > 1 ? 's' : ''} to heal)`;
-  if (isPregnant(ctx, h)) return 'is in foal and resting';
+  if (h.growDays > 0) return S.reasons.foal;
+  if (h.retired) return S.reasons.retired;
+  if (h.injuryDays > 0) return S.reasons.hurt(h.injuryDays);
+  if (isPregnant(ctx, h)) return S.reasons.inFoal;
   return null;
 }
 
@@ -43,37 +44,37 @@ export interface RoutePlan {
 /** Plan stall -> venue route over path tiles. Returns a reason string on failure. */
 export function planOutbound(ctx: Ctx, h: Horse): RoutePlan | string {
   const home = structureById(ctx, h.stableId);
-  if (!home) return 'has no stable';
+  if (!home) return S.toast.needBed;
   const venues = ctx.state.structures.filter((s) => isVenue(s.kind) && (h.venuePref === 'auto' || s.kind === h.venuePref));
   if (!venues.length) {
-    return h.venuePref === 'auto' ? 'needs a training venue (arena, jump course or dressage arena)' : `needs a ${DEFS[h.venuePref].name}`;
+    return h.venuePref === 'auto' ? S.toast.noVenue('%n') : S.toast.noVenueKind('%n', DEFS[h.venuePref].name);
   }
   let best: { route: Vec2[]; venue: Structure } | null = null;
   for (const v of venues) {
     const r = pathRouteBetween(ctx, home, v);
     if (r && (!best || r.length < best.route.length)) best = { route: r, venue: v };
   }
-  if (!best) return "can't reach a venue: connect the stable and venue entrances with a path";
+  if (!best) return S.toast.noRoute('%n');
   return { route: [...stallExit(home, h), ...best.route], arenaId: best.venue.id };
 }
 
 export function startTraining(ctx: Ctx, h: Horse, manual: boolean): boolean {
   if (h.task !== 'resting') {
-    if (manual) ctx.bus.emit('toast', { text: `${h.name} is already busy.`, kind: 'info' });
+    if (manual) ctx.bus.emit('toast', { text: S.toast.busy(h.name), kind: 'info' });
     return false;
   }
   const why = trainBlocker(ctx, h);
   if (why) {
-    if (manual) ctx.bus.emit('toast', { text: `${h.name} ${why}.`, kind: 'bad' });
+    if (manual) ctx.bus.emit('toast', { text: S.toast.cantTrain(h.name, why), kind: 'bad' });
     return false;
   }
   if (h.energy < 20) {
-    if (manual) ctx.bus.emit('toast', { text: `${h.name} is too tired to train. Let them rest.`, kind: 'bad' });
+    if (manual) ctx.bus.emit('toast', { text: S.toast.tooTired(h.name), kind: 'bad' });
     return false;
   }
   const plan = planOutbound(ctx, h);
   if (typeof plan === 'string') {
-    ctx.bus.emit('toast', { text: `${h.name} ${plan}.`, kind: 'bad' });
+    ctx.bus.emit('toast', { text: plan.replace('%n', h.name), kind: 'bad' });
     return false;
   }
   const busyLanes = new Set(
@@ -283,14 +284,14 @@ function updateTraining(ctx: Ctx, h: Horse, simSec: number, simMin: number): voi
   if (ctx.rand() < risk) {
     h.injuryDays = 2 + Math.floor(ctx.rand() * 3);
     h.morale = clamp(h.morale - 10, 0, 100);
-    ctx.bus.emit('toast', { text: `${h.name} has pulled up lame! Injured for ${h.injuryDays} days.`, kind: 'bad' });
+    ctx.bus.emit('toast', { text: S.toast.hurt(h.name, h.injuryDays), kind: 'bad' });
     finishSession(ctx, h, venue);
     return;
   }
 
   if (h.trainMinutes >= TRAINING_MINUTES || h.energy < 12) {
-    if (h.energy < 12) ctx.bus.emit('toast', { text: `${h.name} is exhausted and heads home.`, kind: 'info' });
-    else ctx.bus.emit('toast', { text: `${h.name} finished a training session.`, kind: 'good' });
+    if (h.energy < 12) ctx.bus.emit('toast', { text: S.toast.exhausted(h.name), kind: 'info' });
+    else ctx.bus.emit('toast', { text: S.toast.trained(h.name), kind: 'good' });
     finishSession(ctx, h, venue);
   }
 }

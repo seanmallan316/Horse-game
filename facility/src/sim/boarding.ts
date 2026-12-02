@@ -3,6 +3,7 @@ import { addHorse, freeStall } from '../core/actions';
 import { clamp } from '../core/rng';
 import { structureById } from '../core/query';
 import { randomHorse, randomOwner } from '../horses/horseData';
+import { S } from '../ui/strings';
 
 export function boardingIncome(ctx: Ctx): number {
   return ctx.state.horses.reduce((a, h) => a + (h.boarder?.fee ?? 0), 0);
@@ -26,7 +27,7 @@ export function dailyBoarding(ctx: Ctx): void {
     b.satisfaction = clamp(b.satisfaction + (q - expect) * 0.45 + (h.injuryDays > 0 ? -12 : 0), 0, 100);
     if (b.satisfaction < 25) {
       st.horses = st.horses.filter((x) => x !== h);
-      ctx.bus.emit('toast', { text: `${b.owner} has moved ${h.name} to another yard (unhappy with care).`, kind: 'bad' });
+      ctx.bus.emit('toast', { text: S.toast.visitorLeft(b.owner, h.name), kind: 'bad' });
       ctx.bus.emit('horsesChanged', undefined);
     }
   }
@@ -43,5 +44,5 @@ export function dailyBoarding(ctx: Ctx): void {
   const owner = randomOwner(ctx.rand);
   const fee = feeForRating(st.rating);
   const h = addHorse(ctx, spec, slot, { owner, fee, satisfaction: 65 });
-  ctx.bus.emit('toast', { text: `${owner} is boarding ${h.name} with you for $${fee}/day.`, kind: 'money' });
+  ctx.bus.emit('toast', { text: S.toast.visitorCame(owner, h.name, S.money(fee)), kind: 'money' });
 }

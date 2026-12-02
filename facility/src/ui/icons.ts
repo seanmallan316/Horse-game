@@ -1,49 +1,85 @@
-/** Small inline SVG icon set (stroke icons drawn for the equestrian theme). */
-const S = (body: string, size = 24): string =>
-  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+/**
+ * Colourful, chunky illustrated icons (inline SVG, drawn for this game). Every icon uses a dark
+ * brown outline and bright fills so it reads at a glance, even for players who can't read yet.
+ */
+const O = '#4a2f1d'; // outline
+const svg = (body: string, size = 30): string =>
+  `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true" stroke="${O}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
 
-export const ICONS = {
-  select: S('<path d="M5 3l6 16 2.2-6.4L20 10.5z"/><path d="M13.5 13.5L19 19"/>'),
-  stable: S('<path d="M3 11l9-6 9 6"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/><path d="M9 14l6 6M15 14l-6 6"/>'),
-  arena: S('<rect x="3" y="6" width="18" height="12" rx="1"/><path d="M3 10h18M3 14h18"/><path d="M10 18v-4h3v4"/>'),
-  path: S('<path d="M8 21c0-5 8-6 8-11 0-3-3-5-6-7"/><path d="M5 21c0-6 7-7 7-11"/><circle cx="17" cy="19" r=".6"/><circle cx="7" cy="12" r=".6"/>'),
-  demolish: S('<path d="M14 4l6 6-3 3-6-6z"/><path d="M11 7L4 14l2 2 7-7"/><path d="M4 20h9"/>'),
-  horse: S('<path d="M6 20v-5c-2-1-2-4 0-6l3-2 1-4 2 2 3 1 3 3-1 2-3-1-1 3v7"/><path d="M10 20v-4"/><circle cx="14" cy="6.5" r=".5"/>'),
-  roster: S('<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>'),
-  trophy: S('<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8 20h8M9 17h6"/>'),
-  ledger: S('<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 8h6M9 12h6M9 16h4"/>'),
-  pause: S('<path d="M9 6v12M15 6v12"/>', 16),
-  play: S('<path d="M8 5l10 7-10 7z"/>', 16),
-  sound: S('<path d="M4 10h3l5-4v12l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', 18),
-  mute: S('<path d="M4 10h3l5-4v12l-5-4H4z"/><path d="M17 10l4 4M21 10l-4 4"/>', 18),
-  gear: S('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>', 18),
-  save: S('<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>', 18),
-  coin: S('<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.2c-.6-.8-1.5-1.2-2.5-1.2-1.4 0-2.5.8-2.5 2s1.1 1.6 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1 0-2-.4-2.6-1.2M12 6.5V8M12 16v1.5"/>', 22),
-  star: S('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', 22),
-  sun: S('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>', 22),
-  moon: S('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 22),
-  feedbarn: S('<path d="M3 10l4-5h10l4 5"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/><path d="M10 8h4"/>'),
-  washbay: S('<path d="M4 20h16"/><path d="M6 20V9h12v11"/><path d="M12 4v3"/><path d="M9.5 12.5c0 1.5 1 2.5 2.5 2.5s2.5-1 2.5-2.5S12 9 12 9s-2.5 2-2.5 3.5z"/>'),
-  jumping: S('<path d="M4 20V8M20 20V8"/><path d="M4 11h16M4 15h16"/><path d="M2 20h20"/>'),
-  dressage: S('<path d="M2 10l10-6 10 6"/><path d="M4 9v11M20 9v11"/><path d="M7 20v-3h10v3"/><path d="M9 14h6"/>'),
-  breeding: S('<path d="M12 20s-7-4.4-7-9.5A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.5C19 15.6 12 20 12 20z"/>'),
-  staff: S('<circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/><circle cx="17" cy="9" r="2.3"/><path d="M15.5 14.6c3 .2 5 2.2 5 5.4"/>'),
-  build: S('<path d="M14 6l4 4-9 9H5v-4z"/><path d="M12.5 7.5l4 4"/><path d="M15 3l6 6"/>'),
-  lock: S('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 14),
-  cloud: S('<path d="M7 18h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 18z"/>', 22),
-  rain: S('<path d="M7 14h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 14z"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>', 22),
-  auto: S('<path d="M12 3v2M5.6 5.6L7 7M3 12h2"/><circle cx="12" cy="12" r="3.2"/><path d="M14 18h6a3 3 0 0 0-1-5.8 4 4 0 0 0-5.2 1.2"/>', 22),
-  medal: S('<circle cx="12" cy="15" r="5"/><path d="M8.5 3l3.5 7 3.5-7"/>'),
-  warn: S('<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.01"/>', 16),
+const HORSE_HEAD = `<path d="M10 28c-1-5 0-9 3-12l-1-4 2-6 3 4c4 0 8 3 10 8 1 2 0 4-2 4l-4-1-2 2v5z" fill="#c8743a"/><path d="M14 6l-1 7 3-1 1-4z" fill="#5a2e14"/><path d="M14 9c2 2 2 7 0 11" fill="none" stroke="#5a2e14" stroke-width="3"/><circle cx="20" cy="13" r="1.3" fill="${O}" stroke="none"/><path d="M25 19.5l1.5.3" stroke="${O}"/>`;
+
+export const ICONS: Record<string, string> = {
+  select: svg(`<path d="M8 5l14 9-6 1.6 4 7.4-3 1.6-4-7.4L9 21z" fill="#fff6dd"/>`),
+  build: svg(`<rect x="13" y="13" width="5" height="16" rx="1.5" fill="#c98a4b" transform="rotate(-40 15.5 21)"/><path d="M6 9l8-5 6 4-3 3-4-2-4 4z" fill="#9aa6ad"/>`),
+  path: svg(`<path d="M6 29c2-7 12-6 12-12S10 10 12 3h8c-2 6 6 8 6 14s-9 6-10 12z" fill="#d6a46b"/><circle cx="14" cy="22" r="1" fill="${O}" stroke="none"/><circle cx="19" cy="10" r="1" fill="${O}" stroke="none"/>`),
+  demolish: svg(`<rect x="5" y="15" width="18" height="9" rx="2" fill="#ffc53d"/><circle cx="9" cy="26" r="2.6" fill="#555"/><circle cx="19" cy="26" r="2.6" fill="#555"/><path d="M23 18l5-4v10h-5" fill="#9aa6ad"/><rect x="8" y="10" width="7" height="6" rx="1" fill="#8fd3ff"/>`),
+  market: svg(HORSE_HEAD + `<circle cx="7" cy="9" r="4" fill="#ffd34d"/><path d="M7 7v4M5.5 9h3" stroke="${O}"/>`),
+  horse: svg(HORSE_HEAD),
+  roster: svg(`<rect x="6" y="4" width="20" height="25" rx="3" fill="#fff6dd"/><rect x="12" y="2" width="8" height="5" rx="2" fill="#ff8a65"/><path d="M10 13h12M10 18h12M10 23h8" stroke="#9c6b44" stroke-width="2"/>`),
+  staff: svg(`<circle cx="12" cy="10" r="4.5" fill="#ffcc99"/><path d="M4 28c0-6 4-10 8-10s8 4 8 10z" fill="#4caf50"/><circle cx="22" cy="12" r="3.8" fill="#e0a070"/><path d="M15 28c1-5 4-8 7-8s6 3 6 8z" fill="#42a5f5"/><path d="M7.5 8.5c1-4 8-4 9 0z" fill="#3e7d3a"/>`),
+  shows: svg(`<path d="M9 4h14v7a7 7 0 0 1-14 0z" fill="#ffc53d"/><path d="M9 7H5a4 4 0 0 0 4 6M23 7h4a4 4 0 0 1-4 6" fill="none"/><path d="M14 18h4v5h-4z" fill="#ffc53d"/><rect x="9" y="23" width="14" height="5" rx="1.5" fill="#a0673a"/><path d="M14 9l2-2 2 2" fill="none" stroke="#fff6dd"/>`),
+  trophy: svg(`<path d="M9 4h14v7a7 7 0 0 1-14 0z" fill="#ffc53d"/><path d="M9 7H5a4 4 0 0 0 4 6M23 7h4a4 4 0 0 1-4 6" fill="none"/><path d="M14 18h4v5h-4z" fill="#ffc53d"/><rect x="9" y="23" width="14" height="5" rx="1.5" fill="#a0673a"/>`),
+  breeding: svg(`<path d="M16 28S4 21 4 12a6 6 0 0 1 12-2 6 6 0 0 1 12 2c0 9-12 16-12 16z" fill="#ff7aa2"/><path d="M11 11c1-2 3-2 4 0" fill="none" stroke="#fff" stroke-width="2"/>`),
+  ledger: svg(`<ellipse cx="16" cy="18" rx="11" ry="8.5" fill="#ff9bb8"/><circle cx="25" cy="15" r="3" fill="#ff9bb8"/><circle cx="25.5" cy="15" r=".9" fill="${O}" stroke="none"/><path d="M9 25l-1 4M21 25l1 4" stroke-width="3"/><rect x="13" y="9" width="6" height="2" rx="1" fill="${O}" stroke="none"/><circle cx="12" cy="17" r="1" fill="${O}" stroke="none"/><path d="M6 13l-2-3" />`),
+  // buildings
+  stable: svg(`<path d="M3 15L16 5l13 10" fill="#d9483b"/><rect x="6" y="14" width="20" height="14" fill="#e85d4a"/><rect x="12" y="18" width="8" height="10" fill="#fff6dd"/><path d="M12 18l8 10M20 18l-8 10" stroke="#d9483b" stroke-width="1.6"/><path d="M3 15L16 5l13 10" fill="none" stroke="#fff6dd" stroke-width="2"/>`),
+  arena: svg(`<rect x="3" y="9" width="26" height="17" rx="3" fill="#f3d9a4"/><path d="M3 14h26M3 20h26" stroke="#fff" stroke-width="2"/><rect x="3" y="9" width="26" height="17" rx="3" fill="none"/><circle cx="11" cy="17" r="2" fill="#c8743a" stroke="none"/>`),
+  feedbarn: svg(`<path d="M4 14l12-9 12 9" fill="#d9483b"/><rect x="6" y="13" width="20" height="15" fill="#ffd34d"/><rect x="9" y="18" width="14" height="10" rx="1" fill="#e8b23a"/><path d="M9 21h14M9 24h14" stroke="#c48d1f"/>`),
+  washbay: svg(`<rect x="5" y="17" width="22" height="10" rx="3" fill="#8fd3ff"/><circle cx="11" cy="12" r="3" fill="#cfefff"/><circle cx="18" cy="9" r="4" fill="#cfefff"/><circle cx="23" cy="14" r="2.4" fill="#cfefff"/><path d="M9 21h14" stroke="#fff" stroke-width="2"/>`),
+  jumping: svg(`<rect x="4" y="9" width="3" height="19" rx="1" fill="#fff"/><rect x="25" y="9" width="3" height="19" rx="1" fill="#fff"/><rect x="5" y="12" width="22" height="3" rx="1.5" fill="#e85d4a"/><rect x="5" y="18" width="22" height="3" rx="1.5" fill="#42a5f5"/><path d="M2 28h28" />`),
+  dressage: svg(`<path d="M2 13L16 5l14 8" fill="#42a5f5"/><path d="M5 12v16M27 12v16" stroke-width="2.4"/><rect x="7" y="22" width="18" height="5" rx="1" fill="#f3d9a4"/><path d="M12 19l3-3 3 3 3-3" fill="none" stroke="#ff7aa2" stroke-width="2"/>`),
+  lock: svg(`<rect x="7" y="14" width="18" height="14" rx="3" fill="#ffc53d"/><path d="M11 14v-4a5 5 0 0 1 10 0v4" fill="none" stroke-width="2.6"/><circle cx="16" cy="21" r="2" fill="${O}" stroke="none"/>`, 18),
+  // HUD
+  coin: svg(`<circle cx="16" cy="16" r="12" fill="#ffc53d"/><circle cx="16" cy="16" r="8.5" fill="#ffd96b" stroke="#e0a21f"/><path d="M18.5 12.5c-.7-1-1.7-1.4-2.7-1.4-1.5 0-2.6.8-2.6 2s1.1 1.7 2.6 2.1 2.7.9 2.7 2.2-1.2 2.1-2.7 2.1c-1.1 0-2.1-.5-2.8-1.4M16 9.5v1.6M16 19.5v1.6" fill="none"/>`),
+  star: svg(`<path d="M16 3l3.8 8 8.7 1.2-6.3 6 1.6 8.6L16 22.6 8.2 26.8l1.6-8.6-6.3-6 8.7-1.2z" fill="#ffd34d"/><circle cx="12" cy="13" r="1.3" fill="#fff" stroke="none"/>`),
+  sun: svg(`<circle cx="16" cy="16" r="7" fill="#ffd34d"/><path d="M16 2v4M16 26v4M2 16h4M26 16h4M6 6l3 3M23 23l3 3M6 26l3-3M23 9l3-3" stroke="#f5a623" stroke-width="2.4"/>`),
+  moon: svg(`<path d="M24 20A10 10 0 1 1 13 5a8 8 0 0 0 11 15z" fill="#fff1a8"/><circle cx="12" cy="14" r="1.3" fill="#e8d47a" stroke="none"/>`),
+  cloud: svg(`<path d="M9 25h15a6 6 0 0 0 .5-12 8 8 0 0 0-15.4 2A5 5 0 0 0 9 25z" fill="#f2f6fa"/>`),
+  rain: svg(`<path d="M9 19h15a6 6 0 0 0 .5-12 8 8 0 0 0-15.4 2A5 5 0 0 0 9 19z" fill="#dfe8f0"/><path d="M11 23l-1.5 4M17 23l-1.5 4M23 23l-1.5 4" stroke="#42a5f5" stroke-width="2.4"/>`),
+  auto: svg(`<circle cx="12" cy="12" r="6" fill="#ffd34d"/><path d="M12 28h13a5 5 0 0 0 .4-10 6.5 6.5 0 0 0-12.5 1.6A4.2 4.2 0 0 0 12 28z" fill="#f2f6fa"/>`),
+  pause: svg(`<rect x="8" y="6" width="6" height="20" rx="2" fill="#fff6dd"/><rect x="18" y="6" width="6" height="20" rx="2" fill="#fff6dd"/>`, 22),
+  play: svg(`<path d="M9 5l17 11L9 27z" fill="#8bd46a"/>`, 22),
+  fast: svg(`<path d="M4 6l12 10L4 26zM16 6l12 10-12 10z" fill="#ffc53d"/>`, 22),
+  sound: svg(`<path d="M5 12h5l7-6v20l-7-6H5z" fill="#fff6dd"/><path d="M21 11a6 6 0 0 1 0 10M24 7a11 11 0 0 1 0 18" fill="none" stroke="#fff6dd" stroke-width="2.2"/>`, 24),
+  mute: svg(`<path d="M5 12h5l7-6v20l-7-6H5z" fill="#fff6dd"/><path d="M21 12l7 8M28 12l-7 8" stroke="#ff8a80" stroke-width="2.6"/>`, 24),
+  gear: svg(`<path d="M16 4l2.5 3.3 4-1 .7 4 3.8 1.6-1.8 3.6 1.8 3.6-3.8 1.6-.7 4-4-1L16 28l-2.5-3.3-4 1-.7-4L5 20.1l1.8-3.6L5 12.9l3.8-1.6.7-4 4 1z" fill="#cfd8dc"/><circle cx="16" cy="16" r="4" fill="#fff6dd"/>`, 24),
+  save: svg(`<rect x="5" y="5" width="22" height="22" rx="3" fill="#42a5f5"/><rect x="9" y="5" width="13" height="8" fill="#fff6dd"/><rect x="9" y="17" width="14" height="10" rx="1" fill="#e3f2fd"/>`, 24),
+  warn: svg(`<path d="M16 4l13 23H3z" fill="#ffd34d"/><path d="M16 12v7" stroke-width="3"/><circle cx="16" cy="23" r="1.4" fill="${O}" stroke="none"/>`, 22),
+  sad: svg(`<circle cx="16" cy="16" r="12" fill="#ffd34d"/><circle cx="12" cy="13" r="1.4" fill="${O}" stroke="none"/><circle cx="20" cy="13" r="1.4" fill="${O}" stroke="none"/><path d="M11 22c3-3 7-3 10 0" fill="none"/>`, 22),
+  // stats & care
+  muscle: svg(`<path d="M5 22c0-6 3-9 6-9l2-6 5 2-2 4c5 0 10 3 10 9 0 3-3 5-8 5H9c-2 0-4-2-4-5z" fill="#ffb27a"/><path d="M14 18c2 1 5 1 6-1" fill="none"/>`, 20),
+  speed: svg(`<path d="M4 10h12M2 16h16M6 22h10" stroke="#42a5f5" stroke-width="2.6"/><path d="M18 8l10 8-10 8z" fill="#8fd3ff"/>`, 20),
+  hurdle: svg(`<rect x="5" y="10" width="3" height="18" rx="1" fill="#fff"/><rect x="24" y="10" width="3" height="18" rx="1" fill="#fff"/><rect x="5" y="14" width="22" height="3.5" rx="1.5" fill="#e85d4a"/><path d="M9 9c3-6 11-6 14 0" fill="none" stroke="#8bd46a" stroke-width="2.2" stroke-dasharray="2 2"/>`, 20),
+  calm: svg(`<circle cx="16" cy="16" r="12" fill="#b6e3a8"/><path d="M10 14c1-1.5 3-1.5 4 0M18 14c1-1.5 3-1.5 4 0M11 20c3 3 7 3 10 0" fill="none"/>`, 20),
+  bolt: svg(`<path d="M18 2L6 18h8l-2 12 12-16h-8z" fill="#ffd34d"/>`, 20),
+  carrot: svg(`<path d="M7 27c1-6 7-14 12-17l3 3c-3 5-11 11-15 14z" fill="#ff8a3d"/><path d="M20 9c0-3 1-5 3-6M22 11c3 0 5-1 6-3M21 10c2-2 4-2 6-1" stroke="#4caf50" stroke-width="2.2"/><path d="M11 21l2 1M14 17l2 1" stroke="#c4591d"/>`, 20),
+  heart: svg(`<path d="M16 27S4 20 4 11.5A5.8 5.8 0 0 1 16 9a5.8 5.8 0 0 1 12 2.5C28 20 16 27 16 27z" fill="#ff5c8a"/><path d="M9 11c.6-1.6 2-2.3 3.4-2" fill="none" stroke="#fff" stroke-width="2"/>`, 20),
+  horseshoe: svg(`<path d="M8 26c-3-4-4-10-1-15 2-4 6-6 9-6s7 2 9 6c3 5 2 11-1 15" fill="none" stroke="#9aa6ad" stroke-width="5"/><path d="M8 26c-3-4-4-10-1-15 2-4 6-6 9-6s7 2 9 6c3 5 2 11-1 15" fill="none" stroke="${O}" stroke-width="1"/>`, 20),
+  broom: svg(`<path d="M22 3l-8 14" stroke="#a0673a" stroke-width="3"/><path d="M8 17l9 2 2 3-4 7c-4 0-9-3-11-7z" fill="#ffd34d"/>`, 20),
+  sparkle: svg(`<path d="M16 3l2.5 10.5L29 16l-10.5 2.5L16 29l-2.5-10.5L3 16l10.5-2.5z" fill="#fff59d"/>`, 20),
+  medal: svg(`<path d="M10 3h4l4 9h-4zM18 3h4l-4 9h-4z" fill="#42a5f5"/><circle cx="16" cy="20" r="8" fill="#ffc53d"/><path d="M16 16v8M13 18l3-2" fill="none"/>`, 22),
 };
 
-/** Horseshoe crest used in the title. */
-export const CREST = `<svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true">
-  <circle cx="20" cy="20" r="18.5" fill="#2f4a32" stroke="#c49a45" stroke-width="2"/>
-  <path d="M12 29c-3-4-3.5-10-1-14.5C13 11 16.3 9 20 9s7 2 9 5.5c2.5 4.5 2 10.5-1 14.5" fill="none" stroke="#e3c178" stroke-width="3.6" stroke-linecap="round"/>
-  <g fill="#2f4a32"><circle cx="12.6" cy="23" r="0.9"/><circle cx="12.4" cy="17.5" r="0.9"/><circle cx="15.5" cy="12.8" r="0.9"/><circle cx="24.5" cy="12.8" r="0.9"/><circle cx="27.6" cy="17.5" r="0.9"/><circle cx="27.4" cy="23" r="0.9"/></g>
+/** Small horse crest used in the title. */
+export const CREST = `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+  <circle cx="22" cy="22" r="20" fill="#8bd46a" stroke="#4a2f1d" stroke-width="2.4"/>
+  <g transform="translate(6 5)" stroke="${O}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${HORSE_HEAD}</g>
 </svg>`;
+
+/** Little picture cards for the first-time guide. */
+export const GUIDE_PICS: Record<string, string> = {
+  barn: `<svg viewBox="0 0 120 80" class="guide-pic"><rect width="120" height="80" rx="12" fill="#bfe8ff"/><rect y="56" width="120" height="24" fill="#8bd46a"/><path d="M30 40l30-22 30 22" fill="#d9483b" stroke="${O}" stroke-width="2"/><rect x="36" y="38" width="48" height="26" fill="#e85d4a" stroke="${O}" stroke-width="2"/><rect x="52" y="46" width="16" height="18" fill="#fff6dd" stroke="${O}" stroke-width="2"/><circle cx="100" cy="16" r="8" fill="#ffd34d"/></svg>`,
+  path: `<svg viewBox="0 0 120 80" class="guide-pic"><rect width="120" height="80" rx="12" fill="#8bd46a"/><path d="M14 18h30v36h60" fill="none" stroke="#d6a46b" stroke-width="12" stroke-linecap="round"/><rect x="6" y="6" width="22" height="16" fill="#e85d4a" stroke="${O}" stroke-width="2"/><rect x="92" y="44" width="22" height="22" fill="#f3d9a4" stroke="${O}" stroke-width="2"/><path d="M14 30l-5-6h10z" fill="#ffc53d" stroke="${O}" stroke-width="1.5"/></svg>`,
+  horse: `<svg viewBox="0 0 120 80" class="guide-pic"><rect width="120" height="80" rx="12" fill="#ffe8c2"/><g transform="translate(38 8) scale(1.9)" stroke="${O}" stroke-width="1.4" stroke-linejoin="round">${HORSE_HEAD}</g><circle cx="22" cy="22" r="10" fill="#ffc53d" stroke="${O}" stroke-width="2"/><text x="22" y="27" font-size="13" text-anchor="middle" fill="${O}" font-weight="800">$</text></svg>`,
+  train: `<svg viewBox="0 0 120 80" class="guide-pic"><rect width="120" height="80" rx="12" fill="#f3d9a4"/><ellipse cx="60" cy="42" rx="40" ry="22" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="6 6"/><g transform="translate(70 14) scale(1.2)" stroke="${O}" stroke-width="1.5" stroke-linejoin="round">${HORSE_HEAD}</g><g transform="translate(14 46) scale(.9)"><path d="M18 2L6 18h8l-2 12 12-16h-8z" fill="#ffd34d" stroke="${O}" stroke-width="1.6"/></g></svg>`,
+  trophy: `<svg viewBox="0 0 120 80" class="guide-pic"><rect width="120" height="80" rx="12" fill="#d9c2ff"/><g transform="translate(36 4) scale(1.5)"><path d="M9 4h14v7a7 7 0 0 1-14 0z" fill="#ffc53d" stroke="${O}" stroke-width="1.6"/><path d="M14 18h4v5h-4z" fill="#ffc53d" stroke="${O}" stroke-width="1.6"/><rect x="9" y="23" width="14" height="5" rx="1.5" fill="#a0673a" stroke="${O}" stroke-width="1.6"/></g><path d="M16 20l3 6 6 1-5 4 2 6-6-3-6 3 2-6-5-4 6-1z" fill="#fff59d"/><path d="M100 46l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="#fff59d"/></svg>`,
+};
 
 export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+/** Icon + text pair used for stats and meters. */
+export function iconLabel(icon: string, label: string): string {
+  return `<span class="il">${ICONS[icon] ?? ''}<span>${label}</span></span>`;
 }

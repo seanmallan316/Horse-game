@@ -150,9 +150,10 @@ export class Decals {
     this.ripples = new DecalPool(Math.max(60, count / 2), ringTex(), '#dfe8ee', 1.1, 2.2, 0.55);
     this.group.add(this.prints.mesh, this.ripples.mesh);
     this.puddleMat = new THREE.MeshStandardMaterial({
-      color: '#3b4a52',
-      roughness: 0.04,
-      metalness: 0.1,
+      color: '#a9bcc6',
+      roughness: 0.03,
+      metalness: 0.0,
+      envMapIntensity: 1.6,
       alphaMap: puddleTex(),
       transparent: true,
       opacity: 0,
@@ -196,7 +197,7 @@ export class Decals {
     this.prints.update(time, light);
     (this.prints.mesh.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.5 * (1 - wetness * 0.5);
     this.ripples.update(time, light, wetness);
-    this.puddleMat.opacity = Math.max(0, wetness - 0.25) * 1.1;
+    this.puddleMat.opacity = Math.max(0, wetness - 0.25) * 0.75;
     this.puddles.visible = this.puddleMat.opacity > 0.01;
   }
 }

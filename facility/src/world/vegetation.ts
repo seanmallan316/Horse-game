@@ -197,6 +197,13 @@ export function createVegetation(treeCount: number, seed = 1234): Vegetation {
   };
   scatterAsset(group, 'bush', nearHedge(6.5, 1.8), 0.02);
   scatterAsset(group, 'flowers', nearHedge(3.3, 1.2), 0.03);
+  scatterAsset(group, 'hay_bale', nearHedge(17, 3.2).slice(0, 10), 0);
+  // any extra decor props listed in the manifest get a light, deterministic scatter
+  const KNOWN = new Set(['tree_oak', 'tree_round', 'tree_pine', 'bush', 'hedge', 'flowers', 'hay_bale', 'fence_post_rail', 'jump_vertical', 'jump_oxer']);
+  for (const name of assets.vegetation.keys()) {
+    if (KNOWN.has(name)) continue;
+    scatterAsset(group, name, nearHedge(11, 2.6).slice(0, 8), 0.004);
+  }
 
   const dec = hasTrees ? [] : spots.filter((s) => s.type === 0);
   const con = hasTrees ? [] : spots.filter((s) => s.type === 1);

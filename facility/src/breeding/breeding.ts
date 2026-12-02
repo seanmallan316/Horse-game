@@ -7,6 +7,7 @@ import type { Horse, HorseSpec, HorseStats } from '../core/types';
 import { priceFor } from '../horses/horseData';
 import { dayOf } from '../sim/clock';
 import { inherit, phenotype } from './genetics';
+import { S } from '../ui/strings';
 
 const SUFFIX = ['Promise', 'Legacy', 'Dream', 'Spark', 'Echo', 'Gift', 'Hope', 'Star', 'Comet', 'Melody', 'Rising', 'Charm'];
 
@@ -14,11 +15,11 @@ export const avgStat = (h: { stats: HorseStats }): number => (h.stats.stamina + 
 
 /** Reason a horse can't be bred (null = eligible). */
 export function breedBlocker(ctx: Ctx, h: Horse): string | null {
-  if (h.boarder) return 'belongs to a boarding owner';
-  if (h.growDays > 0) return 'is too young';
-  if (h.injuryDays > 0) return 'is injured';
-  if (isPregnant(ctx, h)) return 'is already in foal';
-  if (!h.retired && avgStat(h) < 60) return 'needs to be retired or have stats averaging 60+';
+  if (h.boarder) return S.reasons.visitor;
+  if (h.growDays > 0) return S.reasons.young;
+  if (h.injuryDays > 0) return S.reasons.hurt(h.injuryDays);
+  if (isPregnant(ctx, h)) return S.reasons.pregnant;
+  if (!h.retired && avgStat(h) < 60) return S.reasons.weak;
   return null;
 }
 
@@ -34,14 +35,14 @@ export function startBreeding(ctx: Ctx, mareId: number, sireId: number): boolean
     ctx.bus.emit('toast', { text, kind: 'bad' });
     return false;
   };
-  if (!hasKind(ctx, 'breeding')) return fail('Build a Breeding Barn first.');
-  if (!mare || !sire || mare.sex !== 'mare' || sire.sex !== 'stallion') return fail('Choose a mare and a stallion.');
+  if (!hasKind(ctx, 'breeding')) return fail(S.toast.needBabyBarn);
+  if (!mare || !sire || mare.sex !== 'mare' || sire.sex !== 'stallion') return fail(S.toast.chooseParents);
   const why = breedBlocker(ctx, mare) ?? breedBlocker(ctx, sire);
-  if (why) return fail(`Not possible: a parent ${why}.`);
-  if (st.funds < BREEDING_FEE) return fail('Not enough funds for the breeding fee.');
+  if (why) return fail(S.toast.breedNo(why));
+  if (st.funds < BREEDING_FEE) return fail(S.toast.poorBreed);
   changeFunds(ctx, -BREEDING_FEE, `Breeding: ${mare.name} x ${sire.name}`);
   st.pregnancies.push({ mareId, sire: { ...sire, stats: { ...sire.stats } }, dueDay: dayOf(st.minutes) + GESTATION_DAYS });
-  ctx.bus.emit('toast', { text: `${mare.name} is in foal to ${sire.name}! Due in ${GESTATION_DAYS} days.`, kind: 'good' });
+  ctx.bus.emit('toast', { text: S.toast.babyComing(mare.name, sire.name, GESTATION_DAYS), kind: 'good' });
   ctx.bus.emit('horsesChanged', undefined);
   return true;
 }
@@ -94,7 +95,7 @@ export function dailyBreeding(ctx: Ctx): void {
     }
     if (h.growDays === 0) {
       h.age = 2;
-      ctx.bus.emit('toast', { text: `${h.name} has grown up and is ready to start training!`, kind: 'good' });
+      ctx.bus.emit('toast', { text: S.toast.grownUp(h.name), kind: 'good' });
     }
   }
   for (const p of st.pregnancies.slice()) {
@@ -107,7 +108,7 @@ export function dailyBreeding(ctx: Ctx): void {
     const slot = freeStall(ctx, ['breeding', 'stable']);
     if (!slot) {
       p.dueDay = today + 1;
-      ctx.bus.emit('toast', { text: `${mare.name} is ready to foal but there is no free stall!`, kind: 'bad' });
+      ctx.bus.emit('toast', { text: S.toast.noBed(mare.name), kind: 'bad' });
       continue;
     }
     const { spec, potential } = makeFoal(ctx, mare, p.sire);
@@ -118,7 +119,7 @@ export function dailyBreeding(ctx: Ctx): void {
     foal.morale = 85;
     st.pregnancies = st.pregnancies.filter((x) => x !== p);
     ctx.bus.emit('celebrate', { x: foal.x, z: foal.z, big: true });
-    ctx.bus.emit('toast', { text: `${mare.name} has foaled! Welcome ${foal.name} (${phenotype(spec.genes!).color} ${spec.sex === 'mare' ? 'filly' : 'colt'}).`, kind: 'good' });
+    ctx.bus.emit('toast', { text: S.toast.born(mare.name, foal.name, phenotype(spec.genes!).color.toLowerCase(), spec.sex === 'mare' ? S.sex.filly : S.sex.colt), kind: 'good' });
   }
 }
 

@@ -12,6 +12,7 @@ import { dailyBoarding } from './boarding';
 import { dayOf, hourOf, weekOf, weekdayOf } from './clock';
 import { runDailyEconomy } from './economy';
 import { updateRating } from './rating';
+import { S } from '../ui/strings';
 
 /**
  * Drives all logic systems with sim-time dt. Rendering never mutates state;
@@ -83,7 +84,7 @@ export class Simulation {
           h.lastTrainSlot = slot;
           if (h.energy >= 35 && h.fatigue < 75 && startTraining(ctx, h, false)) any = true;
         }
-        if (any) ctx.bus.emit('toast', { text: 'Scheduled training is starting.', kind: 'info' });
+        if (any) ctx.bus.emit('toast', { text: S.toast.trainTime, kind: 'info' });
       }
     }
     // morning business: boarders, births, healing
@@ -102,14 +103,14 @@ export class Simulation {
     runDailyEconomy(ctx);
     for (const h of st.horses) if (h.injuryDays > 0) h.injuryDays = Math.max(0, h.injuryDays - 1);
     const wd = weekdayOf(st.minutes);
-    if (wd === 5) ctx.bus.emit('toast', { text: 'Weekend show day! Enter your horses in the Shows panel.', kind: 'good' });
+    if (wd === 5) ctx.bus.emit('toast', { text: S.toast.weekend, kind: 'good' });
     const week = weekOf(st.minutes);
     if (week !== st.marketWeek) {
       st.marketWeek = week;
       const rand = mulberry32(st.seed + week * 7919);
       st.market = [0, 1, 2].map(() => randomHorse(rand, st.reputation));
       ctx.bus.emit('marketChanged', undefined);
-      ctx.bus.emit('toast', { text: 'New horses are available at the sales yard.', kind: 'info' });
+      ctx.bus.emit('toast', { text: S.toast.newHorses, kind: 'info' });
     }
     if (week !== st.staffWeek) {
       st.staffWeek = week;

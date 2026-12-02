@@ -7,7 +7,7 @@ import { createPathTile } from '../structures/path';
 import { createBreedingBarn, createStable, type StableMesh } from '../structures/stable';
 import { createFeedBarn } from '../structures/feedbarn';
 import { createWashBay } from '../structures/washbay';
-import { createJumpingCourse } from '../structures/jumping';
+import { createJumpingCourse, jumpPlacements } from '../structures/jumping';
 import { createDressageArena } from '../structures/dressage';
 import { registerStructureMaterials, setCanopyOpacity, setRoofOpacity, unregisterStructureMaterials } from '../structures/materials';
 import { assets } from '../assets/assets';
@@ -30,6 +30,7 @@ function fromGlb(kind: Structure['kind']): StableMesh | null {
   if (!model) return null;
   const group = new THREE.Group();
   group.name = `${kind}-glb`;
+  model.position.y += 0.025; // clear of the terrain so large ground planes don't z-fight
   group.add(model);
   const roofParts: THREE.Object3D[] = [];
   const doors: THREE.Object3D[] = [];
@@ -44,6 +45,24 @@ function fromGlb(kind: Structure['kind']): StableMesh | null {
     if (n.startsWith('lamp')) lamps.push(o);
   });
   for (const d of doors) if (d) d.userData.baseRotY = d.rotation.y;
+  if (kind === 'jumping') {
+    // let the live terrain grass (wetness, lushness, mowing stripes) show through the course
+    model.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !Array.isArray(m.material) && /^grass/i.test(m.material.name)) m.visible = false;
+    });
+    // the course model is ground + rope + hut; fences are separate props on the jump track
+    const vert = assets.prop('jump_vertical');
+    const oxer = assets.prop('jump_oxer') ?? vert;
+    for (const j of jumpPlacements()) {
+      const src = j.oxer ? oxer : vert;
+      if (!src) continue;
+      const c = src.clone(true);
+      c.position.set(j.x, 0.02, j.z);
+      c.rotation.y = j.ry;
+      group.add(c);
+    }
+  }
   return { group, doors: doors.filter(Boolean), roof: null, roofParts, straws: straws.filter(Boolean), lamps };
 }
 
@@ -114,7 +133,7 @@ export class StructureView {
       const { group, doors, roof, straws, canopy } = built;
       const roofParts = built.roofParts ?? (roof ? [roof] : []);
       const lamps = built.lamps ?? collectLamps(group);
-      if (built.roofParts || built.lamps) registerStructureMaterials(built.roofParts ?? [], built.lamps ?? []);
+      if (built.roofParts || built.lamps) registerStructureMaterials(built.roofParts ?? [], built.lamps ?? [], group);
       placeObject(group, s);
       group.userData.structureId = s.id;
       this.root.add(group);

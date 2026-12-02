@@ -9,6 +9,16 @@ const FZ = 7.8;
 const GATE_X0 = -2.5;
 const GATE_X1 = 0.5;
 
+/** Jump positions on the course oval: centre, heading of travel (local X = jump line), type. */
+export function jumpPlacements(): { x: number; z: number; ry: number; oxer: boolean }[] {
+  return JUMP_ANGLES.map((t, i) => ({
+    x: Math.cos(t) * COURSE_A,
+    z: Math.sin(t) * COURSE_B,
+    ry: Math.atan2(-Math.sin(t) * COURSE_A, Math.cos(t) * COURSE_B),
+    oxer: i % 2 === 1,
+  }));
+}
+
 /**
  * Show Jumping Course, 24 m x 16 m grass ring (front = +Z) with roped boundary, and a
  * course of verticals and oxers with wings placed on the horses' jumping track.

@@ -1,6 +1,7 @@
 import { GRID, TILE } from '../core/constants';
 import type { GameState, Rot, Structure, StructureKind, Vec2 } from '../core/types';
 import { DEFS } from '../structures/defs';
+import { S } from '../ui/strings';
 
 export interface Cell {
   gx: number;
@@ -109,14 +110,14 @@ export class GridIndex {
   /** Returns null if placement is valid, otherwise a human readable reason. */
   placementBlocker(kind: StructureKind, gx: number, gz: number, rot: Rot): string | null {
     for (const c of footprintCells(kind, gx, gz, rot)) {
-      if (!inBounds(c.gx, c.gz)) return 'Outside the property';
+      if (!inBounds(c.gx, c.gz)) return S.blockers.outside;
       const i = idx(c.gx, c.gz);
-      if (this.occ[i] !== 0) return 'Overlaps a building';
-      if (this.path[i] !== 0) return 'Overlaps a path';
+      if (this.occ[i] !== 0) return S.blockers.building;
+      if (this.path[i] !== 0) return S.blockers.path;
     }
     const e = entranceCellFor(kind, gx, gz, rot);
-    if (!inBounds(e.gx, e.gz)) return 'Entrance would face off the property';
-    if (this.occ[idx(e.gx, e.gz)] !== 0) return 'Entrance is blocked';
+    if (!inBounds(e.gx, e.gz)) return S.blockers.doorOff;
+    if (this.occ[idx(e.gx, e.gz)] !== 0) return S.blockers.doorBlocked;
     return null;
   }
 

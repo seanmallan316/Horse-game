@@ -7,6 +7,7 @@ import { localToWorld } from '../grid/grid';
 import { navigate } from '../grid/navigation';
 import { DEFS, insideLocal, isHousing, isVenue, stallLayout, VENUE_HALF } from '../structures/defs';
 import { effectiveness } from './staffData';
+import { S } from '../ui/strings';
 
 export const SPAWN: Vec2 = { x: 0, z: HALF - 1.5 };
 
@@ -134,7 +135,7 @@ function finishJob(ctx: Ctx, st: Staff): void {
       h.fatigue = clamp(h.fatigue - 35 * eff, 0, 100);
       if (h.injuryDays > 0) {
         h.injuryDays = Math.max(0, h.injuryDays - (eff > 1 ? 2 : 1));
-        if (h.injuryDays === 0) ctx.bus.emit('toast', { text: `${st.name} (vet) has cleared ${h.name} to work again.`, kind: 'good' });
+        if (h.injuryDays === 0) ctx.bus.emit('toast', { text: S.toast.doctorHealed(st.name, h.name), kind: 'good' });
       }
       h.morale = clamp(h.morale + 3, 0, 100);
       h.lastVetDay = Math.floor(ctx.state.minutes / 1440);
@@ -257,22 +258,23 @@ export function updateStaff(ctx: Ctx, st: Staff, simSec: number, simMin: number)
 
 export function describeStaff(ctx: Ctx, st: Staff): string {
   const job = st.job;
-  if (!job || st.task === 'idle') return 'Looking for work';
+  const J = S.jobs;
+  if (!job || st.task === 'idle') return J.looking;
   const s = structureById(ctx, job.targetId);
   const where = s ? DEFS[s.kind].short : '';
-  const verb = st.task === 'walking' ? 'Heading to' : '';
+  const walking = st.task === 'walking';
   switch (job.kind) {
     case 'fetch':
-      return st.task === 'walking' ? 'Fetching supplies' : 'Loading feed & hay';
+      return walking ? J.fetch : J.load;
     case 'groom':
-      return st.task === 'walking' ? `${verb} stall ${job.stall + 1}` : `Mucking out stall ${job.stall + 1}`;
+      return walking ? J.toStall(job.stall + 1) : J.cleaning(job.stall + 1);
     case 'coach':
-      return st.task === 'walking' ? `${verb} ${where}` : `Coaching at ${where}`;
+      return walking ? J.toCoach(where) : J.coaching(where);
     case 'treat': {
       const h = ctx.state.horses.find((x) => x.id === job.horseId);
-      return st.task === 'walking' ? `Visiting ${h?.name ?? 'a horse'}` : `Treating ${h?.name ?? 'a horse'}`;
+      return walking ? J.visiting(h?.name ?? '') : J.treating(h?.name ?? '');
     }
     case 'rest':
-      return 'On a tea break';
+      return J.tea;
   }
 }

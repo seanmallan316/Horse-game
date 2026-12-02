@@ -18,13 +18,27 @@ import type { StructureKind } from '../core/types';
  */
 export interface Manifest {
   version?: number;
+  /** flat form produced by the Blender pipeline: { name: { file, ... } } */
+  models?: Record<string, { file: string; strideMetres?: Record<string, number>; clipSeconds?: Record<string, number> } | null>;
   structures?: Partial<Record<StructureKind, string>>;
   vegetation?: Partial<Record<VegetationAsset, string>>;
   horse?: { file: string; strideMetres?: Partial<Record<'walk' | 'trot' | 'canter', number>> };
   person?: { file: string };
 }
 
-export type VegetationAsset = 'tree_oak' | 'tree_round' | 'tree_pine' | 'bush' | 'hedge' | 'flowers' | 'hay_bale' | 'fence_post_rail';
+export type VegetationAsset =
+  | 'tree_oak'
+  | 'tree_round'
+  | 'tree_pine'
+  | 'bush'
+  | 'hedge'
+  | 'flowers'
+  | 'hay_bale'
+  | 'fence_post_rail'
+  | 'jump_vertical'
+  | 'jump_oxer';
+
+const STRUCTURE_KINDS: StructureKind[] = ['stable', 'arena', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
 
 export interface CharacterAsset {
   scene: THREE.Object3D;
@@ -55,6 +69,18 @@ class AssetStore {
       return;
     }
     const m = this.manifest;
+    // normalise the flat { models: {...} } form into the grouped form
+    if (m.models) {
+      m.structures ??= {};
+      m.vegetation ??= {};
+      for (const [name, entry] of Object.entries(m.models)) {
+        if (!entry?.file) continue;
+        if ((STRUCTURE_KINDS as string[]).includes(name)) m.structures[name as StructureKind] = entry.file;
+        else if (name === 'horse') m.horse = { file: entry.file, strideMetres: entry.strideMetres };
+        else if (name === 'person') m.person = { file: entry.file };
+        else m.vegetation[name as VegetationAsset] = entry.file;
+      }
+    }
     const loader = new GLTFLoader();
     const jobs: { file: string; apply: (g: GLTF) => void }[] = [];
     for (const [kind, file] of Object.entries(m.structures ?? {})) {
@@ -85,6 +111,11 @@ class AssetStore {
         onProgress?.(++done, jobs.length);
       }),
     );
+  }
+
+  /** Shared (not cloned) prop/vegetation model, for instancing. */
+  prop(name: VegetationAsset): THREE.Object3D | null {
+    return this.vegetation.get(name) ?? null;
   }
 
   /** Fresh copy of a structure model (materials cloned so per-building tints/fades stay independent). */

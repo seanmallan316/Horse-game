@@ -154,7 +154,17 @@ export function setGroundWetness(w: number): void {
   M.concrete.color.set('#b8b0a2').multiplyScalar(1 - 0.25 * w);
   M.concrete.roughness = 0.95 - 0.5 * w;
   M.turf.color.set('#d6ecb6').multiplyScalar(1 - 0.18 * w);
+  for (const m of wetMats) {
+    const base = (m.userData.baseColor as THREE.Color | undefined) ?? (m.userData.baseColor = m.color.clone());
+    const baseR = (m.userData.baseRough as number | undefined) ?? (m.userData.baseRough = m.roughness);
+    m.color.copy(base).multiplyScalar(1 - 0.28 * w);
+    m.roughness = baseR * (1 - 0.6 * w);
+  }
 }
+
+/** Ground-like materials of authored models (sand, grass, stone, tiles) that get wet in rain. */
+const wetMats = new Set<THREE.MeshStandardMaterial>();
+const WET_NAMES = /^(sand|grass|stone|tile|turf|dirt|gravel)/i;
 
 /** Materials of authored (GLB) roof nodes, faded together with the procedural roofs. */
 const extraRoofMats = new Set<THREE.Material>();
@@ -169,7 +179,14 @@ export function setLampLevel(v: number): void {
 }
 
 /** Register a GLB structure's roof/lamp materials (call once per placed building). */
-export function registerStructureMaterials(roofParts: THREE.Object3D[], lamps: THREE.Object3D[]): void {
+export function registerStructureMaterials(roofParts: THREE.Object3D[], lamps: THREE.Object3D[], root?: THREE.Object3D): void {
+  root?.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    for (const mat of ([] as THREE.Material[]).concat(m.material)) {
+      if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial && WET_NAMES.test(mat.name)) wetMats.add(mat as THREE.MeshStandardMaterial);
+    }
+  });
   for (const r of roofParts) {
     r.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -197,6 +214,7 @@ export function unregisterStructureMaterials(root: THREE.Object3D): void {
     if (!m.isMesh) return;
     for (const mat of ([] as THREE.Material[]).concat(m.material)) {
       extraRoofMats.delete(mat);
+      wetMats.delete(mat as THREE.MeshStandardMaterial);
       extraLampMats.delete(mat as THREE.MeshStandardMaterial);
     }
   });

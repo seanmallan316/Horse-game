@@ -149,6 +149,7 @@ export class GltfPerson implements PersonRig {
   private current: THREE.AnimationAction | null = null;
   private currentName = '';
   private mats: THREE.Material[] = [];
+  private bucket: THREE.Object3D | null = null;
 
   constructor(asset: CharacterAsset, role: StaffRole, seed: number) {
     const o = OUTFITS[role];
@@ -156,6 +157,10 @@ export class GltfPerson implements PersonRig {
     this.root.add(model);
     model.traverse((n) => {
       if (n.name.toLowerCase().startsWith('hat')) n.visible = role !== 'vet';
+      if (n.name.toLowerCase().startsWith('prop_bucket')) {
+        this.bucket = n;
+        n.visible = false;
+      }
       const m = n as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
@@ -190,7 +195,9 @@ export class GltfPerson implements PersonRig {
   }
 
   update(dt: number, walking: boolean, working: boolean, carrying = false): void {
-    this.play(walking ? (carrying && this.actions.has('carry') ? 'carry' : 'walk') : working ? 'brush' : 'idle');
+    const carry = walking && carrying && this.actions.has('carry');
+    this.play(carry ? 'carry' : walking ? 'walk' : working ? 'brush' : 'idle');
+    if (this.bucket) this.bucket.visible = carry;
     this.mixer.update(dt);
   }
 

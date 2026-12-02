@@ -4,6 +4,7 @@ import { addLog, changeFunds, fmtMoney } from '../core/actions';
 import { hasKind } from '../core/query';
 import { DEFS } from '../structures/defs';
 import { boardingIncome } from './boarding';
+import { S } from '../ui/strings';
 
 export interface DailyBill {
   feed: number;
@@ -35,16 +36,16 @@ export function estimateDaily(ctx: Ctx): DailyBill {
 export function runDailyEconomy(ctx: Ctx): void {
   const b = estimateDaily(ctx);
   const n = ctx.state.horses.length;
-  if (b.feed) changeFunds(ctx, -b.feed, `Feed & bedding (${n} horse${n === 1 ? '' : 's'})`);
-  if (b.upkeep) changeFunds(ctx, -b.upkeep, 'Facility upkeep');
-  if (b.wages) changeFunds(ctx, -b.wages, `Staff wages (${ctx.state.staff.length})`);
-  if (b.lessons) changeFunds(ctx, b.lessons, 'Riding lesson income');
-  if (b.boarding) changeFunds(ctx, b.boarding, 'Boarding fees');
+  if (b.feed) changeFunds(ctx, -b.feed, `${S.ledger.food} (${S.plural(n, 'horse')})`);
+  if (b.upkeep) changeFunds(ctx, -b.upkeep, S.ledger.bills);
+  if (b.wages) changeFunds(ctx, -b.wages, S.ledger.pay);
+  if (b.lessons) changeFunds(ctx, b.lessons, S.ledger.lessons);
+  if (b.boarding) changeFunds(ctx, b.boarding, S.ledger.visitors);
   if (b.feed || b.upkeep || b.lessons || b.wages || b.boarding) {
     ctx.bus.emit('toast', {
-      text: `Daily ledger: ${b.net >= 0 ? '+' : ''}${fmtMoney(b.net)} (feed ${fmtMoney(b.feed)}, wages ${fmtMoney(b.wages)}, upkeep ${fmtMoney(b.upkeep)}, income ${fmtMoney(b.lessons + b.boarding)})`,
+      text: S.toast.daily(fmtMoney(Math.abs(b.net)), b.net >= 0),
       kind: b.net >= 0 ? 'money' : 'bad',
     });
   }
-  if (ctx.state.funds < 0) addLog(ctx, 'Account overdrawn!', 0);
+  if (ctx.state.funds < 0) addLog(ctx, S.banners.broke, 0);
 }

@@ -5,6 +5,7 @@ import { clamp, gaussian } from '../core/rng';
 import { isPregnant } from '../core/query';
 import type { Discipline, Horse, HorseStats, Tier } from '../core/types';
 import { dayOf, isWeekend } from './clock';
+import { S } from '../ui/strings';
 
 const RIVALS = [
   'Silver Lining', 'Brigadier', 'Ruby Tuesday', 'Highland Fling', 'Pepperpot', 'Moonraker', 'Bluebell Lane',
@@ -14,43 +15,44 @@ const RIVALS = [
 
 export const DISCIPLINES: Record<Discipline, { name: string; weights: HorseStats; blurb: string }> = {
   dressage: {
-    name: 'Dressage',
+    name: S.disciplines.dressage.name,
     weights: { temperament: 0.4, stamina: 0.25, agility: 0.2, speed: 0.15 },
-    blurb: 'Precision and calm: Temperament and Stamina matter most.',
+    blurb: S.disciplines.dressage.blurb,
   },
   jumping: {
-    name: 'Show Jumping',
+    name: S.disciplines.jumping.name,
     weights: { agility: 0.4, speed: 0.3, temperament: 0.15, stamina: 0.15 },
-    blurb: 'Clear rounds against the clock: Agility and Speed.',
+    blurb: S.disciplines.jumping.blurb,
   },
   xc: {
-    name: 'Cross-Country',
+    name: S.disciplines.xc.name,
     weights: { stamina: 0.4, speed: 0.3, agility: 0.2, temperament: 0.1 },
-    blurb: 'Galloping over natural fences: Stamina and Speed.',
+    blurb: S.disciplines.xc.blurb,
   },
 };
 
 export const TIERS: Record<Tier, { name: string; fee: number; prizes: number[]; rival: number; rep: number[]; minRating: number }> = {
-  local: { name: 'Local', fee: 300, prizes: [3_200, 1_600, 800], rival: 38, rep: [6, 3, 1.5], minRating: 0 },
-  regional: { name: 'Regional', fee: 900, prizes: [9_000, 4_500, 2_200], rival: 52, rep: [10, 5, 2.5], minRating: 2 },
-  national: { name: 'National', fee: 2_500, prizes: [26_000, 13_000, 6_500], rival: 64, rep: [16, 8, 4], minRating: 3.5 },
+  local: { name: S.tiers.local, fee: 300, prizes: [3_200, 1_600, 800], rival: 38, rep: [6, 3, 1.5], minRating: 0 },
+  regional: { name: S.tiers.regional, fee: 900, prizes: [9_000, 4_500, 2_200], rival: 52, rep: [10, 5, 2.5], minRating: 2 },
+  national: { name: S.tiers.national, fee: 2_500, prizes: [26_000, 13_000, 6_500], rival: 64, rep: [16, 8, 4], minRating: 3.5 },
 };
 
 /** Kept for UI compatibility (local-tier prizes). */
 export const PRIZES = TIERS.local.prizes;
 
 export function eligibility(ctx: Ctx, h: Horse, tier: Tier = 'local'): string | null {
-  if (!isWeekend(ctx.state.minutes)) return 'Shows run on weekends';
-  if (h.boarder) return "Boarders can't be entered";
-  if (h.growDays > 0) return 'Too young';
-  if (h.retired) return 'Retired';
-  if (h.injuryDays > 0) return 'Injured';
-  if (isPregnant(ctx, h)) return 'In foal';
-  if (h.lastCompDay === dayOf(ctx.state.minutes)) return 'Already competed today';
-  if (h.task !== 'resting') return 'Busy';
-  if (h.energy < 30) return 'Too tired';
-  if (ctx.state.rating < TIERS[tier].minRating) return `Needs a ${TIERS[tier].minRating}-star facility`;
-  if (ctx.state.funds < TIERS[tier].fee) return 'Cannot afford entry';
+  const W = S.why;
+  if (!isWeekend(ctx.state.minutes)) return W.weekend;
+  if (h.boarder) return W.visitor;
+  if (h.growDays > 0) return W.young;
+  if (h.retired) return W.retired;
+  if (h.injuryDays > 0) return W.hurt;
+  if (isPregnant(ctx, h)) return W.baby;
+  if (h.lastCompDay === dayOf(ctx.state.minutes)) return W.already;
+  if (h.task !== 'resting') return W.busy;
+  if (h.energy < 30) return W.tired;
+  if (ctx.state.rating < TIERS[tier].minRating) return W.stars(TIERS[tier].minRating);
+  if (ctx.state.funds < TIERS[tier].fee) return W.money;
   return null;
 }
 
@@ -67,7 +69,7 @@ export function enterCompetition(ctx: Ctx, id: number, discipline: Discipline = 
   if (!h) return null;
   const why = eligibility(ctx, h, tier);
   if (why) {
-    ctx.bus.emit('toast', { text: `${h.name}: ${why}.`, kind: 'bad' });
+    ctx.bus.emit('toast', { text: S.toast.showNo(h.name, why), kind: 'bad' });
     return null;
   }
   const T = TIERS[tier];
