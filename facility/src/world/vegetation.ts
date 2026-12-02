@@ -5,6 +5,45 @@ import { mulberry32, valueNoise } from '../core/rng';
 import { foliageTexture, woodTexture } from '../render/textures';
 import { worldUV } from '../structures/materials';
 import { heightAt } from './terrain';
+import { assets, type VegetationAsset } from '../assets/assets';
+
+/** Merge an authored model's meshes per material (node transforms baked in). */
+function assetBatches(root: THREE.Object3D): { geom: THREE.BufferGeometry; mat: THREE.Material }[] {
+  root.updateMatrixWorld(true);
+  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) return;
+    const g = m.geometry.clone();
+    g.applyMatrix4(m.matrixWorld);
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    let list = byMat.get(m.material);
+    if (!list) byMat.set(m.material, (list = []));
+    list.push(g.index ? g.toNonIndexed() : g);
+  });
+  const out: { geom: THREE.BufferGeometry; mat: THREE.Material }[] = [];
+  for (const [mat, list] of byMat) {
+    const merged = list.length === 1 ? list[0] : mergeGeometries(list);
+    if (merged) out.push({ geom: merged, mat });
+  }
+  return out;
+}
+
+/** Instanced scatter of an authored asset with the sway shader applied to its materials. */
+function scatterAsset(group: THREE.Group, name: VegetationAsset, mats: THREE.Matrix4[], sway: number): boolean {
+  const src = assets.vegetation.get(name);
+  if (!src || !mats.length) return false;
+  for (const { geom, mat } of assetBatches(src)) {
+    const m = (mat as THREE.MeshStandardMaterial).clone();
+    if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) addSway(m, sway, 0.6);
+    const im = new THREE.InstancedMesh(geom, m, mats.length);
+    mats.forEach((x, i) => im.setMatrixAt(i, x));
+    im.castShadow = true;
+    im.receiveShadow = true;
+    group.add(im);
+  }
+  return true;
+}
 
 export interface Vegetation {
   group: THREE.Group;
@@ -121,9 +160,48 @@ export function createVegetation(treeCount: number, seed = 1234): Vegetation {
     spots.push({ x, z, s: 0.75 + rand() * 0.6, type: rand() < 0.3 ? 1 : 0 });
   }
 
-  const dec = spots.filter((s) => s.type === 0);
-  const con = spots.filter((s) => s.type === 1);
-  const trunks = new THREE.InstancedMesh(trunkGeom, barkMat, spots.length);
+  const hasTrees = assets.vegetation.has('tree_oak') || assets.vegetation.has('tree_round') || assets.vegetation.has('tree_pine');
+  if (hasTrees) {
+    const pick = (type: number, i: number): VegetationAsset => {
+      const v = assets.vegetation;
+      if (type === 1 && v.has('tree_pine')) return 'tree_pine';
+      const opts = (['tree_oak', 'tree_round'] as VegetationAsset[]).filter((k) => v.has(k));
+      return opts.length ? opts[i % opts.length] : 'tree_pine';
+    };
+    const lists = new Map<VegetationAsset, THREE.Matrix4[]>();
+    spots.forEach((p, i) => {
+      const k = pick(p.type, i);
+      const mm = new THREE.Matrix4().compose(
+        new THREE.Vector3(p.x, heightAt(p.x, p.z) - 0.05, p.z),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI * 2),
+        new THREE.Vector3(p.s, p.s * (0.9 + rand() * 0.25), p.s),
+      );
+      if (!lists.has(k)) lists.set(k, []);
+      lists.get(k)!.push(mm);
+    });
+    for (const [k, list] of lists) scatterAsset(group, k, list, 0.004);
+  }
+  // authored bushes and flowers just inside the hedgerow
+  const nearHedge = (step: number, inset: number): THREE.Matrix4[] => {
+    const out: THREE.Matrix4[] = [];
+    const H2 = HALF + 3.2 - inset;
+    for (let t = -H2; t <= H2; t += step) {
+      for (const [x, z] of [[t, -H2], [-H2, t], [H2, t], [t, H2]] as [number, number][]) {
+        if (Math.abs(x) < 6 && z > 0) continue;
+        if (rand() < 0.35) continue;
+        const s = 0.8 + rand() * 0.5;
+        out.push(new THREE.Matrix4().compose(new THREE.Vector3(x + (rand() - 0.5), 0, z + (rand() - 0.5)), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28), new THREE.Vector3(s, s, s)));
+      }
+    }
+    return out;
+  };
+  scatterAsset(group, 'bush', nearHedge(6.5, 1.8), 0.02);
+  scatterAsset(group, 'flowers', nearHedge(3.3, 1.2), 0.03);
+
+  const dec = hasTrees ? [] : spots.filter((s) => s.type === 0);
+  const con = hasTrees ? [] : spots.filter((s) => s.type === 1);
+  const trunks = new THREE.InstancedMesh(trunkGeom, barkMat, hasTrees ? 1 : spots.length);
+  if (hasTrees) trunks.count = 0;
   const canD = new THREE.InstancedMesh(decid, leafMat, Math.max(1, dec.length));
   const canC = new THREE.InstancedMesh(conifer, pineMat, Math.max(1, con.length));
   const m = new THREE.Matrix4();
@@ -131,7 +209,7 @@ export function createVegetation(treeCount: number, seed = 1234): Vegetation {
   const col = new THREE.Color();
   const v = new THREE.Vector3();
   const sc = new THREE.Vector3();
-  spots.forEach((p, i) => {
+  (hasTrees ? [] : spots).forEach((p, i) => {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * Math.PI * 2);
     v.set(p.x, heightAt(p.x, p.z) - 0.1, p.z);
     sc.set(p.s, p.s * (0.9 + rand() * 0.25), p.s);
@@ -172,7 +250,23 @@ export function createVegetation(treeCount: number, seed = 1234): Vegetation {
     hedgeSpots.push([H + jit(), t + jit(), Math.PI / 2]);
     if (Math.abs(t) > 4) hedgeSpots.push([t + jit(), H + jit(), 0]);
   }
-  const hedges = new THREE.InstancedMesh(hedgeGeom, hedgeMat, hedgeSpots.length);
+  if (assets.vegetation.has('hedge')) {
+    // authored 2 m hedge segments laid end to end along the boundary
+    const segs: THREE.Matrix4[] = [];
+    for (let t = -H + 1; t <= H - 1; t += 2) {
+      const add = (x: number, z: number, r: number): void => {
+        segs.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r), new THREE.Vector3(1, 0.9 + rand() * 0.25, 1)));
+      };
+      add(t, -H, 0);
+      add(-H, t, Math.PI / 2);
+      add(H, t, Math.PI / 2);
+      if (Math.abs(t) > 4) add(t, H, 0);
+    }
+    scatterAsset(group, 'hedge', segs, 0.01);
+    hedgeSpots.length = 0;
+  }
+  const hedges = new THREE.InstancedMesh(hedgeGeom, hedgeMat, Math.max(1, hedgeSpots.length));
+  hedges.count = hedgeSpots.length;
   hedgeSpots.forEach(([x, z, r], i) => {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r + (rand() - 0.5) * 0.4);
     const s = 0.75 + rand() * 0.5;

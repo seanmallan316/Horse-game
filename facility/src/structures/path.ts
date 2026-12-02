@@ -49,3 +49,12 @@ export function createPathTile(mask: number, x: number, z: number): THREE.Mesh {
   mesh.renderOrder = 1;
   return mesh;
 }
+
+/** Wet paths get darker with a puddle sheen. */
+export function setPathWetness(w: number): void {
+  for (const m of pathMats.values()) {
+    m.color.setScalar(1 - 0.32 * w);
+    m.roughness = 1 - 0.6 * w;
+    m.metalness = 0.05 * w;
+  }
+}

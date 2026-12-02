@@ -8,11 +8,18 @@ export interface QualityPreset {
   particles: number;
   trees: number;
   antialias: boolean;
+  rain: number;
+  ao: boolean;
+  bloom: boolean;
+  softShadows: boolean;
+  critters: number;
+  decals: number;
+  lampLights: number;
 }
 
 export function qualityPreset(q: Quality): QualityPreset {
   if (q === 'performance') {
-    return { shadowMapSize: 1024, shadowType: THREE.PCFShadowMap, pixelRatio: 1, particles: 90, trees: 70, antialias: false };
+    return { shadowMapSize: 1024, shadowType: THREE.PCFShadowMap, pixelRatio: 1, particles: 140, trees: 70, antialias: false, rain: 1600, ao: false, bloom: false, softShadows: false, critters: 0.4, decals: 120, lampLights: 0 };
   }
   return {
     shadowMapSize: 4096,
@@ -21,6 +28,13 @@ export function qualityPreset(q: Quality): QualityPreset {
     particles: 420,
     trees: 230,
     antialias: true,
+    rain: 4500,
+    ao: true,
+    bloom: true,
+    softShadows: true,
+    critters: 1,
+    decals: 400,
+    lampLights: 4,
   };
 }
 
@@ -32,7 +46,7 @@ export function createRenderer(container: HTMLElement, preset: QualityPreset): T
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = preset.shadowType;
+  renderer.shadowMap.type = preset.softShadows ? THREE.VSMShadowMap : preset.shadowType;
   renderer.domElement.className = 'game-canvas';
   container.appendChild(renderer.domElement);
   return renderer;

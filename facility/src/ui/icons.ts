@@ -22,6 +22,18 @@ export const ICONS = {
   star: S('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', 22),
   sun: S('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>', 22),
   moon: S('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>', 22),
+  feedbarn: S('<path d="M3 10l4-5h10l4 5"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/><path d="M10 8h4"/>'),
+  washbay: S('<path d="M4 20h16"/><path d="M6 20V9h12v11"/><path d="M12 4v3"/><path d="M9.5 12.5c0 1.5 1 2.5 2.5 2.5s2.5-1 2.5-2.5S12 9 12 9s-2.5 2-2.5 3.5z"/>'),
+  jumping: S('<path d="M4 20V8M20 20V8"/><path d="M4 11h16M4 15h16"/><path d="M2 20h20"/>'),
+  dressage: S('<path d="M2 10l10-6 10 6"/><path d="M4 9v11M20 9v11"/><path d="M7 20v-3h10v3"/><path d="M9 14h6"/>'),
+  breeding: S('<path d="M12 20s-7-4.4-7-9.5A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.5C19 15.6 12 20 12 20z"/>'),
+  staff: S('<circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/><circle cx="17" cy="9" r="2.3"/><path d="M15.5 14.6c3 .2 5 2.2 5 5.4"/>'),
+  build: S('<path d="M14 6l4 4-9 9H5v-4z"/><path d="M12.5 7.5l4 4"/><path d="M15 3l6 6"/>'),
+  lock: S('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 14),
+  cloud: S('<path d="M7 18h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 18z"/>', 22),
+  rain: S('<path d="M7 14h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 14z"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>', 22),
+  auto: S('<path d="M12 3v2M5.6 5.6L7 7M3 12h2"/><circle cx="12" cy="12" r="3.2"/><path d="M14 18h6a3 3 0 0 0-1-5.8 4 4 0 0 0-5.2 1.2"/>', 22),
+  medal: S('<circle cx="12" cy="15" r="5"/><path d="M8.5 3l3.5 7 3.5-7"/>'),
   warn: S('<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.01"/>', 16),
 };
 

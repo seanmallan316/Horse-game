@@ -15,7 +15,7 @@ export class DustSystem {
   private count: number;
   private material: THREE.ShaderMaterial;
 
-  constructor(count: number) {
+  constructor(count: number, additive = false) {
     this.count = count;
     this.pos = new Float32Array(count * 3);
     this.vel = new Float32Array(count * 3);
@@ -37,6 +37,7 @@ export class DustSystem {
       },
       transparent: true,
       depthWrite: false,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       vertexShader: `
         attribute float aSize; attribute float aAlpha; attribute vec3 aColor;
         uniform float uScale;
@@ -71,7 +72,7 @@ export class DustSystem {
     (this.material.uniforms.uLight.value as THREE.Color).copy(c).multiplyScalar(intensity);
   }
 
-  emit(x: number, y: number, z: number, n: number, sandy: boolean, strength = 1): void {
+  emit(x: number, y: number, z: number, n: number, kind: 'sand' | 'dirt' | 'water' | 'sparkle', strength = 1): void {
     for (let k = 0; k < n; k++) {
       const i = this.next;
       this.next = (this.next + 1) % this.count;
@@ -83,8 +84,17 @@ export class DustSystem {
       this.vel[i * 3 + 2] = (Math.random() - 0.5) * 0.9 * strength;
       this.maxLife[i] = 0.9 + Math.random() * 1.1;
       this.life[i] = this.maxLife[i];
-      if (sandy) this.color.set([0.86, 0.76, 0.6], i * 3);
-      else this.color.set([0.6, 0.48, 0.36], i * 3);
+      if (kind === 'sparkle') {
+        const hue = Math.random();
+        this.color.set(hue < 0.6 ? [1.6, 1.25, 0.45] : hue < 0.8 ? [1.5, 0.8, 1.1] : [0.8, 1.3, 1.6], i * 3);
+        this.vel[i * 3 + 1] = 0.8 + Math.random() * 1.6;
+        this.maxLife[i] = this.life[i] = 1.0 + Math.random() * 0.9;
+      } else if (kind === 'sand') this.color.set([0.86, 0.76, 0.6], i * 3);
+      else if (kind === 'water') {
+        this.color.set([0.82, 0.9, 0.98], i * 3);
+        this.vel[i * 3 + 1] = -0.4 - Math.random() * 0.6;
+        this.maxLife[i] = this.life[i] = 0.5 + Math.random() * 0.4;
+      } else this.color.set([0.6, 0.48, 0.36], i * 3);
     }
   }
 

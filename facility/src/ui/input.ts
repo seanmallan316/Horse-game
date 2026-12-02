@@ -26,6 +26,9 @@ export interface InputHost {
   blip(kind: 'build' | 'cash' | 'error' | 'click'): void;
 }
 
+const isBuildTool = (t: ToolId): t is StructureKind => t in DEFS;
+const TALL: Partial<Record<StructureKind, number>> = { stable: 6, breeding: 6, feedbarn: 6, washbay: 3.6, dressage: 7.5 };
+
 /** Pointer/keyboard handling: camera control + build tools with ghost previews. */
 export class InputController {
   tool: ToolId = 'select';
@@ -212,7 +215,7 @@ export class InputController {
       this.host.selectHorse(this.host.pickHorse(this.ray));
       return;
     }
-    if (this.tool === 'stable' || this.tool === 'arena') {
+    if (isBuildTool(this.tool)) {
       const c = this.groundCell(e.clientX, e.clientY);
       if (!c) return;
       const a = this.anchorFor(this.tool, c);
@@ -339,12 +342,13 @@ export class InputController {
       return;
     }
 
-    if (this.tool === 'stable' || this.tool === 'arena') {
+    if (isBuildTool(this.tool)) {
       const kind = this.tool;
       const a = this.anchorFor(kind, c);
       const blocker = ctx.grid.placementBlocker(kind, a.gx, a.gz, this.rot);
       const afford = ctx.state.funds >= DEFS[kind].cost;
-      const valid = !blocker && afford;
+      const locked = !!DEFS[kind].minRating && ctx.state.rating < DEFS[kind].minRating!;
+      const valid = !blocker && afford && !locked;
       if (!this.ghost || this.ghostKind !== kind || this.ghostValidState !== valid) {
         if (this.ghost) this.host.scene.remove(this.ghost);
         this.ghost = buildStructureMesh(kind).group;
@@ -364,7 +368,7 @@ export class InputController {
       // arrow points toward the building (local -Z rotated)
       this.entranceMarker.rotation.y = (this.rot * Math.PI) / 2 + Math.PI;
       const { W, D } = footprintSize(kind, this.rot);
-      const why = blocker ?? (!afford ? `Need ${fmtMoney(DEFS[kind].cost)}` : null);
+      const why = blocker ?? (locked ? `Needs a ${DEFS[kind].minRating}-star rating` : !afford ? `Need ${fmtMoney(DEFS[kind].cost)}` : null);
       this.host.onHint(
         `${DEFS[kind].name} ${W}×${D} tiles · <b>${fmtMoney(DEFS[kind].cost)}</b> · upkeep ${fmtMoney(DEFS[kind].upkeep)}/day · <b>R</b> rotate${why ? ` · <span style="color:#ff9d8a">${why}</span>` : ''}`,
       );
@@ -393,7 +397,7 @@ export class InputController {
         if (s) {
           const { W, D } = footprintSize(s.kind, s.rot);
           const g = gridToWorld(s.gx, s.gz);
-          this.demolishBox.scale.set(W * TILE + 0.3, s.kind === 'stable' ? 6 : 1.8, D * TILE + 0.3);
+          this.demolishBox.scale.set(W * TILE + 0.3, TALL[s.kind] ?? 1.8, D * TILE + 0.3);
           this.demolishBox.position.set(g.x + ((W - 1) * TILE) / 2, this.demolishBox.scale.y / 2, g.z + ((D - 1) * TILE) / 2);
           this.demolishBox.visible = true;
           this.host.onHint(`Demolish ${DEFS[s.kind].name} · refund <b>${fmtMoney(DEFS[s.kind].cost / 2)}</b>`);
@@ -421,7 +425,7 @@ export class InputController {
       this.host.rig.panWorld(r * sp, f * sp);
     }
     // refresh validity colour as funds change
-    if (this.tool === 'stable' || this.tool === 'arena') {
+    if (isBuildTool(this.tool)) {
       const valid = this.ghostValidState;
       if (this.hover && valid !== null) {
         const a = this.anchorFor(this.tool, this.hover);

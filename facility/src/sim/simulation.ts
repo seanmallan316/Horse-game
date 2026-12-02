@@ -4,8 +4,14 @@ import { clamp, mulberry32 } from '../core/rng';
 import { saveGame } from '../core/save';
 import { startTraining, updateHorse } from '../horses/horseAI';
 import { randomHorse } from '../horses/horseData';
+import { dailyBreeding } from '../breeding/breeding';
+import { updateStaff } from '../staff/staffAI';
+import { staffCandidates } from '../staff/staffData';
+import { updateWeather } from '../weather/weather';
+import { dailyBoarding } from './boarding';
 import { dayOf, hourOf, weekOf, weekdayOf } from './clock';
 import { runDailyEconomy } from './economy';
+import { updateRating } from './rating';
 
 /**
  * Drives all logic systems with sim-time dt. Rendering never mutates state;
@@ -37,13 +43,31 @@ export class Simulation {
     const day = dayOf(st.minutes);
     const hour = hourOf(st.minutes);
 
-    for (const h of st.horses) updateHorse(ctx, h, simSec, simMin);
+    updateWeather(ctx, simMin);
+    const pasture = (st.pastureHealth - 50) / 50;
+    for (const h of st.horses) {
+      updateHorse(ctx, h, simSec, simMin);
+      // good pasture turnout lifts spirits, parched paddocks wear them down
+      h.morale = clamp(h.morale + pasture * 0.004 * simMin, 0, 100);
+    }
+    for (const s of st.staff) updateStaff(ctx, s, simSec, simMin);
 
-    // grooms feed at 06:00 and 17:00
+    // stall cleanliness decays (faster with a horse in it) and dirty stalls hurt morale
+    for (const s of st.structures) {
+      if (!s.clean) continue;
+      for (let k = 0; k < s.clean.length; k++) {
+        const h = st.horses.find((x) => x.stableId === s.id && x.stall === k);
+        const occupied = h && h.task === 'resting';
+        s.clean[k] = clamp(s.clean[k] - (occupied ? 0.045 : h ? 0.012 : 0.004) * simMin, 0, 100);
+        if (occupied && s.clean[k] < 40) h.morale = clamp(h.morale - 0.025 * simMin, 0, 100);
+      }
+    }
+
+    // owner's basic feeding round at 06:00 and 17:00 (grooms do much more)
     const feedSlot = day * 10 + (hour >= 17 ? 2 : hour >= 6 ? 1 : 0);
     if (feedSlot !== this.lastFeedSlot) {
       if (this.lastFeedSlot !== -1 && feedSlot % 10 !== 0) {
-        for (const h of st.horses) h.hunger = clamp(h.hunger - 38, 0, 100);
+        for (const h of st.horses) h.hunger = clamp(h.hunger - 25, 0, 100);
       }
       this.lastFeedSlot = feedSlot;
     }
@@ -57,29 +81,42 @@ export class Simulation {
         for (const h of st.horses) {
           if (!h.scheduled || h.lastTrainSlot === slot) continue;
           h.lastTrainSlot = slot;
-          if (h.energy >= 35 && startTraining(ctx, h, false)) any = true;
+          if (h.energy >= 35 && h.fatigue < 75 && startTraining(ctx, h, false)) any = true;
         }
         if (any) ctx.bus.emit('toast', { text: 'Scheduled training is starting.', kind: 'info' });
       }
     }
+    // morning business: boarders, births, healing
+    if (prevHour < 9 && hour >= 9) {
+      dailyBoarding(ctx);
+      dailyBreeding(ctx);
+    }
 
+    updateRating(ctx, simMin);
     if (day !== prevDay) this.onNewDay(day);
   }
 
   private onNewDay(day: number): void {
     const ctx = this.ctx;
+    const st = ctx.state;
     runDailyEconomy(ctx);
-    const wd = weekdayOf(ctx.state.minutes);
+    for (const h of st.horses) if (h.injuryDays > 0) h.injuryDays = Math.max(0, h.injuryDays - 1);
+    const wd = weekdayOf(st.minutes);
     if (wd === 5) ctx.bus.emit('toast', { text: 'Weekend show day! Enter your horses in the Shows panel.', kind: 'good' });
-    const week = weekOf(ctx.state.minutes);
-    if (week !== ctx.state.marketWeek) {
-      ctx.state.marketWeek = week;
-      const rand = mulberry32(ctx.state.seed + week * 7919);
-      ctx.state.market = [0, 1, 2].map(() => randomHorse(rand, ctx.state.reputation));
+    const week = weekOf(st.minutes);
+    if (week !== st.marketWeek) {
+      st.marketWeek = week;
+      const rand = mulberry32(st.seed + week * 7919);
+      st.market = [0, 1, 2].map(() => randomHorse(rand, st.reputation));
       ctx.bus.emit('marketChanged', undefined);
       ctx.bus.emit('toast', { text: 'New horses are available at the sales yard.', kind: 'info' });
     }
+    if (week !== st.staffWeek) {
+      st.staffWeek = week;
+      st.staffMarket = staffCandidates(mulberry32(st.seed + week * 104729), week);
+      ctx.bus.emit('staffChanged', undefined);
+    }
     ctx.bus.emit('newDay', day);
-    saveGame(ctx.state);
+    saveGame(st);
   }
 }

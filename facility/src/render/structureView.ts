@@ -4,21 +4,77 @@ import type { Structure } from '../core/types';
 import { cellOf, footprintCenter, gridToWorld, rotY } from '../grid/grid';
 import { createArena } from '../structures/arena';
 import { createPathTile } from '../structures/path';
-import { createStable } from '../structures/stable';
-import { setRoofOpacity } from '../structures/materials';
+import { createBreedingBarn, createStable, type StableMesh } from '../structures/stable';
+import { createFeedBarn } from '../structures/feedbarn';
+import { createWashBay } from '../structures/washbay';
+import { createJumpingCourse } from '../structures/jumping';
+import { createDressageArena } from '../structures/dressage';
+import { registerStructureMaterials, setCanopyOpacity, setRoofOpacity, unregisterStructureMaterials } from '../structures/materials';
+import { assets } from '../assets/assets';
 
 interface StructView {
   structure: Structure;
   group: THREE.Group;
   doors: THREE.Object3D[];
   doorAngles: number[];
-  roof: THREE.Group | null;
+  roofParts: THREE.Object3D[];
+  canopy: THREE.Group | null;
+  straws: THREE.Mesh[];
+  strawClean: number[];
+  lamps: THREE.Object3D[];
 }
 
-/** Factory dispatch: one module per structure kind. */
-export function buildStructureMesh(kind: Structure['kind']): { group: THREE.Group; doors: THREE.Object3D[]; roof: THREE.Group | null } {
-  if (kind === 'stable') return createStable();
-  return { group: createArena(), doors: [], roof: null };
+/** Authored GLB model (if the manifest provides one), wired up by node-name conventions. */
+function fromGlb(kind: Structure['kind']): StableMesh | null {
+  const model = assets.structure(kind);
+  if (!model) return null;
+  const group = new THREE.Group();
+  group.name = `${kind}-glb`;
+  group.add(model);
+  const roofParts: THREE.Object3D[] = [];
+  const doors: THREE.Object3D[] = [];
+  const straws: THREE.Mesh[] = [];
+  const lamps: THREE.Object3D[] = [];
+  model.traverse((o) => {
+    const n = o.name.toLowerCase();
+    const num = parseInt(n.replace(/^\D+/, ''), 10);
+    if (n.startsWith('roof')) roofParts.push(o);
+    else if (/^door_?\d+/.test(n)) doors[num] = o;
+    else if (/^straw_?\d+/.test(n) && (o as THREE.Mesh).isMesh) straws[num] = o as THREE.Mesh;
+    if (n.startsWith('lamp')) lamps.push(o);
+  });
+  for (const d of doors) if (d) d.userData.baseRotY = d.rotation.y;
+  return { group, doors: doors.filter(Boolean), roof: null, roofParts, straws: straws.filter(Boolean), lamps };
+}
+
+function collectLamps(root: THREE.Object3D): THREE.Object3D[] {
+  const out: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if (o.name.toLowerCase().startsWith('lamp')) out.push(o);
+  });
+  return out;
+}
+
+/** Factory dispatch: authored GLB first, else one procedural module per structure kind. */
+export function buildStructureMesh(kind: Structure['kind']): StableMesh {
+  const glb = fromGlb(kind);
+  if (glb) return glb;
+  switch (kind) {
+    case 'stable':
+      return createStable();
+    case 'breeding':
+      return createBreedingBarn();
+    case 'feedbarn':
+      return createFeedBarn();
+    case 'washbay':
+      return createWashBay();
+    case 'jumping':
+      return createJumpingCourse();
+    case 'dressage':
+      return createDressageArena();
+    default:
+      return { group: createArena(), doors: [], roof: null };
+  }
 }
 
 export function placeObject(obj: THREE.Object3D, s: Pick<Structure, 'kind' | 'gx' | 'gz' | 'rot'>): void {
@@ -26,6 +82,9 @@ export function placeObject(obj: THREE.Object3D, s: Pick<Structure, 'kind' | 'gx
   obj.position.set(c.x, 0, c.z);
   obj.rotation.y = rotY(s.rot);
 }
+
+const STRAW_CLEAN = new THREE.Color('#d8b964');
+const STRAW_DIRTY = new THREE.Color('#6e5532');
 
 /** Keeps structure and path meshes in sync with GameState. Read-only w.r.t. state. */
 export class StructureView {
@@ -35,6 +94,8 @@ export class StructureView {
   private pathRoot = new THREE.Group();
   private roofOpacity = 1;
   private roofShadows: boolean | null = null;
+  private canopyOpacity = 1;
+  private canopyShadows: boolean | null = null;
 
   constructor(private ctx: Ctx) {
     this.root.add(this.pathRoot);
@@ -49,16 +110,32 @@ export class StructureView {
     for (const s of this.ctx.state.structures) {
       alive.add(s.id);
       if (this.views.has(s.id)) continue;
-      const { group, doors, roof } = buildStructureMesh(s.kind);
+      const built = buildStructureMesh(s.kind);
+      const { group, doors, roof, straws, canopy } = built;
+      const roofParts = built.roofParts ?? (roof ? [roof] : []);
+      const lamps = built.lamps ?? collectLamps(group);
+      if (built.roofParts || built.lamps) registerStructureMaterials(built.roofParts ?? [], built.lamps ?? []);
       placeObject(group, s);
       group.userData.structureId = s.id;
       this.root.add(group);
-      this.views.set(s.id, { structure: s, group, doors, doorAngles: doors.map(() => 0), roof });
+      this.views.set(s.id, {
+        structure: s,
+        group,
+        doors,
+        doorAngles: doors.map(() => 0),
+        roofParts,
+        canopy: canopy ?? null,
+        straws: straws ?? [],
+        strawClean: (straws ?? []).map(() => -1),
+        lamps,
+      });
       this.roofShadows = null;
+      this.canopyShadows = null;
     }
     for (const [id, v] of this.views) {
       if (alive.has(id)) continue;
       this.root.remove(v.group);
+      unregisterStructureMaterials(v.group);
       v.group.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh) m.geometry.dispose();
@@ -104,7 +181,28 @@ export class StructureView {
     const cast = this.roofOpacity > 0.5;
     if (cast !== this.roofShadows) {
       this.roofShadows = cast;
-      for (const v of this.views.values()) v.roof?.traverse((o) => ((o as THREE.Mesh).castShadow = cast));
+      for (const v of this.views.values()) for (const r of v.roofParts) r.traverse((o) => ((o as THREE.Mesh).castShadow = cast));
+    }
+    // the big covered-arena roof fades earlier so riders underneath stay visible
+    const tc = Math.min(1, Math.max(0, (camDist - 45) / 30));
+    const canopyGoal = 0.1 + 0.9 * tc * tc * (3 - 2 * tc);
+    this.canopyOpacity += (canopyGoal - this.canopyOpacity) * Math.min(1, dt * 4);
+    setCanopyOpacity(this.canopyOpacity > 0.985 ? 1 : this.canopyOpacity);
+    const castC = this.canopyOpacity > 0.5;
+    if (castC !== this.canopyShadows) {
+      this.canopyShadows = castC;
+      for (const v of this.views.values()) v.canopy?.traverse((o) => ((o as THREE.Mesh).castShadow = castC));
+    }
+    // bedding colour follows stall cleanliness
+    for (const v of this.views.values()) {
+      const clean = v.structure.clean;
+      if (!clean) continue;
+      v.straws.forEach((m, k) => {
+        const c = Math.round(clean[k] ?? 100);
+        if (Math.abs(c - v.strawClean[k]) < 3) return;
+        v.strawClean[k] = c;
+        (m.material as THREE.MeshStandardMaterial).color.copy(STRAW_DIRTY).lerp(STRAW_CLEAN, c / 100);
+      });
     }
     const horses = this.ctx.state.horses;
     for (const v of this.views.values()) {
@@ -114,9 +212,16 @@ export class StructureView {
         const near = h && h.task !== 'resting';
         const goal = near ? -Math.PI * 0.9 : 0;
         v.doorAngles[k] += (goal - v.doorAngles[k]) * Math.min(1, dt * 5);
-        d.rotation.y = v.doorAngles[k];
+        d.rotation.y = (d.userData.baseRotY ?? 0) + v.doorAngles[k];
       });
     }
+  }
+
+  /** World positions of every lamp (for night-time point lights). */
+  lampPositions(out: THREE.Vector3[] = []): THREE.Vector3[] {
+    out.length = 0;
+    for (const v of this.views.values()) for (const l of v.lamps) out.push(l.getWorldPosition(new THREE.Vector3()));
+    return out;
   }
 
   structureGroup(id: number): THREE.Group | undefined {

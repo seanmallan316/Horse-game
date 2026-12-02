@@ -1,6 +1,7 @@
-export type StructureKind = 'stable' | 'arena';
+export type StructureKind = 'stable' | 'arena' | 'feedbarn' | 'washbay' | 'jumping' | 'dressage' | 'breeding';
+export type VenueKind = 'arena' | 'jumping' | 'dressage';
 export type Rot = 0 | 1 | 2 | 3;
-export type ToolId = 'select' | 'stable' | 'arena' | 'path' | 'demolish';
+export type ToolId = 'select' | 'path' | 'demolish' | StructureKind;
 
 export interface Structure {
   id: number;
@@ -8,6 +9,8 @@ export interface Structure {
   gx: number;
   gz: number;
   rot: Rot;
+  /** per-stall cleanliness 0..100 (stables and breeding barns) */
+  clean?: number[];
 }
 
 export interface HorseStats {
@@ -17,14 +20,23 @@ export interface HorseStats {
   temperament: number;
 }
 
-export type HorseTask = 'resting' | 'toArena' | 'training' | 'toStall';
+export type HorseTask = 'resting' | 'toArena' | 'training' | 'toStall' | 'toWash' | 'washing';
 export type Gait = 'idle' | 'walk' | 'trot' | 'canter';
 export type Surface = 'stall' | 'path' | 'sand' | 'grass';
-export type TrainMode = 'lunge' | 'loop';
+export type TrainMode = 'lunge' | 'loop' | 'transitions' | 'course' | 'flatwork' | 'gridwork' | 'circles' | 'serpentine' | 'lateral';
+export type VenuePref = 'auto' | VenueKind;
+export type Sex = 'mare' | 'stallion';
+export type CoatPattern = 'solid' | 'dapple';
 
 export interface Vec2 {
   x: number;
   z: number;
+}
+
+export interface Boarder {
+  owner: string;
+  fee: number;
+  satisfaction: number;
 }
 
 export interface HorseSpec {
@@ -34,6 +46,11 @@ export interface HorseSpec {
   mane: string;
   socks: boolean;
   blaze: boolean;
+  star?: boolean;
+  pattern?: CoatPattern;
+  /** coat genotype, e.g. "Ee Aa gg nn" (Extension, Agouti, Grey, Cream) */
+  genes?: string;
+  sex?: Sex;
   age: number;
   price: number;
   stats: HorseStats;
@@ -44,6 +61,15 @@ export interface Horse extends HorseSpec {
   energy: number; // 0..100 (100 = fresh)
   hunger: number; // 0..100 (100 = starving)
   morale: number; // 0..100
+  fatigue: number; // 0..100 accumulated training strain
+  injuryDays: number; // >0 = injured, days remaining
+  retired: boolean;
+  boarder: Boarder | null;
+  /** days until a foal is grown (0 = adult) */
+  growDays: number;
+  /** genetic stat ceiling for bred horses (null = default) */
+  potential: HorseStats | null;
+  venuePref: VenuePref;
   stableId: number;
   stall: number;
   scheduled: boolean;
@@ -55,18 +81,88 @@ export interface Horse extends HorseSpec {
   surface: Surface;
   route: Vec2[];
   routeIdx: number;
-  /** outbound route stall -> arena, reversed to walk home */
+  /** outbound route stall -> venue, reversed to walk home if needed */
   outRoute: Vec2[];
   lane: number;
   arenaId: number;
+  washId: number;
+  washMinutes: number;
   trainMode: TrainMode;
+  /** arc-length position along the current training figure */
   trainAngle: number;
   trainMinutes: number;
+  advanced: boolean;
+  /** 0 = not jumping, otherwise jump phase 0..1 */
+  jumpT: number;
   restBoost: number; // minutes of boosted rest remaining
+  lastVetDay?: number;
   lastTrainSlot: number;
   lastCompDay: number;
   wins: number;
   sessions: number;
+}
+
+export type StaffRole = 'groom' | 'trainer' | 'vet';
+export type StaffTask = 'idle' | 'walking' | 'working';
+
+export interface StaffSpec {
+  name: string;
+  role: StaffRole;
+  skill: number; // 1..5
+  wage: number; // per day
+}
+
+export interface StaffJob {
+  kind: 'fetch' | 'groom' | 'coach' | 'treat' | 'rest';
+  targetId: number; // structure id
+  stall: number;
+  horseId: number;
+}
+
+export interface Staff extends StaffSpec {
+  id: number;
+  x: number;
+  z: number;
+  heading: number;
+  task: StaffTask;
+  route: Vec2[];
+  routeIdx: number;
+  atId: number; // structure the staff member is currently at (0 = outside)
+  job: StaffJob | null;
+  timer: number; // game minutes of work remaining
+  supplies: number; // groom: feed rounds carried
+  thinkCooldown: number;
+}
+
+export type Discipline = 'dressage' | 'jumping' | 'xc';
+export type Tier = 'local' | 'regional' | 'national';
+
+export interface Trophy {
+  day: number;
+  horse: string;
+  discipline: Discipline;
+  tier: Tier;
+  placing: number;
+  prize: number;
+}
+
+export interface Pregnancy {
+  mareId: number;
+  sire: HorseSpec & { id: number };
+  dueDay: number;
+}
+
+export type WeatherKind = 'clear' | 'overcast' | 'rain';
+
+export interface WeatherState {
+  kind: WeatherKind;
+  auto: boolean;
+  /** game minute when the auto cycle picks the next weather */
+  until: number;
+  /** 0..1 smoothed values used by logic and visuals */
+  cloud: number;
+  rain: number;
+  wetness: number;
 }
 
 export interface LogEntry {
@@ -79,6 +175,8 @@ export interface GameState {
   version: number;
   funds: number;
   reputation: number;
+  /** facility rating 1..5 stars (smoothed) */
+  rating: number;
   minutes: number; // total game minutes since day 1 00:00
   speed: 0 | 1 | 3;
   structures: Structure[];
@@ -86,6 +184,13 @@ export interface GameState {
   horses: Horse[];
   market: HorseSpec[];
   marketWeek: number;
+  staff: Staff[];
+  staffMarket: StaffSpec[];
+  staffWeek: number;
+  trophies: Trophy[];
+  pregnancies: Pregnancy[];
+  weather: WeatherState;
+  pastureHealth: number; // 0..100
   nextId: number;
   log: LogEntry[];
   gameOver: boolean;

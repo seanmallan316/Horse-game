@@ -302,3 +302,38 @@ export function foliageTexture(): THREE.CanvasTexture {
     return toTexture(c);
   });
 }
+
+/** Dapple-grey coat: darker grey base with lighter rings of dapples. */
+export function dappleTexture(base: string): THREE.CanvasTexture {
+  return cached(`dapple-${base}`, () => {
+    const S = 256;
+    const [c, g] = canvas(S, S);
+    const [r, gg, b] = hexToRgb(base);
+    noiseFill(g, S, S, (x, y) => {
+      const n = tileNoise(x, y, S, S, 0.05, 3);
+      const k = 0.62 + n * 0.25;
+      return [r * k, gg * k, b * k];
+    });
+    const rand = mulberry32(77);
+    for (let i = 0; i < 120; i++) {
+      const x = rand() * S;
+      const y = rand() * S;
+      const rad = 5 + rand() * 9;
+      for (const ox of [-S, 0, S]) {
+        for (const oy of [-S, 0, S]) {
+          const grd = g.createRadialGradient(x + ox, y + oy, rad * 0.2, x + ox, y + oy, rad);
+          grd.addColorStop(0, 'rgba(238,236,230,0.9)');
+          grd.addColorStop(0.75, 'rgba(225,222,215,0.55)');
+          grd.addColorStop(1, 'rgba(225,222,215,0)');
+          g.fillStyle = grd;
+          g.beginPath();
+          g.arc(x + ox, y + oy, rad, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+    }
+    const t = toTexture(c);
+    t.repeat.set(2, 2);
+    return t;
+  });
+}

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dirtTexture, roofTexture, sandTexture, woodTexture } from '../render/textures';
+import { dirtTexture, grassTexture, roofTexture, sandTexture, woodTexture } from '../render/textures';
 
 /** Shared, lazily-created materials for all structure factories. */
 let mats: ReturnType<typeof build> | null = null;
@@ -24,6 +24,15 @@ function build() {
     dirt: new THREE.MeshStandardMaterial({ map: dirtTexture(), roughness: 1 }),
     lamp: new THREE.MeshStandardMaterial({ color: '#fff2c8', emissive: new THREE.Color('#ffc46b'), emissiveIntensity: 0, roughness: 0.4 }),
     hay: new THREE.MeshStandardMaterial({ color: '#cfae5c', roughness: 1 }),
+    barnRed: new THREE.MeshStandardMaterial({ map: woodTexture('#8a3a26', 7, 'barnred'), roughness: 0.85 }),
+    canopy: new THREE.MeshStandardMaterial({ map: roofTexture('#6f7b80'), roughness: 0.45, metalness: 0.5 }),
+    canopyTrim: new THREE.MeshStandardMaterial({ color: '#e9e4d6', roughness: 0.6 }),
+    turf: new THREE.MeshStandardMaterial({ map: grassTexture(), color: '#d6ecb6', roughness: 0.95 }),
+    rubber: new THREE.MeshStandardMaterial({ color: '#2c2b2a', roughness: 0.85 }),
+    rope: new THREE.MeshStandardMaterial({ color: '#f4f1e8', roughness: 0.8 }),
+    green: new THREE.MeshStandardMaterial({ color: '#2f6a3c', roughness: 0.6 }),
+    yellow: new THREE.MeshStandardMaterial({ color: '#e0b43a', roughness: 0.6 }),
+    flower: new THREE.MeshStandardMaterial({ color: '#c8475a', roughness: 0.8 }),
     red: new THREE.MeshStandardMaterial({ color: '#a8322a', roughness: 0.6 }),
     white: new THREE.MeshStandardMaterial({ color: '#f2efe6', roughness: 0.6 }),
     blue: new THREE.MeshStandardMaterial({ color: '#2d5a8a', roughness: 0.55 }),
@@ -111,7 +120,7 @@ export function applyGhost(root: THREE.Object3D, mat: THREE.Material): void {
 export function setRoofOpacity(opacity: number): void {
   const M = materials();
   const transparent = opacity < 0.99;
-  for (const m of [M.roof, M.roofTrim, M.sidingUpper]) {
+  for (const m of [M.roof, M.roofTrim, M.sidingUpper, ...extraRoofMats]) {
     if (m.transparent !== transparent) {
       m.transparent = transparent;
       m.depthWrite = !transparent;
@@ -119,4 +128,76 @@ export function setRoofOpacity(opacity: number): void {
     }
     m.opacity = opacity;
   }
+}
+
+/** Covered dressage arena roof fades at a wider zoom range than barn roofs. */
+export function setCanopyOpacity(opacity: number): void {
+  const M = materials();
+  const transparent = opacity < 0.99;
+  for (const m of [M.canopy, M.canopyTrim]) {
+    if (m.transparent !== transparent) {
+      m.transparent = transparent;
+      m.depthWrite = !transparent;
+      m.needsUpdate = true;
+    }
+    m.opacity = opacity;
+  }
+}
+
+/** Rain: darken and add sheen (lower roughness) to sand, dirt and turf. */
+export function setGroundWetness(w: number): void {
+  const M = materials();
+  M.sand.color.setScalar(1 - 0.3 * w);
+  M.sand.roughness = 1 - 0.5 * w;
+  M.dirt.color.setScalar(1 - 0.3 * w);
+  M.dirt.roughness = 1 - 0.55 * w;
+  M.concrete.color.set('#b8b0a2').multiplyScalar(1 - 0.25 * w);
+  M.concrete.roughness = 0.95 - 0.5 * w;
+  M.turf.color.set('#d6ecb6').multiplyScalar(1 - 0.18 * w);
+}
+
+/** Materials of authored (GLB) roof nodes, faded together with the procedural roofs. */
+const extraRoofMats = new Set<THREE.Material>();
+/** Emissive lamp materials (procedural + GLB) driven by the day/night cycle. */
+const extraLampMats = new Set<THREE.MeshStandardMaterial>();
+let lampLevel = 0;
+
+export function setLampLevel(v: number): void {
+  lampLevel = v;
+  materials().lamp.emissiveIntensity = v;
+  for (const m of extraLampMats) m.emissiveIntensity = v;
+}
+
+/** Register a GLB structure's roof/lamp materials (call once per placed building). */
+export function registerStructureMaterials(roofParts: THREE.Object3D[], lamps: THREE.Object3D[]): void {
+  for (const r of roofParts) {
+    r.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) for (const mat of ([] as THREE.Material[]).concat(m.material)) extraRoofMats.add(mat);
+    });
+  }
+  for (const l of lamps) {
+    l.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      for (const mat of ([] as THREE.Material[]).concat(m.material)) {
+        const sm = mat as THREE.MeshStandardMaterial;
+        if (!sm.isMeshStandardMaterial || sm === materials().lamp) continue;
+        sm.emissive.set('#ffc46b');
+        sm.emissiveIntensity = lampLevel;
+        extraLampMats.add(sm);
+      }
+    });
+  }
+}
+
+export function unregisterStructureMaterials(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    for (const mat of ([] as THREE.Material[]).concat(m.material)) {
+      extraRoofMats.delete(mat);
+      extraLampMats.delete(mat as THREE.MeshStandardMaterial);
+    }
+  });
 }

@@ -1,63 +1,104 @@
-import { COMPETITION_ENTRY_FEE } from '../core/constants';
 import type { Ctx } from '../core/context';
 import type { CompetitionResult } from '../core/events';
 import { changeFunds, setReputation } from '../core/actions';
 import { clamp, gaussian } from '../core/rng';
-import type { Horse } from '../core/types';
+import { isPregnant } from '../core/query';
+import type { Discipline, Horse, HorseStats, Tier } from '../core/types';
 import { dayOf, isWeekend } from './clock';
 
 const RIVALS = [
   'Silver Lining', 'Brigadier', 'Ruby Tuesday', 'Highland Fling', 'Pepperpot', 'Moonraker', 'Bluebell Lane',
   'Fennimore', 'Gingersnap', 'Admiral Rook', 'Clover Patch', 'Starlight Express', 'Mischief', 'Dorian Grey',
+  'Valentino', 'Opal Fire', 'Kingsbridge', 'Tallulah', 'Ironbark', 'Juniper Blue',
 ];
 
-export const PRIZES = [3_200, 1_600, 800];
-const REP_GAIN = [6, 3, 1.5];
+export const DISCIPLINES: Record<Discipline, { name: string; weights: HorseStats; blurb: string }> = {
+  dressage: {
+    name: 'Dressage',
+    weights: { temperament: 0.4, stamina: 0.25, agility: 0.2, speed: 0.15 },
+    blurb: 'Precision and calm: Temperament and Stamina matter most.',
+  },
+  jumping: {
+    name: 'Show Jumping',
+    weights: { agility: 0.4, speed: 0.3, temperament: 0.15, stamina: 0.15 },
+    blurb: 'Clear rounds against the clock: Agility and Speed.',
+  },
+  xc: {
+    name: 'Cross-Country',
+    weights: { stamina: 0.4, speed: 0.3, agility: 0.2, temperament: 0.1 },
+    blurb: 'Galloping over natural fences: Stamina and Speed.',
+  },
+};
 
-export function eligibility(ctx: Ctx, h: Horse): string | null {
+export const TIERS: Record<Tier, { name: string; fee: number; prizes: number[]; rival: number; rep: number[]; minRating: number }> = {
+  local: { name: 'Local', fee: 300, prizes: [3_200, 1_600, 800], rival: 38, rep: [6, 3, 1.5], minRating: 0 },
+  regional: { name: 'Regional', fee: 900, prizes: [9_000, 4_500, 2_200], rival: 52, rep: [10, 5, 2.5], minRating: 2 },
+  national: { name: 'National', fee: 2_500, prizes: [26_000, 13_000, 6_500], rival: 64, rep: [16, 8, 4], minRating: 3.5 },
+};
+
+/** Kept for UI compatibility (local-tier prizes). */
+export const PRIZES = TIERS.local.prizes;
+
+export function eligibility(ctx: Ctx, h: Horse, tier: Tier = 'local'): string | null {
   if (!isWeekend(ctx.state.minutes)) return 'Shows run on weekends';
+  if (h.boarder) return "Boarders can't be entered";
+  if (h.growDays > 0) return 'Too young';
+  if (h.retired) return 'Retired';
+  if (h.injuryDays > 0) return 'Injured';
+  if (isPregnant(ctx, h)) return 'In foal';
   if (h.lastCompDay === dayOf(ctx.state.minutes)) return 'Already competed today';
   if (h.task !== 'resting') return 'Busy';
   if (h.energy < 30) return 'Too tired';
-  if (ctx.state.funds < COMPETITION_ENTRY_FEE) return 'Cannot afford entry';
+  if (ctx.state.rating < TIERS[tier].minRating) return `Needs a ${TIERS[tier].minRating}-star facility`;
+  if (ctx.state.funds < TIERS[tier].fee) return 'Cannot afford entry';
   return null;
 }
 
-export function performanceScore(h: Horse): number {
+export function performanceScore(h: Horse, discipline: Discipline = 'jumping'): number {
+  const w = DISCIPLINES[discipline].weights;
   const s = h.stats;
-  const base = s.speed * 0.34 + s.agility * 0.3 + s.stamina * 0.24 + s.temperament * 0.12;
-  const care = 0.62 + (h.energy / 100) * 0.14 + ((100 - h.hunger) / 100) * 0.08 + (h.morale / 100) * 0.16;
+  const base = s.speed * w.speed + s.agility * w.agility + s.stamina * w.stamina + s.temperament * w.temperament;
+  const care = 0.62 + (h.energy / 100) * 0.14 + ((100 - h.hunger) / 100) * 0.08 + (h.morale / 100) * 0.16 - (h.fatigue / 100) * 0.12;
   return base * care;
 }
 
-export function enterCompetition(ctx: Ctx, id: number): CompetitionResult | null {
+export function enterCompetition(ctx: Ctx, id: number, discipline: Discipline = 'jumping', tier: Tier = 'local'): CompetitionResult | null {
   const h = ctx.state.horses.find((x) => x.id === id);
   if (!h) return null;
-  const why = eligibility(ctx, h);
+  const why = eligibility(ctx, h, tier);
   if (why) {
     ctx.bus.emit('toast', { text: `${h.name}: ${why}.`, kind: 'bad' });
     return null;
   }
-  changeFunds(ctx, -COMPETITION_ENTRY_FEE, `Show entry: ${h.name}`);
-  const myScore = performanceScore(h) + gaussian(ctx.rand) * 5;
+  const T = TIERS[tier];
+  const D = DISCIPLINES[discipline];
+  changeFunds(ctx, -T.fee, `${T.name} ${D.name} entry: ${h.name}`);
+  const myScore = performanceScore(h, discipline) + gaussian(ctx.rand) * 5;
   const rep = ctx.state.reputation;
-  const rivalBase = 38 + rep * 0.3;
+  const rivalBase = T.rival + rep * 0.15;
   const names = RIVALS.slice().sort(() => ctx.rand() - 0.5).slice(0, 7);
   const field = names.map((name) => ({ name, score: rivalBase + gaussian(ctx.rand) * 7, mine: false }));
   field.push({ name: h.name, score: myScore, mine: true });
   field.sort((a, b) => b.score - a.score);
   const placing = field.findIndex((f) => f.mine) + 1;
-  const prize = PRIZES[placing - 1] ?? 0;
-  const repGain = REP_GAIN[placing - 1] ?? (placing <= 5 ? 0.5 : 0);
-  h.lastCompDay = dayOf(ctx.state.minutes);
+  const prize = T.prizes[placing - 1] ?? 0;
+  const repGain = T.rep[placing - 1] ?? (placing <= 5 ? 0.5 : 0);
+  const day = dayOf(ctx.state.minutes);
+  h.lastCompDay = day;
   h.energy = clamp(h.energy - 25, 0, 100);
   h.hunger = clamp(h.hunger + 10, 0, 100);
+  h.fatigue = clamp(h.fatigue + (discipline === 'xc' ? 18 : 10), 0, 100);
   h.morale = clamp(h.morale + (placing <= 3 ? 8 : -4), 0, 100);
   if (placing === 1) h.wins++;
-  if (prize) changeFunds(ctx, prize, `Prize money: ${h.name} placed ${ordinal(placing)}`);
+  if (prize) changeFunds(ctx, prize, `Prize: ${h.name} ${ordinal(placing)}, ${T.name} ${D.name}`);
+  if (placing <= 3) ctx.bus.emit('celebrate', { x: h.x, z: h.z, big: true });
+  if (placing <= 3) ctx.state.trophies.unshift({ day, horse: h.name, discipline, tier, placing, prize });
+  if (ctx.state.trophies.length > 80) ctx.state.trophies.length = 80;
   setReputation(ctx, rep + repGain);
   const result: CompetitionResult = {
     horseName: h.name,
+    discipline: D.name,
+    tier: T.name,
     placing,
     field: field.map((f) => ({ ...f, score: Math.round(f.score * 10) / 10 })),
     prize,

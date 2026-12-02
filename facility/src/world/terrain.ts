@@ -24,7 +24,7 @@ export function heightAt(x: number, z: number): number {
 
 export interface Terrain {
   mesh: THREE.Mesh;
-  uniforms: { uTime: { value: number } };
+  uniforms: { uTime: { value: number }; uWet: { value: number }; uLush: { value: number }; uCloud: { value: number } };
 }
 
 export function createTerrain(): Terrain {
@@ -44,7 +44,7 @@ export function createTerrain(): Terrain {
 
   const map = grassTexture();
   const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0 });
-  const uniforms = { uTime: { value: 0 }, uHalf: { value: HALF } };
+  const uniforms = { uTime: { value: 0 }, uHalf: { value: HALF }, uWet: { value: 0 }, uLush: { value: 0.7 }, uCloud: { value: 0 } };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -56,6 +56,9 @@ export function createTerrain(): Terrain {
         `#include <common>
 varying vec3 vWPos;
 uniform float uHalf;
+uniform float uWet;
+uniform float uLush;
+uniform float uCloud;
 float gHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gNoise(vec2 p){
   vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
@@ -70,7 +73,13 @@ float gNoise(vec2 p){
   float n = gNoise(wp * 0.03) * 0.55 + gNoise(wp * 0.09) * 0.3 + gNoise(wp * 0.4) * 0.15;
   vec3 lush = vec3(0.80, 0.98, 0.66);
   vec3 dry  = vec3(1.16, 1.04, 0.70);
-  diffuseColor.rgb *= mix(lush, dry, smoothstep(0.38, 0.66, n));
+  diffuseColor.rgb *= mix(lush, dry, smoothstep(0.38, 0.66, n + (0.6 - uLush) * 0.45));
+  // pasture health: parched (yellow) .. lush (deep green); rain darkens the turf
+  diffuseColor.rgb *= mix(vec3(1.1, 1.0, 0.74), vec3(0.9, 1.05, 0.92), uLush);
+  diffuseColor.rgb *= 1.0 - 0.18 * uWet;
+  // flat grey light reads less saturated
+  float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), 0.3 * uCloud);
   // mown lawn stripes on the property
   float inside = 1.0 - smoothstep(uHalf + 1.0, uHalf + 4.0, max(abs(wp.x), abs(wp.y)));
   float stripe = step(0.5, fract(wp.x / 8.0));
@@ -79,7 +88,8 @@ float gNoise(vec2 p){
   float far = smoothstep(uHalf + 10.0, uHalf + 120.0, length(wp));
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.94, 0.9), far);
 }`,
-      );
+      )
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - 0.4 * uWet;');
   };
   const mesh = new THREE.Mesh(geom, mat);
   mesh.receiveShadow = true;

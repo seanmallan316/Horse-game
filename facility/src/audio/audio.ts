@@ -18,6 +18,9 @@ export class AudioEngine {
   /** current gust level 0..1, also drives vegetation sway */
   wind = 0.5;
   private hoofBudget = 0;
+  private rainGain: GainNode | null = null;
+  private rainLevel = 0;
+  private patterTimer = 0;
   daylight = 1;
 
   get started(): boolean {
@@ -68,6 +71,22 @@ export class AudioEngine {
     this.windGain.gain.value = 0.05;
     src.connect(this.windFilter).connect(lp).connect(this.windGain).connect(this.master);
     src.start();
+
+    // rain bed: brighter filtered noise, silent until it rains
+    const rsrc = ctx.createBufferSource();
+    rsrc.buffer = this.noise;
+    rsrc.loop = true;
+    rsrc.playbackRate.value = 1.3;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 900;
+    const rl = ctx.createBiquadFilter();
+    rl.type = 'lowpass';
+    rl.frequency.value = 6500;
+    this.rainGain = ctx.createGain();
+    this.rainGain.gain.value = 0;
+    rsrc.connect(hp).connect(rl).connect(this.rainGain).connect(this.master);
+    rsrc.start();
   }
 
   setVolume(v: number): void {
@@ -100,13 +119,53 @@ export class AudioEngine {
     this.windGain.gain.setTargetAtTime(0.025 + this.wind * 0.07, t, 0.3);
     this.windFilter.frequency.setTargetAtTime(260 + this.wind * 520, t, 0.4);
 
-    if (simRunning && this.daylight > 0.3) {
+    this.rainGain?.gain.setTargetAtTime(this.rainLevel * 0.16, t, 0.8);
+    if (this.rainLevel > 0.1) {
+      this.patterTimer -= dt;
+      if (this.patterTimer <= 0) {
+        this.patterTimer = 0.03 + Math.random() * (0.25 / this.rainLevel);
+        this.patter();
+      }
+    }
+
+    if (simRunning && this.daylight > 0.3 && this.rainLevel < 0.4) {
       this.birdTimer -= dt;
       if (this.birdTimer <= 0) {
         this.birdTimer = 1.5 + Math.random() * 6;
         this.bird();
       }
     }
+  }
+
+  /** 0..1 rain intensity (drives the rain bed and patter). */
+  setRain(level: number): void {
+    this.rainLevel = level;
+  }
+
+  /** Single soft drop on a roof / puddle. */
+  private patter(): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1800 + Math.random() * 3500;
+    f.Q.value = 6;
+    const g = ctx.createGain();
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.random() * 2 - 1;
+    const v = 0.02 + Math.random() * 0.03 * this.rainLevel;
+    g.gain.setValueAtTime(v, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.05);
+    src.connect(f).connect(g).connect(p).connect(this.master!);
+    src.start(t, Math.random() * 1.8, 0.06);
+    src.onended = () => {
+      src.disconnect();
+      f.disconnect();
+      g.disconnect();
+      p.disconnect();
+    };
   }
 
   private bird(): void {

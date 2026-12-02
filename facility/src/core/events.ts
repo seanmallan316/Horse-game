@@ -7,6 +7,8 @@ export interface ToastMsg {
 
 export interface CompetitionResult {
   horseName: string;
+  discipline: string;
+  tier: string;
   placing: number;
   field: { name: string; score: number; mine: boolean }[];
   prize: number;
@@ -27,6 +29,9 @@ export interface GameEvents {
   speed: number;
   competition: CompetitionResult;
   marketChanged: void;
+  staffChanged: void;
+  celebrate: { x: number; z: number; big?: boolean };
+  weather: void;
   log: void;
 }
 

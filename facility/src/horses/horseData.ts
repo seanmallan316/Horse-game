@@ -1,5 +1,6 @@
-import type { HorseSpec } from '../core/types';
+import type { HorseSpec, Sex } from '../core/types';
 import { clamp } from '../core/rng';
+import { phenotype, randomGenotype } from '../breeding/genetics';
 
 export const STARTER_HORSES: HorseSpec[] = [
   {
@@ -9,6 +10,10 @@ export const STARTER_HORSES: HorseSpec[] = [
     mane: '#5a2a10',
     socks: true,
     blaze: true,
+    star: false,
+    pattern: 'solid',
+    genes: 'ee Aa gg nn',
+    sex: 'mare',
     age: 6,
     price: 6_500,
     stats: { stamina: 46, speed: 50, agility: 44, temperament: 72 },
@@ -20,6 +25,10 @@ export const STARTER_HORSES: HorseSpec[] = [
     mane: '#100c0a',
     socks: false,
     blaze: false,
+    star: true,
+    pattern: 'solid',
+    genes: 'Ee aa gg nn',
+    sex: 'stallion',
     age: 7,
     price: 9_400,
     stats: { stamina: 58, speed: 47, agility: 52, temperament: 60 },
@@ -27,10 +36,14 @@ export const STARTER_HORSES: HorseSpec[] = [
   {
     name: 'Willow Mist',
     breed: 'Thoroughbred',
-    coat: '#b8b2a6',
-    mane: '#e6e1d6',
+    coat: '#b4b0a8',
+    mane: '#e2ded6',
     socks: false,
     blaze: true,
+    star: false,
+    pattern: 'dapple',
+    genes: 'Ee Aa Gg nn',
+    sex: 'mare',
     age: 5,
     price: 11_800,
     stats: { stamina: 50, speed: 63, agility: 55, temperament: 41 },
@@ -41,39 +54,57 @@ const NAMES = [
   'Bramble', 'Juniper Gale', 'Saffron Rose', 'Harvest Moon', 'Duke of Ashby', 'Tamarind', 'Morning Glory',
   'Rowan Hill', 'Sterling Silk', 'Captain Oak', 'Hazel Brook', 'Lady Marigold', 'Thistledown', 'Crimson Fable',
   'Biscuit', 'Wren Song', 'Golden Fern', 'Northern Ember', 'Velvet Storm', 'Quill', 'Seabright', 'Calico Jack',
+  'Bellwether', 'Odessa Lane', 'Kestrel', 'Sorrel Ridge', 'Ivory Tide', 'Maple Reign', 'Foxglove', 'Admiral Fitz',
 ];
-const BREEDS = ['Hanoverian', 'Thoroughbred', 'Quarter Horse', 'Irish Sport Horse', 'Morgan', 'Arabian', 'Connemara Cross', 'Warmblood'];
-const COATS: [string, string, string][] = [
-  ['Bay', '#5c3118', '#15100c'],
-  ['Chestnut', '#93501f', '#6b3410'],
-  ['Grey', '#a9a59c', '#d8d4cb'],
-  ['Palomino', '#c9a15a', '#efe3c4'],
-  ['Buckskin', '#b98c50', '#1a130d'],
-  ['Black', '#2b231d', '#100c0a'],
-  ['Dun', '#a98a5c', '#3a2a1a'],
-  ['Liver Chestnut', '#5a2d18', '#3a1a0c'],
+const BREEDS = ['Hanoverian', 'Thoroughbred', 'Quarter Horse', 'Irish Sport Horse', 'Morgan', 'Arabian', 'Connemara Cross', 'Warmblood', 'Trakehner', 'Oldenburg'];
+const OWNERS = [
+  'Mrs. Ashworth', 'Mr. Pemberton', 'Lady Fairhaven', 'Dr. Okafor', 'The Whitcombe Family', 'Ms. Delacroix', 'Col. Hargreaves',
+  'Mr. & Mrs. Tanaka', 'Sir Reginald Moss', 'Ms. Lindqvist', 'Mrs. Castellano', 'Mr. Abernathy', 'Countess Valmont', 'Dr. Rhys-Evans',
 ];
 
-export function randomHorse(rand: () => number, reputation: number): HorseSpec {
-  const base = 38 + Math.min(25, reputation * 0.25);
-  const stat = (): number => Math.round(clamp(base + (rand() - 0.5) * 28, 20, 85));
+export function randomName(rand: () => number): string {
+  return NAMES[Math.floor(rand() * NAMES.length)];
+}
+
+export function randomOwner(rand: () => number): string {
+  return OWNERS[Math.floor(rand() * OWNERS.length)];
+}
+
+export function randomHorse(rand: () => number, reputation: number, quality = 0): HorseSpec {
+  const base = 38 + Math.min(25, reputation * 0.25) + quality;
+  const stat = (): number => Math.round(clamp(base + (rand() - 0.5) * 28, 20, 92));
   const stats = { stamina: stat(), speed: stat(), agility: stat(), temperament: Math.round(clamp(30 + rand() * 55, 20, 90)) };
-  const quality = (stats.stamina + stats.speed + stats.agility) / 3;
-  const coat = COATS[Math.floor(rand() * COATS.length)];
+  const genes = randomGenotype(rand);
+  const ph = phenotype(genes);
+  const blaze = rand() < 0.45;
+  const sex: Sex = rand() < 0.55 ? 'mare' : 'stallion';
   return {
-    name: NAMES[Math.floor(rand() * NAMES.length)],
+    name: randomName(rand),
     breed: BREEDS[Math.floor(rand() * BREEDS.length)],
-    coat: coat[1],
-    mane: coat[2],
+    coat: ph.coat,
+    mane: ph.mane,
+    pattern: ph.pattern,
+    genes,
     socks: rand() < 0.4,
-    blaze: rand() < 0.5,
+    blaze,
+    star: !blaze && rand() < 0.4,
+    sex,
     age: 4 + Math.floor(rand() * 9),
-    price: Math.round((2_500 + quality * quality * 3.2 + stats.temperament * 20) / 100) * 100,
+    price: priceFor(stats),
     stats,
   };
+}
+
+export function priceFor(stats: HorseSpec['stats']): number {
+  const q = (stats.stamina + stats.speed + stats.agility) / 3;
+  return Math.round((2_500 + q * q * 3.2 + stats.temperament * 20) / 100) * 100;
 }
 
 export function horseValue(h: HorseSpec & { wins?: number }): number {
   const q = (h.stats.stamina + h.stats.speed + h.stats.agility) / 3;
   return Math.round((2_000 + q * q * 3 + h.stats.temperament * 20 + (h.wins ?? 0) * 400) / 100) * 100;
+}
+
+export function colorName(h: HorseSpec): string {
+  return h.genes ? phenotype(h.genes).color : 'Bay';
 }

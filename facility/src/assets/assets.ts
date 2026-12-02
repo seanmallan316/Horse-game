@@ -1,0 +1,117 @@
+import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { StructureKind } from '../core/types';
+
+/**
+ * Optional authored GLB assets. `public/models/manifest.json` lists which files exist; anything
+ * not listed (or failing to load) falls back to the procedural meshes, so the game runs with an
+ * empty manifest.
+ *
+ * Manifest format:
+ * {
+ *   "version": 1,
+ *   "structures": { "stable": "stable.glb", ... },
+ *   "vegetation": { "tree_oak": "tree_oak.glb", ... },
+ *   "horse": { "file": "horse.glb", "strideMetres": { "walk": 1.8, "trot": 2.6, "canter": 3.5 } },
+ *   "person": { "file": "person.glb" }
+ * }
+ */
+export interface Manifest {
+  version?: number;
+  structures?: Partial<Record<StructureKind, string>>;
+  vegetation?: Partial<Record<VegetationAsset, string>>;
+  horse?: { file: string; strideMetres?: Partial<Record<'walk' | 'trot' | 'canter', number>> };
+  person?: { file: string };
+}
+
+export type VegetationAsset = 'tree_oak' | 'tree_round' | 'tree_pine' | 'bush' | 'hedge' | 'flowers' | 'hay_bale' | 'fence_post_rail';
+
+export interface CharacterAsset {
+  scene: THREE.Object3D;
+  animations: THREE.AnimationClip[];
+  strideMetres: Partial<Record<'walk' | 'trot' | 'canter', number>>;
+}
+
+class AssetStore {
+  manifest: Manifest = {};
+  readonly structures = new Map<StructureKind, THREE.Object3D>();
+  readonly vegetation = new Map<VegetationAsset, THREE.Object3D>();
+  horse: CharacterAsset | null = null;
+  person: CharacterAsset | null = null;
+  readonly failed: string[] = [];
+
+  get loadedCount(): number {
+    return this.structures.size + this.vegetation.size + (this.horse ? 1 : 0) + (this.person ? 1 : 0);
+  }
+
+  /** Load the manifest and every listed model. Never throws. */
+  async load(base = './models/', onProgress?: (done: number, total: number) => void): Promise<void> {
+    try {
+      const res = await fetch(`${base}manifest.json`, { cache: 'no-cache' });
+      if (!res.ok) return;
+      const json = (await res.json()) as Manifest;
+      if (json && typeof json === 'object') this.manifest = json;
+    } catch {
+      return;
+    }
+    const m = this.manifest;
+    const loader = new GLTFLoader();
+    const jobs: { file: string; apply: (g: GLTF) => void }[] = [];
+    for (const [kind, file] of Object.entries(m.structures ?? {})) {
+      if (file) jobs.push({ file, apply: (g) => this.structures.set(kind as StructureKind, prepare(g.scene)) });
+    }
+    for (const [name, file] of Object.entries(m.vegetation ?? {})) {
+      if (file) jobs.push({ file, apply: (g) => this.vegetation.set(name as VegetationAsset, prepare(g.scene)) });
+    }
+    if (m.horse?.file) {
+      jobs.push({
+        file: m.horse.file,
+        apply: (g) => (this.horse = { scene: prepare(g.scene), animations: g.animations, strideMetres: m.horse?.strideMetres ?? {} }),
+      });
+    }
+    if (m.person?.file) {
+      jobs.push({ file: m.person.file, apply: (g) => (this.person = { scene: prepare(g.scene), animations: g.animations, strideMetres: {} }) });
+    }
+    let done = 0;
+    onProgress?.(0, jobs.length);
+    await Promise.all(
+      jobs.map(async (j) => {
+        try {
+          const gltf = await loader.loadAsync(`${base}${j.file}`);
+          j.apply(gltf);
+        } catch {
+          this.failed.push(j.file);
+        }
+        onProgress?.(++done, jobs.length);
+      }),
+    );
+  }
+
+  /** Fresh copy of a structure model (materials cloned so per-building tints/fades stay independent). */
+  structure(kind: StructureKind): THREE.Object3D | null {
+    const src = this.structures.get(kind);
+    return src ? cloneWithMaterials(src) : null;
+  }
+}
+
+function prepare(root: THREE.Object3D): THREE.Object3D {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+    }
+  });
+  return root;
+}
+
+export function cloneWithMaterials(src: THREE.Object3D): THREE.Object3D {
+  const c = src.clone(true);
+  c.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
+  });
+  return c;
+}
+
+export const assets = new AssetStore();

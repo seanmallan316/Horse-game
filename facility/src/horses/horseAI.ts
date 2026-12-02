@@ -1,39 +1,38 @@
-import { CANTER_SPEED, TILE, TRAINING_MINUTES, TROT_SPEED, WALK_SPEED } from '../core/constants';
+import { TROT_SPEED, WALK_SPEED, CANTER_SPEED, TRAINING_MINUTES, WASH_MINUTES } from '../core/constants';
 import type { Ctx } from '../core/context';
 import { clamp } from '../core/rng';
-import type { Gait, Horse, Structure, Surface, Vec2 } from '../core/types';
-import { entranceCell, gridToWorld, localToWorld, rotY, worldToGrid } from '../grid/grid';
-import { findPath } from '../grid/pathfinding';
-import { ARENA_HALF_X, ARENA_HALF_Z, DEFS, STABLE_WALK_Z, STALL_X, STALL_Z } from '../structures/defs';
+import { bestSkill, isPregnant, structureById, trainerAt } from '../core/query';
+import type { Gait, Horse, HorseStats, Structure, Surface, Vec2, VenueKind } from '../core/types';
+import { localToWorld, rotY, worldToGrid } from '../grid/grid';
+import { pathRouteBetween } from '../grid/navigation';
+import { DEFS, isVenue, stallLayout, WASH_SPOTS } from '../structures/defs';
+import { figureFor, figurePoint, jumpPhase, MODE_INFO, modesFor, nearestS } from './venues';
 
-export function structureById(ctx: Ctx, id: number): Structure | undefined {
-  return ctx.state.structures.find((s) => s.id === id);
-}
-
-function entranceLocal(s: Structure): Vec2 {
-  const d = DEFS[s.kind];
-  return { x: (d.entrance.lx + 0.5 - d.w / 2) * TILE, z: (d.entrance.lz + 0.5 - d.d / 2) * TILE };
-}
+export { structureById };
+export { lungeCenterLocal, LUNGE_RADIUS } from './venues';
 
 export function stallPose(ctx: Ctx, h: Horse): { x: number; z: number; heading: number } {
   const s = structureById(ctx, h.stableId);
-  if (!s) return { x: h.x, z: h.z, heading: h.heading };
-  const p = localToWorld(s, STALL_X[h.stall] ?? 0, STALL_Z);
+  const lay = s ? stallLayout(s.kind) : null;
+  if (!s || !lay) return { x: h.x, z: h.z, heading: h.heading };
+  const p = localToWorld(s, lay.x[h.stall] ?? 0, lay.z);
   return { x: p.x, z: p.z, heading: rotY(s.rot) };
 }
 
-/** Single Chaikin pass to round the right-angle corners of tile routes. */
-function smoothRoute(pts: Vec2[]): Vec2[] {
-  if (pts.length < 3) return pts;
-  const out: Vec2[] = [pts[0]];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    if (i > 0) out.push({ x: a.x * 0.75 + b.x * 0.25, z: a.z * 0.75 + b.z * 0.25 });
-    if (i < pts.length - 2) out.push({ x: a.x * 0.25 + b.x * 0.75, z: a.z * 0.25 + b.z * 0.75 });
-  }
-  out.push(pts[pts.length - 1]);
-  return out;
+/** Stall -> walkway points (start of every outing). */
+function stallExit(s: Structure, h: Horse): Vec2[] {
+  const lay = stallLayout(s.kind)!;
+  const sx = lay.x[h.stall] ?? 0;
+  return [localToWorld(s, sx, lay.z), localToWorld(s, sx, lay.walkZ)];
+}
+
+/** Why a horse can't train right now (null = can train). */
+export function trainBlocker(ctx: Ctx, h: Horse): string | null {
+  if (h.growDays > 0) return 'is still a foal';
+  if (h.retired) return 'is retired';
+  if (h.injuryDays > 0) return `is injured (${h.injuryDays} day${h.injuryDays > 1 ? 's' : ''} to heal)`;
+  if (isPregnant(ctx, h)) return 'is in foal and resting';
+  return null;
 }
 
 export interface RoutePlan {
@@ -41,43 +40,31 @@ export interface RoutePlan {
   arenaId: number;
 }
 
-/** Plan stall -> arena route over path tiles. Returns a reason string on failure. */
+/** Plan stall -> venue route over path tiles. Returns a reason string on failure. */
 export function planOutbound(ctx: Ctx, h: Horse): RoutePlan | string {
-  const stable = structureById(ctx, h.stableId);
-  if (!stable) return 'has no stable';
-  const arenas = ctx.state.structures.filter((s) => s.kind === 'arena');
-  if (!arenas.length) return 'needs a riding arena to train';
-  const e1 = entranceCell(stable);
-  if (!ctx.grid.isPath(e1.gx, e1.gz)) return "can't leave: the stable entrance isn't connected to a path";
-  let best: { cells: { gx: number; gz: number }[]; arena: Structure } | null = null;
-  for (const a of arenas) {
-    const e2 = entranceCell(a);
-    if (!ctx.grid.isPath(e2.gx, e2.gz)) continue;
-    const cells = findPath(ctx.grid.path, e1, e2);
-    if (cells && (!best || cells.length < best.cells.length)) best = { cells, arena: a };
+  const home = structureById(ctx, h.stableId);
+  if (!home) return 'has no stable';
+  const venues = ctx.state.structures.filter((s) => isVenue(s.kind) && (h.venuePref === 'auto' || s.kind === h.venuePref));
+  if (!venues.length) {
+    return h.venuePref === 'auto' ? 'needs a training venue (arena, jump course or dressage arena)' : `needs a ${DEFS[h.venuePref].name}`;
   }
-  if (!best) return 'has no path route from the stable to an arena';
-
-  const sx = STALL_X[h.stall] ?? 0;
-  const el = entranceLocal(stable);
-  const pts: Vec2[] = [
-    localToWorld(stable, sx, STALL_Z),
-    localToWorld(stable, sx, STABLE_WALK_Z),
-    localToWorld(stable, el.x, STABLE_WALK_Z),
-  ];
-  for (const c of best.cells) pts.push(gridToWorld(c.gx, c.gz));
-  const al = entranceLocal(best.arena);
-  pts.push(localToWorld(best.arena, al.x, ARENA_HALF_Z + 0.4));
-  pts.push(localToWorld(best.arena, al.x, ARENA_HALF_Z - 1.6));
-  // keep the stall exit square, smooth only the path portion
-  const head = pts.slice(0, 3);
-  const tail = smoothRoute(pts.slice(2));
-  return { route: head.concat(tail.slice(1)), arenaId: best.arena.id };
+  let best: { route: Vec2[]; venue: Structure } | null = null;
+  for (const v of venues) {
+    const r = pathRouteBetween(ctx, home, v);
+    if (r && (!best || r.length < best.route.length)) best = { route: r, venue: v };
+  }
+  if (!best) return "can't reach a venue: connect the stable and venue entrances with a path";
+  return { route: [...stallExit(home, h), ...best.route], arenaId: best.venue.id };
 }
 
 export function startTraining(ctx: Ctx, h: Horse, manual: boolean): boolean {
   if (h.task !== 'resting') {
     if (manual) ctx.bus.emit('toast', { text: `${h.name} is already busy.`, kind: 'info' });
+    return false;
+  }
+  const why = trainBlocker(ctx, h);
+  if (why) {
+    if (manual) ctx.bus.emit('toast', { text: `${h.name} ${why}.`, kind: 'bad' });
     return false;
   }
   if (h.energy < 20) {
@@ -101,44 +88,68 @@ export function startTraining(ctx: Ctx, h: Horse, manual: boolean): boolean {
   h.routeIdx = 0;
   h.task = 'toArena';
   h.trainMinutes = 0;
+  h.jumpT = 0;
   ctx.bus.emit('horseUpdated', h);
   return true;
 }
 
+/** Route from a structure the horse is at back to its own stall. */
+function routeHomeFrom(ctx: Ctx, h: Horse, from: Structure | undefined): Vec2[] {
+  const home = structureById(ctx, h.stableId);
+  if (home && from) {
+    const r = pathRouteBetween(ctx, from, home);
+    if (r) return [{ x: h.x, z: h.z }, ...r, ...stallExit(home, h).reverse()];
+  }
+  const back = h.outRoute.slice().reverse();
+  return back.length ? [{ x: h.x, z: h.z }, ...back] : [stallPose(ctx, h)];
+}
+
 export function sendHome(ctx: Ctx, h: Horse): void {
-  if (h.task === 'resting' || h.task === 'toStall') return;
+  if (h.task === 'resting' || h.task === 'toStall' || h.task === 'toWash') return;
   let back: Vec2[];
   if (h.task === 'toArena') {
     // retrace the part of the route already walked
     const walked = h.outRoute.slice(0, h.outRoute.length - (h.route.length - h.routeIdx));
     back = walked.reverse();
+    if (!back.length) back = [stallPose(ctx, h)];
+  } else if (h.task === 'washing') {
+    back = routeHomeFrom(ctx, h, structureById(ctx, h.washId));
   } else {
-    back = h.outRoute.slice().reverse();
+    back = routeHomeFrom(ctx, h, structureById(ctx, h.arenaId));
   }
-  if (!back.length) back = [stallPose(ctx, h)];
   h.route = back;
   h.routeIdx = 0;
   h.task = 'toStall';
+  h.jumpT = 0;
   ctx.bus.emit('horseUpdated', h);
 }
 
-export function lungeCenterLocal(lane: number): Vec2 {
-  return lane === 1 ? { x: 4.8, z: 0.2 } : lane === 2 ? { x: 0, z: 0 } : { x: -4.8, z: 0.2 };
-}
-export const LUNGE_RADIUS = 3.3;
-
-function loopRadii(lane: number): { a: number; b: number } {
-  return { a: ARENA_HALF_X - 1.4 - lane * 1.3, b: ARENA_HALF_Z - 1.3 - lane * 0.9 };
-}
-
-function trainingPoint(arena: Structure, h: Horse, angle: number): Vec2 {
-  if (h.trainMode === 'lunge') {
-    const c = lungeCenterLocal(h.lane);
-    const r = h.lane === 2 ? 2.6 : LUNGE_RADIUS;
-    return localToWorld(arena, c.x + Math.cos(angle) * r, c.z + Math.sin(angle) * r);
+/** After training: visit a connected wash bay if there is one, else walk home. */
+function finishSession(ctx: Ctx, h: Horse, venue: Structure | undefined): void {
+  h.jumpT = 0;
+  const home = structureById(ctx, h.stableId);
+  if (venue && home) {
+    const bays = ctx.state.structures.filter((s) => s.kind === 'washbay');
+    let best: { r: Vec2[]; bay: Structure } | null = null;
+    for (const bay of bays) {
+      const r = pathRouteBetween(ctx, venue, bay);
+      if (r && pathRouteBetween(ctx, bay, home) && (!best || r.length < best.r.length)) best = { r, bay };
+    }
+    if (best) {
+      const used = ctx.state.horses.filter((o) => o !== h && o.washId === best!.bay.id && (o.task === 'toWash' || o.task === 'washing')).length;
+      const spot = WASH_SPOTS[used % WASH_SPOTS.length];
+      h.washId = best.bay.id;
+      h.route = [{ x: h.x, z: h.z }, ...best.r, localToWorld(best.bay, spot.x, spot.z)];
+      h.routeIdx = 0;
+      h.task = 'toWash';
+      ctx.bus.emit('horseUpdated', h);
+      return;
+    }
   }
-  const { a, b } = loopRadii(h.lane);
-  return localToWorld(arena, Math.cos(angle) * a, Math.sin(angle) * b);
+  h.route = routeHomeFrom(ctx, h, venue);
+  h.routeIdx = 0;
+  h.task = 'toStall';
+  ctx.bus.emit('horseUpdated', h);
 }
 
 function surfaceAt(ctx: Ctx, x: number, z: number): Surface {
@@ -147,8 +158,9 @@ function surfaceAt(ctx: Ctx, x: number, z: number): Surface {
   const sid = ctx.grid.structureAt(c.gx, c.gz);
   if (sid) {
     const s = structureById(ctx, sid);
-    if (s?.kind === 'arena') return 'sand';
-    if (s?.kind === 'stable') return 'stall';
+    if (s?.kind === 'arena' || s?.kind === 'dressage') return 'sand';
+    if (s?.kind === 'jumping') return 'grass';
+    if (s) return 'stall';
   }
   return 'grass';
 }
@@ -185,6 +197,104 @@ function followRoute(h: Horse, gait: Gait, simSec: number): boolean {
   return h.routeIdx >= h.route.length;
 }
 
+/** Weather multiplier on training at a venue (covered dressage arena is unaffected). */
+export function weatherFactor(ctx: Ctx, kind: VenueKind): number {
+  if (kind === 'dressage') return 1;
+  const w = ctx.state.weather;
+  return 1 - 0.45 * w.rain - 0.12 * w.cloud * (1 - w.rain);
+}
+
+function updateTraining(ctx: Ctx, h: Horse, simSec: number, simMin: number): void {
+  const venue = structureById(ctx, h.arenaId);
+  if (!venue || !isVenue(venue.kind)) {
+    sendHome(ctx, h);
+    return;
+  }
+  if (h.routeIdx < h.route.length) {
+    followRoute(h, 'walk', simSec);
+    h.jumpT = 0;
+    return;
+  }
+  const kind = venue.kind;
+  const trainer = trainerAt(ctx, venue.id);
+  h.advanced = !!trainer && trainer.skill >= 3;
+  h.trainMinutes += simMin;
+  const modes = modesFor(kind, h.advanced);
+  const mode = modes[Math.floor(h.trainMinutes / 25) % 2];
+  if (mode !== h.trainMode || !figureFor(kind, h.trainMode, h.lane)) {
+    h.trainMode = mode;
+    const f = figureFor(kind, mode, h.lane);
+    const a = venue.rot * (Math.PI / 2);
+    // horse position in venue-local space
+    const c = localToWorld(venue, 0, 0);
+    const dx = h.x - c.x;
+    const dz = h.z - c.z;
+    const local = { x: dx * Math.cos(a) - dz * Math.sin(a), z: dx * Math.sin(a) + dz * Math.cos(a) };
+    h.trainAngle = nearestS(f, local);
+    const p = figurePoint(f, h.trainAngle);
+    h.route = [localToWorld(venue, p.x, p.z)];
+    h.routeIdx = 0;
+    h.jumpT = 0;
+    return;
+  }
+  const info = MODE_INFO[mode];
+  const f = figureFor(kind, mode, h.lane);
+  let gait: Gait = info.gait;
+  let speed = info.speed;
+  if (mode === 'lunge') {
+    gait = h.trainMinutes % 25 < 11 ? 'trot' : 'canter';
+    speed = gait === 'trot' ? 3.0 : 4.4;
+  } else if (mode === 'transitions') {
+    gait = h.trainMinutes % 8 < 3 ? 'trot' : 'canter';
+    speed = gait === 'trot' ? 3.2 : 5.2;
+  }
+  const wf = weatherFactor(ctx, kind);
+  if (kind !== 'dressage') speed *= 1 - 0.15 * ctx.state.weather.rain;
+  h.gait = gait;
+  const dir = h.lane === 1 && f.jumps.length === 0 ? -1 : 1;
+  h.trainAngle += dir * speed * simSec;
+  const p = figurePoint(f, h.trainAngle);
+  const ahead = figurePoint(f, h.trainAngle + dir * 0.35);
+  const wp = localToWorld(venue, p.x, p.z);
+  const wa = localToWorld(venue, ahead.x, ahead.z);
+  h.x = wp.x;
+  h.z = wp.z;
+  turnTowards(h, Math.atan2(wa.x - wp.x, wa.z - wp.z), 10 * simSec + 0.1);
+  h.jumpT = f.jumps.length ? jumpPhase(f, h.trainAngle, dir) : 0;
+
+  // training effects
+  const coach = trainer ? 1 + 0.12 * trainer.skill : 1;
+  const gain =
+    0.05 * simMin * (0.55 + h.morale / 220) * (h.energy < 30 ? 0.5 : 1) * wf * coach * (info.advanced ? 1.35 : 1) * (1 - h.fatigue / 260);
+  for (const key of Object.keys(info.gains) as (keyof HorseStats)[]) {
+    const cap = (h.potential?.[key] ?? 100) + 5;
+    const v = h.stats[key];
+    h.stats[key] = clamp(v + gain * (info.gains[key] ?? 0) * Math.max(0, 1 - v / cap), 0, 100);
+  }
+  h.energy = clamp(h.energy - 0.34 * simMin, 0, 100);
+  h.hunger = clamp(h.hunger + 0.09 * simMin, 0, 100);
+  h.fatigue = clamp(h.fatigue + (kind === 'dressage' ? 0.14 : 0.2) * simMin, 0, 100);
+  const tempEffect = ((h.stats.temperament - 50) / 50) * 0.045;
+  h.morale = clamp(h.morale + (tempEffect - (h.energy < 25 ? 0.05 : 0)) * simMin, 0, 100);
+
+  // injury risk grows with fatigue; a vet on staff lowers it
+  const vet = bestSkill(ctx, 'vet');
+  const risk = 0.0016 * (h.fatigue / 100) ** 2 * simMin * (1 - 0.17 * vet) * (h.jumpT > 0 ? 2 : 1);
+  if (ctx.rand() < risk) {
+    h.injuryDays = 2 + Math.floor(ctx.rand() * 3);
+    h.morale = clamp(h.morale - 10, 0, 100);
+    ctx.bus.emit('toast', { text: `${h.name} has pulled up lame! Injured for ${h.injuryDays} days.`, kind: 'bad' });
+    finishSession(ctx, h, venue);
+    return;
+  }
+
+  if (h.trainMinutes >= TRAINING_MINUTES || h.energy < 12) {
+    if (h.energy < 12) ctx.bus.emit('toast', { text: `${h.name} is exhausted and heads home.`, kind: 'info' });
+    else ctx.bus.emit('toast', { text: `${h.name} finished a training session.`, kind: 'good' });
+    finishSession(ctx, h, venue);
+  }
+}
+
 /** Advance one horse. simSec = scaled seconds, simMin = game minutes elapsed. */
 export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number): void {
   switch (h.task) {
@@ -194,8 +304,10 @@ export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number):
       h.z = p.z;
       turnTowards(h, p.heading, 3 * simSec + 0.01);
       h.gait = 'idle';
+      h.jumpT = 0;
       const rate = h.restBoost > 0 ? 0.13 : 0.055;
       h.energy = clamp(h.energy + rate * simMin, 0, 100);
+      h.fatigue = clamp(h.fatigue - (h.restBoost > 0 ? 0.05 : 0.03) * simMin, 0, 100);
       if (h.restBoost > 0) h.restBoost = Math.max(0, h.restBoost - simMin);
       if (h.hunger < 60 && h.energy > 40) h.morale = clamp(h.morale + 0.006 * simMin, 0, 100);
       break;
@@ -207,95 +319,38 @@ export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number):
       if (followRoute(h, gait, simSec)) {
         h.task = 'training';
         h.trainMinutes = 0;
-        h.trainMode = 'lunge';
-        const arena = structureById(ctx, h.arenaId);
-        if (arena) {
-          const c = localToWorld(arena, lungeCenterLocal(h.lane).x, lungeCenterLocal(h.lane).z);
-          // world-space angle from lunge centre to the horse, converted back to local
-          const wa = Math.atan2(h.z - c.z, h.x - c.x);
-          h.trainAngle = wa + rotY(arena.rot) * 1;
-          h.route = [trainingPoint(arena, h, h.trainAngle)];
-          h.routeIdx = 0;
-        }
+        h.trainMode = 'loop'; // forces a figure pick on the first training tick
+        h.route = [];
+        h.routeIdx = 0;
+        const venue = structureById(ctx, h.arenaId);
+        if (venue && isVenue(venue.kind)) h.trainMode = modesFor(venue.kind, false)[1] === 'loop' ? 'course' : 'loop';
         h.sessions++;
         ctx.bus.emit('horseUpdated', h);
       }
       break;
     }
-    case 'training': {
-      const arena = structureById(ctx, h.arenaId);
-      if (!arena) {
-        sendHome(ctx, h);
-        break;
+    case 'training':
+      updateTraining(ctx, h, simSec, simMin);
+      break;
+    case 'toWash': {
+      h.energy = clamp(h.energy - 0.02 * simMin, 0, 100);
+      if (followRoute(h, 'walk', simSec)) {
+        h.task = 'washing';
+        h.washMinutes = WASH_MINUTES;
+        const bay = structureById(ctx, h.washId);
+        if (bay) h.heading = rotY(bay.rot) + Math.PI;
+        ctx.bus.emit('horseUpdated', h);
       }
-      if (h.routeIdx < h.route.length) {
-        followRoute(h, 'walk', simSec);
-        break;
-      }
-      h.trainMinutes += simMin;
-      const seg = Math.floor(h.trainMinutes / 25) % 2;
-      const mode = seg === 0 ? 'lunge' : 'loop';
-      if (mode !== h.trainMode) {
-        h.trainMode = mode;
-        // pick the nearest point on the new figure
-        let bestA = 0;
-        let bestD = Infinity;
-        for (let i = 0; i < 24; i++) {
-          const ang = (i / 24) * Math.PI * 2;
-          const p = trainingPoint(arena, h, ang);
-          const d = Math.hypot(p.x - h.x, p.z - h.z);
-          if (d < bestD) {
-            bestD = d;
-            bestA = ang;
-          }
-        }
-        h.trainAngle = bestA;
-        h.route = [trainingPoint(arena, h, bestA)];
-        h.routeIdx = 0;
-        break;
-      }
-      let gait: Gait;
-      let speed: number;
-      let radius: number;
-      if (h.trainMode === 'lunge') {
-        gait = h.trainMinutes % 25 < 11 ? 'trot' : 'canter';
-        speed = gait === 'trot' ? 3.0 : 4.4;
-        radius = h.lane === 2 ? 2.6 : LUNGE_RADIUS;
-      } else {
-        gait = 'canter';
-        speed = CANTER_SPEED;
-        const r = loopRadii(h.lane);
-        radius = (r.a + r.b) / 2;
-      }
-      h.gait = gait;
-      const dir = h.lane === 1 ? -1 : 1;
-      h.trainAngle += (dir * speed * simSec) / radius;
-      const p = trainingPoint(arena, h, h.trainAngle);
-      const ahead = trainingPoint(arena, h, h.trainAngle + dir * 0.05);
-      h.x = p.x;
-      h.z = p.z;
-      turnTowards(h, Math.atan2(ahead.x - p.x, ahead.z - p.z), 10 * simSec + 0.1);
-
-      // training effects
-      const gain = 0.05 * simMin * (0.55 + h.morale / 220) * (1 - Math.max(0, h.energy < 30 ? 0.5 : 0));
-      const grow = (v: number, k: number): number => clamp(v + gain * k * (1 - v / 105), 0, 100);
-      if (h.trainMode === 'loop') {
-        h.stats.speed = grow(h.stats.speed, 1);
-        h.stats.stamina = grow(h.stats.stamina, 1.1);
-      } else {
-        h.stats.agility = grow(h.stats.agility, 1.1);
-        h.stats.temperament = grow(h.stats.temperament, 0.25);
-        h.stats.stamina = grow(h.stats.stamina, 0.3);
-      }
-      h.energy = clamp(h.energy - 0.34 * simMin, 0, 100);
-      h.hunger = clamp(h.hunger + 0.09 * simMin, 0, 100);
-      const tempEffect = ((h.stats.temperament - 50) / 50) * 0.045;
-      h.morale = clamp(h.morale + (tempEffect - (h.energy < 25 ? 0.05 : 0)) * simMin, 0, 100);
-
-      if (h.trainMinutes >= TRAINING_MINUTES || h.energy < 12) {
-        if (h.energy < 12) ctx.bus.emit('toast', { text: `${h.name} is exhausted and heads home.`, kind: 'info' });
-        else ctx.bus.emit('toast', { text: `${h.name} finished a training session.`, kind: 'good' });
-        h.route = [{ x: h.x, z: h.z }, ...h.outRoute.slice().reverse()];
+      break;
+    }
+    case 'washing': {
+      h.gait = 'idle';
+      h.washMinutes -= simMin;
+      h.energy = clamp(h.energy + 0.35 * simMin, 0, 100);
+      h.morale = clamp(h.morale + 0.09 * simMin, 0, 100);
+      h.fatigue = clamp(h.fatigue - 0.25 * simMin, 0, 100);
+      if (h.washMinutes <= 0 || !structureById(ctx, h.washId)) {
+        h.route = routeHomeFrom(ctx, h, structureById(ctx, h.washId));
         h.routeIdx = 0;
         h.task = 'toStall';
         ctx.bus.emit('horseUpdated', h);
@@ -317,5 +372,5 @@ export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number):
   // passive needs
   h.hunger = clamp(h.hunger + 0.03 * simMin, 0, 100);
   if (h.hunger > 70) h.morale = clamp(h.morale - 0.03 * simMin, 0, 100);
-  h.surface = h.task === 'resting' ? 'stall' : surfaceAt(ctx, h.x, h.z);
+  h.surface = h.task === 'resting' || h.task === 'washing' ? 'stall' : surfaceAt(ctx, h.x, h.z);
 }

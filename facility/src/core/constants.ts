@@ -31,3 +31,12 @@ export const TRAINING_MINUTES = 100;
 export const TRAINING_HOURS = [8, 14];
 
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** Feed barn discount on daily feed costs. */
+export const FEED_BARN_DISCOUNT = 0.15;
+/** Breeding: vet / stud fee and gestation length in days. */
+export const BREEDING_FEE = 1_500;
+export const GESTATION_DAYS = 5;
+export const FOAL_GROW_DAYS = 6;
+export const WASH_MINUTES = 35;
+export const STAFF_SPEED = 1.45; // m/s

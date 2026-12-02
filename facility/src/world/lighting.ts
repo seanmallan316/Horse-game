@@ -19,10 +19,10 @@ const HEMI_SCALE = 2.3;
 
 const NIGHT: Omit<Key, 'h'> = {
   sun: '#8fa6d8',
-  sunI: 0.26,
-  hemiSky: '#34456f',
-  hemiGround: '#0c100c',
-  hemiI: 0.3,
+  sunI: 0.4,
+  hemiSky: '#3f5486',
+  hemiGround: '#121a14',
+  hemiI: 0.42,
   top: '#040817',
   horizon: '#17233f',
   fog: '#121a2c',
@@ -44,6 +44,10 @@ const KEYS: Key[] = [
   { h: 24, ...NIGHT },
 ];
 
+const GREY_SUN = new THREE.Color('#c9ced2');
+const GREY_SKY = new THREE.Color('#a4adb5');
+const GREY_TOP = new THREE.Color('#7f8a94');
+const GREY_HOR = new THREE.Color('#b9bec1');
 const ca = new THREE.Color();
 const cb = new THREE.Color();
 function mixHex(a: string, b: string, t: number, out: THREE.Color): THREE.Color {
@@ -56,13 +60,13 @@ export interface LightingRig {
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
   fog: THREE.Fog;
-  update(hours: number, focus: THREE.Vector3, camDist: number): void;
+  update(hours: number, focus: THREE.Vector3, camDist: number, cloud?: number, rain?: number): void;
   nightFactor: number;
   exposure: number;
 }
 
 /** Sun/moon, sky light and fog, all driven by the in-game hour. */
-export function createLighting(scene: THREE.Scene, sky: Sky, lampMat: THREE.MeshStandardMaterial): LightingRig {
+export function createLighting(scene: THREE.Scene, sky: Sky, setLamps: (level: number) => void): LightingRig {
   const sun = new THREE.DirectionalLight('#ffd8a0', 3);
   sun.castShadow = true;
   const sc = sun.shadow.camera;
@@ -93,7 +97,7 @@ export function createLighting(scene: THREE.Scene, sky: Sky, lampMat: THREE.Mesh
     fog,
     nightFactor: 0,
     exposure: 1,
-    update(hours: number, focus: THREE.Vector3, camDist: number) {
+    update(hours: number, focus: THREE.Vector3, camDist: number, cloud = 0, rain = 0) {
       const h = ((hours % 24) + 24) % 24;
       let i = 0;
       while (i < KEYS.length - 2 && KEYS[i + 1].h <= h) i++;
@@ -140,10 +144,24 @@ export function createLighting(scene: THREE.Scene, sky: Sky, lampMat: THREE.Mesh
       const night = 1 - THREE.MathUtils.smoothstep(rawSun, 0.4, 1.6);
       rig.nightFactor = night;
       sky.uniforms.night.value = night;
-      lampMat.emissiveIntensity = night * 3.2;
+      setLamps(night * 3.2);
 
-      fog.near = camDist * 1.3 + 40;
-      fog.far = fog.near + 320;
+      // overcast / rain: dimmer, greyer, cooler, foggier
+      if (cloud > 0.001) {
+        const day = 1 - night * 0.85;
+        sun.intensity *= 1 - 0.72 * cloud;
+        sun.color.lerp(GREY_SUN, 0.6 * cloud);
+        hemi.color.lerp(tmp.copy(GREY_SKY).multiplyScalar(day), 0.7 * cloud);
+        hemi.intensity *= 1 - 0.12 * cloud;
+        sky.uniforms.topColor.value.lerp(tmp.copy(GREY_TOP).multiplyScalar(day), 0.85 * cloud);
+        sky.uniforms.horizonColor.value.lerp(tmp.copy(GREY_HOR).multiplyScalar(day), 0.85 * cloud);
+        fog.color.lerp(tmp.copy(GREY_HOR).multiplyScalar(day * 0.92), 0.8 * cloud);
+        sky.uniforms.sunColor.value.multiplyScalar(1 - 0.9 * cloud);
+        sky.uniforms.night.value *= 1 - cloud;
+        rig.exposure *= 1 - 0.06 * cloud;
+      }
+      fog.near = (camDist * 1.3 + 40) * (1 - 0.55 * rain);
+      fog.far = fog.near + 320 * (1 - 0.45 * rain);
     },
   };
   return rig;

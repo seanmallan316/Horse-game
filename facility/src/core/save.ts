@@ -1,5 +1,5 @@
 import type { GameState, Settings } from './types';
-import { STATE_VERSION } from './state';
+import { migrate } from './migrate';
 
 const SAVE_KEY = 'meadowbrook.save.v2';
 const SETTINGS_KEY = 'meadowbrook.settings.v1';
@@ -17,9 +17,7 @@ export function loadGame(): GameState | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
-    const s = JSON.parse(raw) as GameState;
-    if (!s || s.version !== STATE_VERSION || !Array.isArray(s.structures)) return null;
-    return s;
+    return migrate(JSON.parse(raw));
   } catch {
     return null;
   }

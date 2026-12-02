@@ -2,13 +2,18 @@ import * as THREE from 'three';
 import type { Ctx } from '../core/context';
 import type { Horse, Surface } from '../core/types';
 import { localToWorld } from '../grid/grid';
-import { HorseModel } from '../horses/horseModel';
+import { HorseModel, type HorseRig } from '../horses/horseModel';
+import { GltfHorse } from '../horses/gltfHorse';
+import { assets } from '../assets/assets';
+import { createPersonRig } from '../staff/staffModel';
 import { lungeCenterLocal, structureById } from '../horses/horseAI';
+import { FOAL_GROW_DAYS } from '../core/constants';
 
 interface HorseVis {
   horse: Horse;
-  model: HorseModel;
-  trainer: THREE.Group;
+  model: HorseRig;
+  trainer: THREE.Object3D;
+  trainerRig: import('../staff/staffModel').PersonRig | null;
   line: THREE.Line;
 }
 
@@ -17,6 +22,7 @@ export interface FootfallInfo {
   z: number;
   surface: Surface;
   gaitFast: boolean;
+  heading: number;
   front: boolean;
 }
 
@@ -79,12 +85,14 @@ export class HorseView {
         existing.horse = h;
         continue;
       }
-      const model = new HorseModel(h);
+      const model: HorseRig = assets.horse ? new GltfHorse(assets.horse, h) : new HorseModel(h);
       model.root.userData.horseId = h.id;
       model.root.traverse((o) => (o.userData.horseId = h.id));
       model.root.position.set(h.x, 0, h.z);
       model.root.rotation.y = h.heading;
-      const trainer = createTrainer();
+      const trainerRig = assets.person ? createPersonRig('trainer', h.id + 3) : null;
+      const trainer = trainerRig ? trainerRig.root : createTrainer();
+      trainer.visible = false;
       const line = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
         new THREE.LineBasicMaterial({ color: '#f3ead7' }),
@@ -92,12 +100,12 @@ export class HorseView {
       line.visible = false;
       line.frustumCulled = false;
       this.root.add(model.root, trainer, line);
-      const v: HorseVis = { horse: h, model, trainer, line };
+      const v: HorseVis = { horse: h, model, trainer, trainerRig, line };
       model.onFootfall = (_leg, front) => {
         if (!this.onFootfall) return;
         const hh = v.horse;
         model.hoofWorld(_leg, this.tmp);
-        this.onFootfall({ x: this.tmp.x, z: this.tmp.z, surface: hh.surface, gaitFast: hh.gait === 'canter' || hh.gait === 'trot', front });
+        this.onFootfall({ x: this.tmp.x, z: this.tmp.z, surface: hh.surface, gaitFast: hh.gait === 'canter' || hh.gait === 'trot', front, heading: hh.heading });
       };
       this.vis.set(h.id, v);
     }
@@ -112,15 +120,21 @@ export class HorseView {
   update(dt: number, simScale: number): void {
     for (const v of this.vis.values()) {
       const h = v.horse;
-      v.model.root.position.set(h.x, 0.02, h.z);
+      const lift = h.jumpT > 0 ? Math.sin(h.jumpT * Math.PI) * 1.05 : 0;
+      v.model.root.position.set(h.x, 0.02 + lift, h.z);
       v.model.root.rotation.y = h.heading;
+      v.model.jump = h.jumpT;
+      const grow = h.growDays > 0 ? 1 - h.growDays / FOAL_GROW_DAYS : 1;
+      const sc = 0.6 + 0.4 * grow;
+      v.model.root.scale.setScalar(sc);
       // gentle lean into lunging circles
       v.model.root.rotation.z = h.task === 'training' && h.gait === 'canter' ? (h.lane === 1 ? 0.06 : -0.06) : 0;
-      v.model.setTack(h.task !== 'resting');
+      v.model.setTack(h.task === 'toArena' || h.task === 'training');
       v.model.update(dt, h.gait, simScale);
 
-      const lunging = h.task === 'training' && h.trainMode === 'lunge' && h.routeIdx >= h.route.length;
+      const lunging = h.task === 'training' && h.trainMode === 'lunge' && h.routeIdx >= h.route.length && structureById(this.ctx, h.arenaId)?.kind === 'arena';
       v.trainer.visible = lunging;
+      if (lunging) v.trainerRig?.update(dt * simScale, false, true);
       v.line.visible = lunging;
       if (lunging) {
         const arena = structureById(this.ctx, h.arenaId);

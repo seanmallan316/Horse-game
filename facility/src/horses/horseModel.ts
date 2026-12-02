@@ -1,12 +1,26 @@
 import * as THREE from 'three';
 import type { Gait } from '../core/types';
 import { CANTER_SPEED, TROT_SPEED, WALK_SPEED } from '../core/constants';
+import { dappleTexture } from '../render/textures';
 
 export interface HorseLook {
   coat: string;
   mane: string;
   socks: boolean;
   blaze: boolean;
+  star?: boolean;
+  pattern?: 'solid' | 'dapple';
+}
+
+/** Common interface for the procedural and the authored (GLB) horse. */
+export interface HorseRig {
+  readonly root: THREE.Group;
+  onFootfall: ((leg: number, front: boolean) => void) | null;
+  jump: number;
+  setTack(visible: boolean): void;
+  update(dt: number, gait: Gait, scale: number): void;
+  hoofWorld(leg: number, out: THREE.Vector3): THREE.Vector3;
+  dispose(): void;
 }
 
 interface Leg {
@@ -37,7 +51,7 @@ function geo(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometr
  * Procedural low-poly horse built from primitives (~1.6 m at the withers).
  * Faces +Z. Purely visual: it is driven by gait + dt and reports footfalls.
  */
-export class HorseModel {
+export class HorseModel implements HorseRig {
   readonly root = new THREE.Group();
   private body = new THREE.Group();
   private neck = new THREE.Group();
@@ -51,9 +65,15 @@ export class HorseModel {
   private t = Math.random() * 100;
   private mats: THREE.Material[] = [];
   onFootfall: ((leg: number, front: boolean) => void) | null = null;
+  /** jump phase 0..1 (0 = not jumping), set by the view */
+  jump = 0;
 
   constructor(look: HorseLook) {
-    const coat = this.mat(new THREE.MeshStandardMaterial({ color: look.coat, roughness: 0.5, metalness: 0.05 }));
+    const coat = this.mat(
+      look.pattern === 'dapple'
+        ? new THREE.MeshStandardMaterial({ map: dappleTexture(look.coat), roughness: 0.5, metalness: 0.05 })
+        : new THREE.MeshStandardMaterial({ color: look.coat, roughness: 0.5, metalness: 0.05 }),
+    );
     const mane = this.mat(new THREE.MeshStandardMaterial({ color: look.mane, roughness: 0.85 }));
     const hoof = this.mat(new THREE.MeshStandardMaterial({ color: '#2a2420', roughness: 0.6 }));
     const white = this.mat(new THREE.MeshStandardMaterial({ color: '#efeae0', roughness: 0.6 }));
@@ -118,6 +138,10 @@ export class HorseModel {
       const blaze = add(this.head, geo('blaze', () => new THREE.BoxGeometry(0.06, 0.02, 0.48)), white, 0, 0.0, 0.25);
       blaze.rotation.x = 0.59;
       blaze.position.set(0, -0.06, 0.31);
+    }
+    if (look.star && !look.blaze) {
+      const star = add(this.head, geo('star', () => new THREE.BoxGeometry(0.07, 0.07, 0.02)), white, 0, 0.045, 0.165);
+      star.rotation.set(0.59, 0, Math.PI / 4);
     }
     for (const s of [-1, 1]) {
       add(this.head, geo('eye', () => new THREE.SphereGeometry(0.028, 6, 5)), dark, s * 0.095, 0.0, 0.1);
@@ -243,11 +267,26 @@ export class HorseModel {
       }
     });
 
+    if (this.jump > 0) {
+      const t = this.jump;
+      const tuck = Math.sin(t * Math.PI);
+      this.legs.forEach((leg) => {
+        if (leg.front) {
+          leg.hip.rotation.x = -0.25 - 0.75 * tuck;
+          leg.knee.rotation.x = 0.4 + 1.6 * tuck;
+        } else {
+          leg.hip.rotation.x = 0.35 + 0.35 * Math.cos(t * Math.PI);
+          leg.knee.rotation.x = -0.2 - 0.6 * tuck;
+        }
+      });
+    }
+
     // body motion
     const ph = this.phase * Math.PI * 2;
     const bobFreq = this.gaitBlend === 'canter' ? 1 : 2;
     this.body.position.y = -Math.abs(Math.sin(ph * bobFreq * 0.5)) * G.bob * a * 1.4 + G.bob * a * 0.6;
     this.body.rotation.x = Math.sin(ph) * G.pitch * a;
+    if (this.jump > 0) this.body.rotation.x = -0.38 * Math.cos(this.jump * Math.PI);
 
     // neck/head: bob when moving, slow idle behaviour otherwise
     const idleNod = Math.sin(this.t * 0.7) * 0.05 + Math.max(0, Math.sin(this.t * 0.13)) * 0.25;

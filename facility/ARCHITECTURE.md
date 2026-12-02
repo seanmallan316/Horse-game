@@ -57,8 +57,24 @@ facility/
       panels.ts         market, roster, competition, settings, game over
       input.ts          pointer/keyboard -> camera + build tool actions, ghost preview
     audio/
-      audio.ts          synthesized wind, birdsong, hoofbeats (distance attenuated)
+      audio.ts          synthesized wind, birdsong, hoofbeats, rain bed + patter
+    staff/              (phase 2)
+      staffData.ts      roles, wages, applicant generation, skill effectiveness
+      staffAI.ts        groom / trainer / vet job selection, A* walking, job effects
+      staffModel.ts     procedural people with role outfits and walk animation
+    breeding/           (phase 2)
+      genetics.ts       E/A/G/Cr coat-colour loci, Mendelian inheritance, phenotypes
+      breeding.ts       eligibility, pregnancies, foal generation and growth
+    weather/            (phase 2)
+      weather.ts        clear / overcast / rain state machine, auto cycle, wetness, pasture
+      rainFx.ts         GPU instanced rain streaks (vertex-shader fall + wrap)
 ```
+
+Phase 2 also added `core/query.ts` (read-only lookups shared by systems), `core/migrate.ts`
+(save upgrades), `grid/navigation.ts` (structure-to-structure routes), `horses/venues.ts`
+(training figures per venue), `sim/rating.ts`, `sim/boarding.ts`, `render/staffView.ts` and
+one mesh factory per new structure (`feedbarn.ts`, `washbay.ts`, `jumping.ts`, `dressage.ts`,
+breeding barn in `stable.ts` via a shared parametrised shedrow builder, `batch.ts` helper).
 
 ## Grid placement math
 
@@ -129,3 +145,40 @@ facility/
   30 degrees when zoomed in. The "Find" button makes the camera follow a horse until the player pans.
 * **Testing hook.** `window.__game` exposes the running `Game` (state, rig, `api` = actions) so
   automated browser tests can drive and inspect the simulation.
+
+## Phase 2 systems
+
+* **Structures.** Seven kinds share the same footprint/rotation/entrance rules (`structures/defs.ts`):
+  Stables, Riding Arena, Feed & Tack Barn, Wash Bay, Show Jumping Course, Covered Dressage Arena,
+  Breeding Barn (needs a 3-star rating). Housing kinds (stable, breeding) expose a stall layout and
+  carry per-stall `clean[]` values that decay over time (faster when occupied).
+* **Navigation.** `pathRouteBetween(a, b)` gives inside(A) -> entrance -> A* over path tiles ->
+  entrance -> inside(B). Horses require that path connection; staff use `navigate()` which
+  falls back to walking straight across the grass if a building isn't connected yet.
+* **Training venues.** Each venue has two alternating 25-minute modes built from closed figures
+  parameterised by arc length (`horses/venues.ts`): arena lunge/loop, jump course flatwork/course
+  (jump positions are shared with the course mesh, so `jumpT` lines up with the fences),
+  dressage circles/serpentines. A Trainer on site multiplies gains by `1 + 0.12 * skill` and, at
+  skill 3+, swaps in advanced drills (transitions, gridwork, lateral work). Rain and cloud slow
+  outdoor venues via `weatherFactor()`; the covered dressage arena is exempt. After a session a
+  horse visits a connected Wash Bay (energy, morale, fatigue recovery) before returning home.
+* **Care.** Fatigue builds during training; injury probability grows with fatigue squared and
+  is reduced by the best vet's skill. Grooms pick the stall with the highest need (dirt + hunger
+  + low morale), restock from the Feed Barn and muck out; vets treat fatigue/injuries once per
+  horse per day.
+* **Facility rating** (`sim/rating.ts`): weighted cleanliness 25%, horse care 20%, competition
+  record 25% (reputation + recent podiums, weighted by tier), staff coverage 20%, amenities 10%,
+  mapped to 1-5 stars and smoothed. It gates Regional (2) / National (3.5) shows, the Breeding
+  Barn (3) and the wealth of boarding owners (`sim/boarding.ts`: daily fee scales with rating,
+  satisfaction tracks care, owners leave below 25).
+* **Competitions**: Dressage, Show Jumping, Cross-Country, each with stat weights; tiers
+  Local / Regional / National with fees, prizes, rival strength. Podiums are stored as trophies.
+* **Breeding**: mare x stallion (retired or 60+ average). Foal stat potential is a weighted mix
+  of the parents with variation; coat colour comes from four Mendelian loci; blaze/star/socks are
+  inherited probabilistically. Foals grow for 6 days (scaled model) before training. Dapple grey
+  coats use a procedural dapple texture on the horse model.
+* **Weather**: logic owns smoothed `cloud`, `rain`, `wetness` and `pastureHealth`; visuals read
+  them each frame (lighting desaturation/dimming, fog, sky, rain streaks, darker wet ground with a
+  lower roughness sheen on sand/dirt/paths, greener grass with pasture health; rain audio).
+* **Saves**: `STATE_VERSION = 3`. `core/migrate.ts` upgrades v2 saves in place (genotypes inferred
+  from the old coat colour, new per-horse fields defaulted, stall cleanliness added).
