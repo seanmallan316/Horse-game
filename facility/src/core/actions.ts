@@ -7,7 +7,7 @@ import { findPath } from '../grid/pathfinding';
 import { DEFS, isHousing, isVenue, stallLayout } from '../structures/defs';
 import { createStaff } from '../staff/staffAI';
 import { horseValue } from '../horses/horseData';
-import { sendHome, stallPose, startTraining, structureById } from '../horses/horseAI';
+import { sendHome, sendToPasture, stallPose, startTraining, structureById } from '../horses/horseAI';
 import { dayOf } from '../sim/clock';
 import { S } from '../ui/strings';
 
@@ -105,6 +105,7 @@ export function demolishAt(ctx: Ctx, gx: number, gz: number, silent = false): bo
     return false;
   }
   if (isVenue(s.kind)) for (const h of ctx.state.horses) if (h.arenaId === s.id && h.task !== 'resting') sendHome(ctx, h);
+  if (s.kind === 'paddock') for (const h of ctx.state.horses) if (h.pastureId === s.id && (h.task === 'grazing' || h.task === 'toPasture')) sendHome(ctx, h);
   if (s.kind === 'washbay') for (const h of ctx.state.horses) if (h.washId === s.id && h.task === 'washing') sendHome(ctx, h);
   ctx.state.structures = ctx.state.structures.filter((x) => x.id !== s.id);
   ctx.grid.rebuild(ctx.state);
@@ -246,6 +247,11 @@ export function restHorse(ctx: Ctx, id: number): void {
 export function trainHorse(ctx: Ctx, id: number): void {
   const h = ctx.state.horses.find((x) => x.id === id);
   if (h && startTraining(ctx, h, true)) ctx.bus.emit('toast', { text: S.toast.offToTrain(h.name), kind: 'info' });
+}
+
+export function pastureHorse(ctx: Ctx, id: number): void {
+  const h = ctx.state.horses.find((x) => x.id === id);
+  if (h) sendToPasture(ctx, h, true);
 }
 
 export function toggleSchedule(ctx: Ctx, id: number): void {

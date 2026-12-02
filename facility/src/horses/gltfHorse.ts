@@ -4,6 +4,7 @@ import { CANTER_SPEED, TROT_SPEED, WALK_SPEED } from '../core/constants';
 import type { Gait } from '../core/types';
 import type { CharacterAsset } from '../assets/assets';
 import type { HorseLook, HorseRig } from './horseModel';
+import { addRim, rimFor } from '../render/rim';
 
 const DEFAULT_STRIDE = { walk: 1.75, trot: 2.6, canter: 3.5 };
 const SPEED: Record<Exclude<Gait, 'idle'>, number> = { walk: WALK_SPEED, trot: TROT_SPEED, canter: CANTER_SPEED };
@@ -63,6 +64,8 @@ export class GltfHorse implements HorseRig {
   readonly root = new THREE.Group();
   onFootfall: ((leg: number, front: boolean) => void) | null = null;
   jump = 0;
+  graze = false;
+  private model: THREE.Object3D;
   private mixer: THREE.AnimationMixer;
   private actions = new Map<string, THREE.AnimationAction>();
   private current: THREE.AnimationAction | null = null;
@@ -75,6 +78,7 @@ export class GltfHorse implements HorseRig {
 
   constructor(asset: CharacterAsset, look: HorseLook) {
     const model = cloneSkinned(asset.scene);
+    this.model = model;
     this.root.add(model);
     this.stride = { ...DEFAULT_STRIDE, ...asset.strideMetres };
     model.traverse((o) => {
@@ -96,7 +100,11 @@ export class GltfHorse implements HorseRig {
         if (name.startsWith('coat')) {
           c.color.set(look.coat);
           if (look.pattern === 'dapple') addDapple(c);
-        } else if (name.startsWith('mane')) c.color.set(look.mane);
+          addRim(c, look.pattern === 'dapple' ? 0.12 : rimFor(look.coat));
+        } else if (name.startsWith('mane')) {
+          c.color.set(look.mane);
+          addRim(c, rimFor(look.mane) * 0.7);
+        }
         this.mats.push(c);
         return c;
       });
@@ -133,11 +141,14 @@ export class GltfHorse implements HorseRig {
       jumpClip.paused = true;
       jumpClip.time = this.jump * jumpClip.getClip().duration;
       this.mixer.update(0);
+      this.model.rotation.x = -0.3 * Math.cos(this.jump * Math.PI);
       return;
     }
-    if (gait !== this.gaitNow) {
+    this.model.rotation.x *= 0.8;
+    const want = gait === 'idle' ? (this.graze && this.actions.has('graze') ? 'graze' : 'idle') : gait;
+    if (want !== this.currentName || gait !== this.gaitNow) {
       this.gaitNow = gait;
-      this.play(gait === 'idle' ? 'idle' : gait, 0.3);
+      this.play(want, 0.3);
     }
     if (this.current) {
       this.current.paused = false;

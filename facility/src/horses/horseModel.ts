@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Gait } from '../core/types';
 import { CANTER_SPEED, TROT_SPEED, WALK_SPEED } from '../core/constants';
 import { dappleTexture } from '../render/textures';
+import { addRim, rimFor } from '../render/rim';
 
 export interface HorseLook {
   coat: string;
@@ -17,6 +18,8 @@ export interface HorseRig {
   readonly root: THREE.Group;
   onFootfall: ((leg: number, front: boolean) => void) | null;
   jump: number;
+  /** head down eating grass */
+  graze: boolean;
   setTack(visible: boolean): void;
   update(dt: number, gait: Gait, scale: number): void;
   hoofWorld(leg: number, out: THREE.Vector3): THREE.Vector3;
@@ -67,6 +70,8 @@ export class HorseModel implements HorseRig {
   onFootfall: ((leg: number, front: boolean) => void) | null = null;
   /** jump phase 0..1 (0 = not jumping), set by the view */
   jump = 0;
+  graze = false;
+  private grazeK = 0;
 
   constructor(look: HorseLook) {
     const coat = this.mat(
@@ -75,6 +80,8 @@ export class HorseModel implements HorseRig {
         : new THREE.MeshStandardMaterial({ color: look.coat, roughness: 0.5, metalness: 0.05 }),
     );
     const mane = this.mat(new THREE.MeshStandardMaterial({ color: look.mane, roughness: 0.85 }));
+    addRim(coat, look.pattern === 'dapple' ? 0.12 : rimFor(look.coat));
+    addRim(mane, rimFor(look.mane) * 0.7);
     const hoof = this.mat(new THREE.MeshStandardMaterial({ color: '#2a2420', roughness: 0.6 }));
     const white = this.mat(new THREE.MeshStandardMaterial({ color: '#efeae0', roughness: 0.6 }));
     const dark = this.mat(new THREE.MeshStandardMaterial({ color: '#141010', roughness: 0.3 }));
@@ -291,7 +298,8 @@ export class HorseModel implements HorseRig {
     // neck/head: bob when moving, slow idle behaviour otherwise
     const idleNod = Math.sin(this.t * 0.7) * 0.05 + Math.max(0, Math.sin(this.t * 0.13)) * 0.25;
     const moveNod = Math.sin(ph * (this.gaitBlend === 'walk' ? 2 : 1)) * (this.gaitBlend === 'canter' ? 0.12 : 0.06);
-    this.neck.rotation.x = moveNod * a + idleNod * (1 - a) + (this.gaitBlend === 'canter' ? 0.12 : 0.05) * a;
+    this.grazeK += ((this.graze && a < 0.3 ? 1 : 0) - this.grazeK) * Math.min(1, sdt * 2);
+    this.neck.rotation.x = moveNod * a + idleNod * (1 - a) * (1 - this.grazeK) + (this.gaitBlend === 'canter' ? 0.12 : 0.05) * a + this.grazeK * (1.15 + Math.sin(this.t * 6) * 0.03);
     this.head.rotation.x = -this.neck.rotation.x * 0.5;
     this.head.rotation.y = Math.sin(this.t * 0.31) * 0.15 * (1 - a);
 

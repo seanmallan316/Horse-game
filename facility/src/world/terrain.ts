@@ -24,7 +24,7 @@ export function heightAt(x: number, z: number): number {
 
 export interface Terrain {
   mesh: THREE.Mesh;
-  uniforms: { uTime: { value: number }; uWet: { value: number }; uLush: { value: number }; uCloud: { value: number } };
+  uniforms: { uTime: { value: number }; uWet: { value: number }; uLush: { value: number }; uCloud: { value: number }; uShade: { value: number } };
 }
 
 export function createTerrain(): Terrain {
@@ -44,7 +44,7 @@ export function createTerrain(): Terrain {
 
   const map = grassTexture();
   const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0 });
-  const uniforms = { uTime: { value: 0 }, uHalf: { value: HALF }, uWet: { value: 0 }, uLush: { value: 0.7 }, uCloud: { value: 0 } };
+  const uniforms = { uTime: { value: 0 }, uHalf: { value: HALF }, uWet: { value: 0 }, uLush: { value: 0.7 }, uCloud: { value: 0 }, uShade: { value: 0 } };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -59,6 +59,8 @@ uniform float uHalf;
 uniform float uWet;
 uniform float uLush;
 uniform float uCloud;
+uniform float uShade;
+uniform float uTime;
 float gHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gNoise(vec2 p){
   vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
@@ -77,6 +79,12 @@ float gNoise(vec2 p){
   // pasture health: parched (yellow) .. lush (deep green); rain darkens the turf
   diffuseColor.rgb *= mix(vec3(1.1, 1.0, 0.74), vec3(0.9, 1.05, 0.92), uLush);
   diffuseColor.rgb *= 1.0 - 0.18 * uWet;
+  // soft cloud shadows drifting across the fields
+  {
+    vec2 cq = wp * 0.014 + vec2(uTime * 0.022, uTime * 0.009);
+    float cn = gNoise(cq) * 0.65 + gNoise(cq * 2.1 + 3.7) * 0.35;
+    diffuseColor.rgb *= 1.0 - uShade * 0.26 * smoothstep(0.5, 0.72, cn);
+  }
   // flat grey light reads less saturated
   float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), 0.3 * uCloud);

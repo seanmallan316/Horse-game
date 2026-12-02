@@ -133,6 +133,17 @@ const decor = (kind: DecorKind, cost: number, model: string): StructureDef => ({
   decor: true,
   model,
 });
+DEFS.paddock = {
+  kind: 'paddock',
+  name: S.build.paddock.name,
+  short: S.build.paddock.name,
+  w: 6,
+  d: 6,
+  cost: 2_500,
+  upkeep: 20,
+  entrance: { lx: 2, lz: 6 },
+  description: S.build.paddock.desc,
+};
 DEFS.bench = decor('bench', 200, 'bench');
 DEFS.lamppost = decor('lamppost', 300, 'lamp_post');
 DEFS.flowerbed = decor('flowerbed', 120, 'flowers');
@@ -140,7 +151,7 @@ DEFS.bunting = decor('bunting', 150, 'bunting');
 DEFS.pumpkins = decor('pumpkins', 180, 'pumpkin_patch');
 DEFS.trough = decor('trough', 250, 'water_trough');
 
-export const BUILD_ORDER: StructureKind[] = ['stable', 'arena', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
+export const BUILD_ORDER: StructureKind[] = ['stable', 'arena', 'paddock', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
 export const DECOR_ORDER: DecorKind[] = ['flowerbed', 'bench', 'lamppost', 'bunting', 'pumpkins', 'trough'];
 export const isDecor = (k: StructureKind): boolean => !!DEFS[k].decor;
 
@@ -167,6 +178,7 @@ export function insideLocal(kind: StructureKind): Vec2 {
   if (kind === 'stable') return { x: e.x, z: STABLE_WALK_Z };
   if (kind === 'breeding') return { x: e.x, z: BREED_WALK_Z };
   if (isVenue(kind)) return { x: e.x, z: VENUE_HALF[kind].z - 1.6 };
+  if (kind === 'paddock') return { x: e.x, z: 4.3 };
   return { x: e.x, z: (DEFS[kind].d * TILE) / 2 - 1.3 };
 }
 
@@ -181,3 +193,7 @@ export const WASH_SPOTS: Vec2[] = [
   { x: -1.3, z: -0.4 },
   { x: 1.3, z: -0.4 },
 ];
+
+/** Paddock interior half extent (metres). */
+export const PADDOCK_HALF = 5.2;
+export const PADDOCK_CAPACITY = 6;

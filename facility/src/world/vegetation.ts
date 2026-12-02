@@ -54,7 +54,7 @@ export interface Vegetation {
 const swayUniforms = { uTime: { value: 0 }, uWind: { value: 0.5 } };
 
 /** Adds an instanced wind-sway deformation to a standard material (vertex shader). */
-function addSway(mat: THREE.MeshStandardMaterial, strength: number, pivotY: number): void {
+export function addSway(mat: THREE.Material, strength: number, pivotY: number): void {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = swayUniforms.uTime;
     shader.uniforms.uWind = swayUniforms.uWind;

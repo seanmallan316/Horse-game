@@ -21,7 +21,14 @@ import { EnvLight } from './render/envLight';
 import { Decals } from './render/decals';
 import { Critters } from './world/critters';
 import { WorldDecor } from './world/decor';
-import { cellOf, gridToWorld, localToWorld } from './grid/grid';
+import { StartScreen } from './ui/startScreen';
+import { buildLittleFarm } from './core/starter';
+import { GroundCover } from './world/groundCover';
+import { cellOf, footprintSize, gridToWorld, localToWorld } from './grid/grid';
+import { TILE } from './core/constants';
+import { DEFS } from './structures/defs';
+import { esc, ICONS } from './ui/icons';
+import { taskLabel } from './ui/panels';
 import { VENUE_HALF } from './structures/defs';
 import { cycleWeather, setWeather } from './weather/weather';
 import { startBreeding } from './breeding/breeding';
@@ -66,7 +73,26 @@ export class Game {
   private decals: Decals;
   private critters: Critters;
   private decor: WorldDecor;
+  private ground!: GroundCover;
   private downAt = { x: 0, y: 0 };
+  private hover: { kind: 'horse' | 'staff' | 'structure'; id: number } | null = null;
+  private hoverAt: { x: number; y: number } | null = null;
+  private hoverTimer = 0;
+  private footGlow!: THREE.Mesh;
+  private lastYay = 0;
+  // performance
+  private frameEma = 1 / 60;
+  private resTimer = 0;
+  private goodFrames = 0;
+  private pixelRatio = 1;
+  private fixedRes = false;
+  private shadowFrame = 0;
+  private lastSunDir = new THREE.Vector3();
+  private lastFocus = new THREE.Vector3();
+  private lastZoom = 0;
+  private shadowDirty = true;
+  private debugEl: HTMLElement | null = null;
+  private debugAcc = { t: 0, n: 0 };
   private sparkles: DustSystem;
   private lampLights: THREE.PointLight[] = [];
   private lampTimer = 0;
@@ -135,12 +161,56 @@ export class Game {
     this.scene.add(this.decals.group);
     this.critters = new Critters(this.preset.critters);
     this.scene.add(this.critters.group);
+    // performance: adaptive resolution and throttled shadow-map updates
+    const dbg = readDebug();
+    this.fixedRes = dbg.fixedRes;
+    this.pixelRatio = this.renderer.getPixelRatio();
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.info.autoReset = !dbg.fps;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.ctx.bus.on('structuresChanged', () => (this.shadowDirty = true));
+    if (dbg.fps) {
+      this.debugEl = document.createElement('div');
+      this.debugEl.className = 'debug-fps';
+      container.appendChild(this.debugEl);
+    }
+    this.ground = new GroundCover(this.ctx, this.preset.groundCover);
+    this.scene.add(this.ground.group);
     this.decor = new WorldDecor();
     this.scene.add(this.decor.group);
     this.decor.setTrophies(this.ctx.state.trophies);
     this.ctx.bus.on('competition', () => this.decor.setTrophies(this.ctx.state.trophies));
+    // hover: name tags + highlight
+    this.footGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: '#ffd34d', transparent: true, opacity: 0.32, depthWrite: false }),
+    );
+    this.footGlow.visible = false;
+    this.footGlow.renderOrder = 4;
+    this.scene.add(this.footGlow);
+    // jumps: take-off sound, landing dust + a happy sparkle for a clear round
+    this.horses.onJump = (x, z, land, clear, h) => {
+      if (!land) {
+        this.sfx('jump', x, z);
+        return;
+      }
+      this.dust.emit(x, 0.1, z, 12, 'dirt', 1.3);
+      if (!clear) return;
+      this.sparkles.emit(x, 1.4, z, 8, 'sparkle', 0.8);
+      if (this.rig.distance < 45 && this.time - this.lastYay > 6) {
+        this.lastYay = this.time;
+        const p = new THREE.Vector3(x, 2.6, z).project(this.rig.camera);
+        if (Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1) {
+          const r = this.renderer.domElement.getBoundingClientRect();
+          this.hud.bubble(`${S.jumpYay[Math.floor(Math.random() * S.jumpYay.length)]}`, r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height);
+          void h;
+        }
+      }
+    };
     // poke the farm pets
     const cv = this.renderer.domElement;
+    cv.addEventListener('pointermove', (e) => (this.hoverAt = { x: e.clientX, y: e.clientY }));
+    cv.addEventListener('pointerleave', () => (this.hoverAt = null));
     cv.addEventListener('pointerdown', (e) => (this.downAt = { x: e.clientX, y: e.clientY }));
     cv.addEventListener('pointerup', (e) => {
       if (Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) > 6 || this.input.tool !== 'select') return;
@@ -266,16 +336,41 @@ export class Game {
     this.resize();
     checkConnectivity(this.ctx);
 
-    if (!loaded) {
-      this.setSpeed(0);
-      this.hud.showWelcome(() => {
-        this.startAudio();
-        this.setSpeed(1);
-        this.input.setTool('stable');
-      });
+    let newMode: string | null = null;
+    try {
+      newMode = sessionStorage.getItem('meadowbrook.newMode');
+      sessionStorage.removeItem('meadowbrook.newMode');
+    } catch {
+      /* ignore */
+    }
+    this.setSpeed(0);
+    if (newMode === 'little' || newMode === 'empty') {
+      this.startFarm(newMode);
     } else {
-      this.ctx.bus.emit('toast', { text: S.toast.welcomeBack, kind: 'good' });
-      if (state.gameOver) this.ctx.bus.emit('gameOver', undefined);
+      new StartScreen(container, {
+        hasSave: !!loaded,
+        onFirstTap: () => this.startAudio(),
+        onSettings: () => this.hud.openPanel('settings'),
+        onPlay: () => {
+          this.setSpeed(1);
+          this.ctx.bus.emit('toast', { text: S.toast.welcomeBack, kind: 'good' });
+          if (state.gameOver) this.ctx.bus.emit('gameOver', undefined);
+        },
+        onNewFarm: (mode) => {
+          if (loaded) {
+            try {
+              sessionStorage.setItem('meadowbrook.newMode', mode);
+            } catch {
+              /* ignore */
+            }
+            clearSave();
+            this.skipSave = true;
+            location.reload();
+            return;
+          }
+          this.startFarm(mode);
+        },
+      });
     }
     this.hud.updateSpeedButtons();
     // expose for automated testing / debugging
@@ -283,6 +378,22 @@ export class Game {
   }
 
   private skipSave = false;
+
+  /** Begin a brand-new farm (state is fresh): ready-made little farm or an empty field. */
+  private startFarm(mode: 'little' | 'empty'): void {
+    if (mode === 'little') {
+      buildLittleFarm(this.ctx);
+      this.rig.focus(-2, -8);
+      this.rig.setZoom(62);
+    } else this.ctx.state.mode = 'empty';
+    this.hud.togglePanel(null);
+    this.hud.showWelcome(() => {
+      this.startAudio();
+      this.setSpeed(1);
+      this.ctx.bus.emit('toast', { text: S.toast.starter, kind: 'good' });
+      if (mode === 'empty') this.input.setTool('stable');
+    }, mode === 'little');
+  }
   /** Action API exposed for automated tests and debugging. */
   readonly api = actions;
   readonly dbg = { startBreeding, enterCompetition, setWeather, computeRating };
@@ -360,6 +471,124 @@ export class Game {
     }
   }
 
+  /** Re-render the shadow map only when the sun or view moved, or (throttled) while things move. */
+  private updateShadows(): void {
+    const sun = this.lighting.sun;
+    const dir = this.tmpV.copy(sun.position).sub(sun.target.position).normalize();
+    const moved =
+      this.shadowDirty ||
+      dir.angleTo(this.lastSunDir) > 0.003 ||
+      this.rig.target.distanceTo(this.lastFocus) > 0.4 ||
+      Math.abs(this.rig.distance - this.lastZoom) > 0.5;
+    this.shadowFrame++;
+    const st = this.ctx.state;
+    const animating = st.speed > 0 && (st.horses.some((h) => h.task !== 'resting') || st.staff.some((s) => s.task === 'walking'));
+    const every = this.preset.softShadows ? 2 : 3;
+    if (moved || (animating && this.shadowFrame % every === 0) || this.shadowFrame % 30 === 0) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.lastSunDir.copy(dir);
+      this.lastFocus.copy(this.rig.target);
+      this.lastZoom = this.rig.distance;
+      this.shadowDirty = false;
+    }
+  }
+
+  /** Drop the pixel ratio when frames are slow, raise it again when there is headroom. */
+  private adaptResolution(dt: number): void {
+    if (this.fixedRes || dt <= 0) return;
+    this.frameEma += (dt - this.frameEma) * 0.08;
+    this.resTimer += dt;
+    if (this.resTimer < 1) return;
+    this.resTimer = 0;
+    const max = this.preset.pixelRatio;
+    let pr = this.pixelRatio;
+    if (this.frameEma > 1 / 32 && pr > this.preset.minPixelRatio) {
+      pr = Math.max(this.preset.minPixelRatio, pr - 0.1);
+      this.goodFrames = 0;
+    } else if (this.frameEma < 1 / 55) {
+      if (++this.goodFrames >= 3 && pr < max) {
+        pr = Math.min(max, pr + 0.1);
+        this.goodFrames = 0;
+      }
+    } else this.goodFrames = 0;
+    if (Math.abs(pr - this.pixelRatio) > 0.01) {
+      this.pixelRatio = pr;
+      this.renderer.setPixelRatio(pr);
+      this.post.composer.setPixelRatio(pr);
+      this.resize();
+    }
+  }
+
+  private updateDebug(dt: number): void {
+    this.debugAcc.t += dt;
+    this.debugAcc.n++;
+    if (this.debugAcc.t < 0.5) return;
+    const fps = this.debugAcc.n / this.debugAcc.t;
+    const info = this.renderer.info.render;
+    this.debugEl!.textContent = `${fps.toFixed(0)} fps · ${((1000 * this.debugAcc.t) / this.debugAcc.n).toFixed(1)} ms · x${this.pixelRatio.toFixed(2)} · ${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris`;
+    this.debugAcc = { t: 0, n: 0 };
+  }
+
+  private updateHover(dt: number): void {
+    this.hoverTimer -= dt;
+    if (this.hoverTimer <= 0) {
+      this.hoverTimer = 0.12;
+      let next: typeof this.hover = null;
+      if (this.hoverAt && this.input.tool === 'select') {
+        const r = this.renderer.domElement.getBoundingClientRect();
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(((this.hoverAt.x - r.left) / r.width) * 2 - 1, -((this.hoverAt.y - r.top) / r.height) * 2 + 1), this.rig.camera);
+        const hid = this.horses.pick(ray);
+        const sid = hid ? 0 : this.staffView.pick(ray);
+        const bid = hid || sid ? 0 : this.structures.pick(ray);
+        if (hid) next = { kind: 'horse', id: hid };
+        else if (sid) next = { kind: 'staff', id: sid };
+        else if (bid) next = { kind: 'structure', id: bid };
+      }
+      this.hover = next;
+      this.horses.hoveredId = next?.kind === 'horse' ? next.id : 0;
+      this.renderer.domElement.style.cursor = next ? 'pointer' : '';
+    }
+    const st = this.ctx.state;
+    let html: string | null = null;
+    let at: THREE.Vector3 | null = null;
+    this.footGlow.visible = false;
+    if (this.hover?.kind === 'horse') {
+      const h = st.horses.find((x) => x.id === this.hover!.id);
+      const p = this.horses.positionOf(this.hover.id);
+      if (h && p) {
+        html = `${ICONS.horse}<span><b>${esc(h.name)}</b> <span class="meta">${taskLabel(this.ctx, h)[0]}</span></span>`;
+        at = p.clone().add(new THREE.Vector3(0, 2.6, 0));
+      }
+    } else if (this.hover?.kind === 'staff') {
+      const s = st.staff.find((x) => x.id === this.hover!.id);
+      const p = this.staffView.positionOf(this.hover.id);
+      if (s && p) {
+        html = `${ICONS.staff}<span><b>${esc(s.name)}</b> <span class="meta">${S.roles[s.role].title}</span></span>`;
+        at = p.clone().add(new THREE.Vector3(0, 2.2, 0));
+      }
+    } else if (this.hover?.kind === 'structure') {
+      const s = st.structures.find((x) => x.id === this.hover!.id);
+      if (s) {
+        const { W, D } = footprintSize(s.kind, s.rot);
+        const c = gridToWorld(s.gx, s.gz);
+        const cx = c.x + ((W - 1) * TILE) / 2;
+        const cz = c.z + ((D - 1) * TILE) / 2;
+        this.footGlow.visible = true;
+        this.footGlow.position.set(cx, 0.07, cz);
+        this.footGlow.scale.set(W * TILE + 0.4, 1, D * TILE + 0.4);
+        (this.footGlow.material as THREE.MeshBasicMaterial).opacity = 0.22 + Math.sin(this.time * 5) * 0.08;
+        html = `${ICONS[s.kind] ?? ICONS.build}<span><b>${DEFS[s.kind].name}</b></span>`;
+        at = new THREE.Vector3(cx, s.kind === 'stable' || s.kind === 'breeding' || s.kind === 'feedbarn' || s.kind === 'dressage' ? 6 : 2.5, cz);
+      }
+    }
+    if (html && at) {
+      const p = at.project(this.rig.camera);
+      const r = this.renderer.domElement.getBoundingClientRect();
+      this.hud.nameTag(html, r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height);
+    } else this.hud.nameTag(null);
+  }
+
   /** Positioned sample if available (distance from camera, pan by screen side), else a synth blip. */
   sfx(name: string, x?: number, z?: number): void {
     let distance: number | undefined;
@@ -403,7 +632,9 @@ export class Game {
     this.frames++;
     const st = this.ctx.state;
 
+    if (this.debugEl) this.renderer.info.reset();
     this.input.update(realDt);
+    this.updateHover(realDt);
     this.rig.update(realDt);
     this.sim.update(realDt);
 
@@ -430,6 +661,8 @@ export class Game {
     this.terrain.uniforms.uWet.value = w.wetness;
     this.terrain.uniforms.uLush.value = st.pastureHealth / 100;
     this.terrain.uniforms.uCloud.value = w.cloud;
+    this.terrain.uniforms.uShade.value = (1 - w.cloud) * (1 - this.lighting.nightFactor);
+    this.ground.update(st.pastureHealth, w.wetness);
     if (Math.abs(w.wetness - this.lastWet) > 0.01) {
       this.lastWet = w.wetness;
       setGroundWetness(w.wetness);
@@ -485,6 +718,24 @@ export class Game {
     this.terrain.uniforms.uTime.value = this.time;
 
     this.hud.update(realDt, this.lighting.nightFactor);
+    this.updateShadows();
     this.post.render(realDt);
+    this.adaptResolution(realDt);
+    if (this.debugEl) this.updateDebug(realDt);
   }
+}
+
+/** Debug flags: ?debug in the URL or localStorage "meadowbrook.debug" = {"fps":true,"fixedRes":true}. */
+function readDebug(): { fps: boolean; fixedRes: boolean } {
+  const out = { fps: false, fixedRes: false };
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.has('debug')) out.fps = true;
+    if (q.has('fixedres')) out.fixedRes = true;
+    const raw = localStorage.getItem('meadowbrook.debug');
+    if (raw) Object.assign(out, JSON.parse(raw));
+  } catch {
+    /* ignore */
+  }
+  return out;
 }

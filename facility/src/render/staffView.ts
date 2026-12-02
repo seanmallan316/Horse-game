@@ -35,6 +35,16 @@ export class StaffView {
     }
   }
 
+  /** Id of the staff member under the ray, or 0. */
+  pick(ray: THREE.Raycaster): number {
+    const hits = ray.intersectObjects([...this.vis.values()].map((v) => v.model.root), true);
+    return hits.length ? ((hits[0].object.userData.staffId as number) ?? 0) : 0;
+  }
+
+  positionOf(id: number): THREE.Vector3 | null {
+    return this.vis.get(id)?.model.root.position ?? null;
+  }
+
   update(dt: number, simScale: number): void {
     if (this.vis.size !== this.ctx.state.staff.length) this.sync();
     for (const { staff: s, model } of this.vis.values()) {

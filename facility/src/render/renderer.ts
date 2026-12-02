@@ -15,11 +15,14 @@ export interface QualityPreset {
   critters: number;
   decals: number;
   lampLights: number;
+  groundCover: number;
+  /** lowest pixel ratio adaptive resolution may drop to */
+  minPixelRatio: number;
 }
 
 export function qualityPreset(q: Quality): QualityPreset {
   if (q === 'performance') {
-    return { shadowMapSize: 1024, shadowType: THREE.PCFShadowMap, pixelRatio: 1, particles: 140, trees: 70, antialias: false, rain: 1600, ao: false, bloom: false, softShadows: false, critters: 0.4, decals: 120, lampLights: 0 };
+    return { shadowMapSize: 1024, shadowType: THREE.PCFShadowMap, pixelRatio: 1, particles: 140, trees: 70, antialias: false, rain: 1600, ao: false, bloom: false, softShadows: false, critters: 0.4, decals: 120, lampLights: 0, groundCover: 0.45, minPixelRatio: 0.6 };
   }
   return {
     shadowMapSize: 4096,
@@ -35,6 +38,8 @@ export function qualityPreset(q: Quality): QualityPreset {
     critters: 1,
     decals: 400,
     lampLights: 4,
+    groundCover: 1.4,
+    minPixelRatio: 0.75,
   };
 }
 

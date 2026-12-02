@@ -49,7 +49,7 @@ export function eligibility(ctx: Ctx, h: Horse, tier: Tier = 'local'): string | 
   if (h.injuryDays > 0) return W.hurt;
   if (isPregnant(ctx, h)) return W.baby;
   if (h.lastCompDay === dayOf(ctx.state.minutes)) return W.already;
-  if (h.task !== 'resting') return W.busy;
+  if (h.task !== 'resting' && h.task !== 'grazing') return W.busy;
   if (h.energy < 30) return W.tired;
   if (ctx.state.rating < TIERS[tier].minRating) return W.stars(TIERS[tier].minRating);
   if (ctx.state.funds < TIERS[tier].fee) return W.money;

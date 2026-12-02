@@ -30,6 +30,7 @@ export const ICONS: Record<string, string> = {
   dressage: svg(`<path d="M2 13L16 5l14 8" fill="#42a5f5"/><path d="M5 12v16M27 12v16" stroke-width="2.4"/><rect x="7" y="22" width="18" height="5" rx="1" fill="#f3d9a4"/><path d="M12 19l3-3 3 3 3-3" fill="none" stroke="#ff7aa2" stroke-width="2"/>`),
   lock: svg(`<rect x="7" y="14" width="18" height="14" rx="3" fill="#ffc53d"/><path d="M11 14v-4a5 5 0 0 1 10 0v4" fill="none" stroke-width="2.6"/><circle cx="16" cy="21" r="2" fill="${O}" stroke="none"/>`, 18),
   music: svg(`<path d="M12 24V7l14-3v17" fill="none" stroke-width="2.4"/><ellipse cx="9" cy="24" rx="4" ry="3.2" fill="#b388ff"/><ellipse cx="23" cy="21" rx="4" ry="3.2" fill="#ff7aa2"/>`, 22),
+  paddock: svg(`<rect x="3" y="8" width="26" height="19" rx="3" fill="#8bd46a"/><path d="M3 14h26M3 21h26" stroke="#fff" stroke-width="2.2"/><path d="M7 8v19M16 8v19M25 8v19" stroke="#fff" stroke-width="2.2"/><rect x="3" y="8" width="26" height="19" rx="3" fill="none"/>`),
   // decorations
   bench: svg(`<rect x="4" y="13" width="24" height="5" rx="2" fill="#c98a4b"/><rect x="4" y="7" width="24" height="4" rx="2" fill="#c98a4b"/><path d="M7 18v8M25 18v8" stroke-width="2.6"/>`),
   lamppost: svg(`<path d="M16 12v16" stroke-width="2.6"/><rect x="11" y="4" width="10" height="9" rx="3" fill="#ffe28a"/><path d="M10 29h12" stroke-width="2.6"/>`),

@@ -6,6 +6,7 @@ import {
   fireStaff,
   fmtMoney,
   hireStaff,
+  pastureHorse,
   restHorse,
   retireHorse,
   returnBoarder,
@@ -442,6 +443,9 @@ export class HUD {
       case 'rest':
         restHorse(ctx, id);
         break;
+      case 'field':
+        pastureHorse(ctx, id);
+        break;
       case 'train':
         trainHorse(ctx, id);
         this.host.selectHorse(id);
@@ -559,13 +563,13 @@ export class HUD {
     return wrap;
   }
 
-  showWelcome(onClose: () => void): void {
-    this.showGuide(onClose);
+  showWelcome(onClose: () => void, little = false): void {
+    this.showGuide(onClose, little ? S.guide.little : S.guide.steps);
   }
 
   /** Short, skippable picture guide (build a barn, make a path, buy a horse, train, win a show). */
-  showGuide(onClose: () => void): void {
-    const G = S.guide;
+  showGuide(onClose: () => void, steps: { title: string; text: string; pic: string }[] = S.guide.steps): void {
+    const G = { ...S.guide, steps };
     let step = 0;
     const wrap = this.div('modal-wrap guide');
     const render = (): void => {
@@ -640,6 +644,23 @@ export class HUD {
       if (k < 1) requestAnimationFrame(tick);
     };
     tick();
+  }
+
+  private tag: HTMLElement | null = null;
+  /** Floating name tag (hover). Pass null to hide. */
+  nameTag(html: string | null, x = 0, y = 0): void {
+    if (!html) {
+      this.tag?.classList.add('hidden');
+      return;
+    }
+    if (!this.tag) {
+      this.tag = this.div('name-tag hidden');
+      this.root.appendChild(this.tag);
+    }
+    if (this.tag.innerHTML !== html) this.tag.innerHTML = html;
+    this.tag.classList.remove('hidden');
+    this.tag.style.left = `${x}px`;
+    this.tag.style.top = `${y}px`;
   }
 
   /** Speech bubble at a screen position (pets). */

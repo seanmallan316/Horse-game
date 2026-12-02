@@ -92,6 +92,10 @@ export function taskLabel(ctx: Ctx, h: Horse): [string, string] {
       return [T.toWash, 'moving'];
     case 'washing':
       return [T.washing, 'training'];
+    case 'toPasture':
+      return [T.toField, 'moving'];
+    case 'grazing':
+      return [(h.rollT ?? 0) > 0 ? T.rolling : T.grazing, 'field'];
     default:
       return [T.home, 'moving'];
   }
@@ -156,6 +160,7 @@ export function renderRoster(ctx: Ctx, ui: UIState): string {
         <button class="btn" data-act="feed" data-id="${h.id}" title="${fmtMoney(EXTRA_FEED_COST)}">${ICONS.carrot}${R.feed}</button>
         <button class="btn" data-act="rest" data-id="${h.id}">${ICONS.moon}${R.rest}</button>
         <button class="btn primary" data-act="train" data-id="${h.id}" ${trainBlocker(ctx, h) ? 'disabled' : ''}>${ICONS.bolt}${R.train}</button>
+        <button class="btn" data-act="field" data-id="${h.id}" ${h.task !== 'resting' || !hasKind(ctx, 'paddock') ? 'disabled' : ''}>${ICONS.paddock}${R.field}</button>
         <button class="btn" data-act="focus" data-id="${h.id}">${ICONS.select}${R.find}</button>
       </div>
       <div class="actions">

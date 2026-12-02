@@ -23,6 +23,7 @@ export function nextStep(ctx: Ctx, warnings: string[]): { text: string; icon: st
   const untrained = own.find((h) => h.sessions === 0 && h.task === 'resting' && h.growDays === 0);
   if (untrained) return { text: N.train(untrained.name), icon: 'bolt' };
   if (!st.staff.some((s) => s.role === 'groom')) return { text: N.helper, icon: 'staff' };
+  if (!hasKind(ctx, 'paddock')) return { text: N.field, icon: 'paddock' };
   if (own.length < 2) return { text: N.more, icon: 'market' };
   if (st.rating < 3) return { text: N.stars, icon: 'star' };
   return { text: N.good, icon: 'shows' };

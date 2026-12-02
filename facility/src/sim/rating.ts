@@ -52,7 +52,7 @@ export function computeRating(ctx: Ctx): RatingBreakdown {
   const vet = st.staff.some((s) => s.role === 'vet') ? 1 : 0;
   const staff = groomCover * 0.5 + trainer * 0.25 + vet * 0.25;
 
-  const kinds: StructureKind[] = ['stable', 'arena', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
+  const kinds: StructureKind[] = ['stable', 'arena', 'paddock', 'feedbarn', 'washbay', 'jumping', 'dressage', 'breeding'];
   const decorCount = st.structures.filter((s) => DEFS[s.kind].decor).length;
   const facilities = clamp(kinds.filter((k) => st.structures.some((s) => s.kind === k)).length / kinds.length + Math.min(0.3, decorCount * 0.03), 0, 1);
 

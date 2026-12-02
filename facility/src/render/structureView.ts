@@ -12,6 +12,8 @@ import { createDressageArena } from '../structures/dressage';
 import { registerStructureMaterials, setCanopyOpacity, setRoofOpacity, unregisterStructureMaterials } from '../structures/materials';
 import { assets } from '../assets/assets';
 import { createDecor } from '../structures/decor';
+import { mergeStructure } from './mergeStatic';
+import { createPaddock } from '../structures/paddock';
 import { DEFS } from '../structures/defs';
 import type { DecorKind } from '../core/types';
 
@@ -95,6 +97,8 @@ export function buildStructureMesh(kind: Structure['kind']): StableMesh {
       return createJumpingCourse();
     case 'dressage':
       return createDressageArena();
+    case 'paddock':
+      return createPaddock();
     default:
       return { group: createArena(), doors: [], roof: null };
   }
@@ -137,6 +141,7 @@ export class StructureView {
       const { group, doors, roof, straws, canopy } = built;
       const roofParts = built.roofParts ?? (roof ? [roof] : []);
       const lamps = built.lamps ?? collectLamps(group);
+      if (!group.name.endsWith('-glb')) mergeStructure(group, [...doors, ...(straws ?? []), ...lamps]);
       if (built.roofParts || built.lamps) registerStructureMaterials(built.roofParts ?? [], built.lamps ?? [], group);
       placeObject(group, s);
       group.userData.structureId = s.id;
@@ -245,6 +250,18 @@ export class StructureView {
     out.length = 0;
     for (const v of this.views.values()) for (const l of v.lamps) out.push(l.getWorldPosition(new THREE.Vector3()));
     return out;
+  }
+
+  /** Id of the structure under the ray, or 0. */
+  pick(ray: THREE.Raycaster): number {
+    const groups = [...this.views.values()].map((v) => v.group);
+    const hits = ray.intersectObjects(groups, true);
+    for (const h of hits) {
+      let o: THREE.Object3D | null = h.object;
+      while (o && o.userData.structureId === undefined) o = o.parent;
+      if (o) return o.userData.structureId as number;
+    }
+    return 0;
   }
 
   structureGroup(id: number): THREE.Group | undefined {

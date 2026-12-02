@@ -5,7 +5,7 @@ import { bestSkill, isPregnant, structureById, trainerAt } from '../core/query';
 import type { Gait, Horse, HorseStats, Structure, Surface, Vec2, VenueKind } from '../core/types';
 import { localToWorld, rotY, worldToGrid } from '../grid/grid';
 import { pathRouteBetween } from '../grid/navigation';
-import { DEFS, isVenue, stallLayout, WASH_SPOTS } from '../structures/defs';
+import { DEFS, isVenue, PADDOCK_CAPACITY, PADDOCK_HALF, stallLayout, WASH_SPOTS } from '../structures/defs';
 import { figureFor, figurePoint, jumpPhase, MODE_INFO, modesFor, nearestS } from './venues';
 import { S } from '../ui/strings';
 
@@ -59,6 +59,27 @@ export function planOutbound(ctx: Ctx, h: Horse): RoutePlan | string {
 }
 
 export function startTraining(ctx: Ctx, h: Horse, manual: boolean): boolean {
+  if (h.task === 'grazing') {
+    // fetch the horse straight from the field
+    const field = structureById(ctx, h.pastureId ?? 0);
+    const plan = planOutbound(ctx, h);
+    if (field && typeof plan !== 'string') {
+      const venue = structureById(ctx, plan.arenaId)!;
+      const r = pathRouteBetween(ctx, field, venue);
+      if (r && !trainBlocker(ctx, h) && h.energy >= 20) {
+        h.arenaId = plan.arenaId;
+        h.lane = ctx.state.horses.filter((o) => o !== h && o.arenaId === plan.arenaId && o.task !== 'resting').length % 3;
+        h.outRoute = plan.route;
+        h.route = [{ x: h.x, z: h.z }, ...r];
+        h.routeIdx = 0;
+        h.task = 'toArena';
+        h.trainMinutes = 0;
+        h.rollT = 0;
+        ctx.bus.emit('horseUpdated', h);
+        return true;
+      }
+    }
+  }
   if (h.task !== 'resting') {
     if (manual) ctx.bus.emit('toast', { text: S.toast.busy(h.name), kind: 'info' });
     return false;
@@ -108,7 +129,10 @@ function routeHomeFrom(ctx: Ctx, h: Horse, from: Structure | undefined): Vec2[] 
 export function sendHome(ctx: Ctx, h: Horse): void {
   if (h.task === 'resting' || h.task === 'toStall' || h.task === 'toWash') return;
   let back: Vec2[];
-  if (h.task === 'toArena') {
+  if (h.task === 'grazing' || h.task === 'toPasture') {
+    back = routeHomeFrom(ctx, h, structureById(ctx, h.pastureId ?? 0));
+    h.rollT = 0;
+  } else if (h.task === 'toArena') {
     // retrace the part of the route already walked
     const walked = h.outRoute.slice(0, h.outRoute.length - (h.route.length - h.routeIdx));
     back = walked.reverse();
@@ -296,6 +320,96 @@ function updateTraining(ctx: Ctx, h: Horse, simSec: number, simMin: number): voi
   }
 }
 
+function fieldPoint(ctx: Ctx, field: Structure): Vec2 {
+  const r = (): number => (ctx.rand() * 2 - 1) * PADDOCK_HALF;
+  return localToWorld(field, r(), r());
+}
+
+/** Turn a resting horse out into a connected paddock (manual = player asked). */
+export function sendToPasture(ctx: Ctx, h: Horse, manual: boolean): boolean {
+  if (h.task !== 'resting' || h.injuryDays > 0) {
+    if (manual) ctx.bus.emit('toast', { text: S.toast.busy(h.name), kind: 'info' });
+    return false;
+  }
+  const home = structureById(ctx, h.stableId);
+  if (!home) return false;
+  let best: { r: Vec2[]; f: Structure } | null = null;
+  for (const f of ctx.state.structures) {
+    if (f.kind !== 'paddock') continue;
+    if (ctx.state.horses.filter((o) => o.pastureId === f.id && (o.task === 'grazing' || o.task === 'toPasture')).length >= PADDOCK_CAPACITY) continue;
+    const r = pathRouteBetween(ctx, home, f);
+    if (r && (!best || r.length < best.r.length)) best = { r, f };
+  }
+  if (!best) {
+    if (manual) ctx.bus.emit('toast', { text: S.toast.noField, kind: 'bad' });
+    return false;
+  }
+  h.pastureId = best.f.id;
+  h.route = [...stallExit(home, h).slice(1), ...best.r, fieldPoint(ctx, best.f)];
+  h.routeIdx = 0;
+  h.task = 'toPasture';
+  h.grazeMinutes = 120 + ctx.rand() * 150;
+  h.rollT = 0;
+  if (manual) ctx.bus.emit('toast', { text: S.toast.toField(h.name), kind: 'good' });
+  ctx.bus.emit('horseUpdated', h);
+  return true;
+}
+
+function updateGrazing(ctx: Ctx, h: Horse, simSec: number, simMin: number): void {
+  const field = structureById(ctx, h.pastureId ?? 0);
+  const hour = (ctx.state.minutes % 1440) / 60;
+  h.grazeMinutes = (h.grazeMinutes ?? 0) - simMin;
+  if (!field || (h.grazeMinutes ?? 0) <= 0 || hour >= 19 || hour < 6) {
+    h.route = routeHomeFrom(ctx, h, field);
+    h.routeIdx = 0;
+    h.task = 'toStall';
+    h.rollT = 0;
+    ctx.bus.emit('horseUpdated', h);
+    return;
+  }
+  // grass is good for horses
+  h.morale = clamp(h.morale + 0.035 * simMin * (0.5 + ctx.state.pastureHealth / 100), 0, 100);
+  h.hunger = clamp(h.hunger - 0.06 * simMin, 0, 100);
+  h.energy = clamp(h.energy + 0.03 * simMin, 0, 100);
+  h.fatigue = clamp(h.fatigue - 0.05 * simMin, 0, 100);
+  if ((h.rollT ?? 0) > 0) {
+    // a good roll in the grass
+    h.gait = 'idle';
+    h.rollT = (h.rollT ?? 0) + simSec / 4.5;
+    if (h.rollT >= 1) h.rollT = 0;
+    return;
+  }
+  if (h.routeIdx < h.route.length) {
+    followRoute(h, h.gait === 'trot' || h.gait === 'canter' ? h.gait : 'walk', simSec);
+    return;
+  }
+  h.gait = 'idle';
+  h.nextWander = (h.nextWander ?? 0) - simMin;
+  if ((h.nextWander ?? 0) <= 0) {
+    h.nextWander = 10 + ctx.rand() * 30;
+    const r = ctx.rand();
+    if (r < 0.12) {
+      h.rollT = 0.001;
+    } else {
+      h.route = [fieldPoint(ctx, field)];
+      h.routeIdx = 0;
+      // sometimes a happy trot or a little canter
+      h.gait = r < 0.35 ? 'canter' : r < 0.6 ? 'trot' : 'walk';
+    }
+  }
+}
+
+/** Resting horses sometimes ask to go out to a paddock during the day. */
+export function maybeTurnOut(ctx: Ctx, h: Horse, simMin: number): void {
+  if (h.task !== 'resting' || h.injuryDays > 0 || h.energy < 45 || h.fatigue > 60) return;
+  const hour = (ctx.state.minutes % 1440) / 60;
+  if (hour < 7 || hour > 17) return;
+  if (h.scheduled && TRAINING_SOON(hour)) return;
+  if (!ctx.state.structures.some((s) => s.kind === 'paddock')) return;
+  if (ctx.rand() < simMin / 90) sendToPasture(ctx, h, false);
+}
+const TRAINING_SOON = (hour: number): boolean => (hour > 7.3 && hour < 8) || (hour > 13.3 && hour < 14);
+
 /** Advance one horse. simSec = scaled seconds, simMin = game minutes elapsed. */
 export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number): void {
   switch (h.task) {
@@ -332,6 +446,16 @@ export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number):
     }
     case 'training':
       updateTraining(ctx, h, simSec, simMin);
+      break;
+    case 'toPasture':
+      if (followRoute(h, 'walk', simSec)) {
+        h.task = 'grazing';
+        h.nextWander = 5;
+        ctx.bus.emit('horseUpdated', h);
+      }
+      break;
+    case 'grazing':
+      updateGrazing(ctx, h, simSec, simMin);
       break;
     case 'toWash': {
       h.energy = clamp(h.energy - 0.02 * simMin, 0, 100);
@@ -375,4 +499,5 @@ export function updateHorse(ctx: Ctx, h: Horse, simSec: number, simMin: number):
   h.hunger = clamp(h.hunger + 0.03 * simMin, 0, 100);
   if (h.hunger > 70) h.morale = clamp(h.morale - 0.03 * simMin, 0, 100);
   h.surface = h.task === 'resting' || h.task === 'washing' ? 'stall' : surfaceAt(ctx, h.x, h.z);
+  if (h.task === 'grazing') h.surface = 'grass';
 }

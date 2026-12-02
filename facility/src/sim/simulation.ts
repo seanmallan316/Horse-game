@@ -2,7 +2,7 @@ import { GAME_MIN_PER_SEC, TRAINING_HOURS } from '../core/constants';
 import type { Ctx } from '../core/context';
 import { clamp, mulberry32 } from '../core/rng';
 import { saveGame } from '../core/save';
-import { startTraining, updateHorse } from '../horses/horseAI';
+import { maybeTurnOut, startTraining, updateHorse } from '../horses/horseAI';
 import { randomHorse } from '../horses/horseData';
 import { dailyBreeding } from '../breeding/breeding';
 import { updateStaff } from '../staff/staffAI';
@@ -12,6 +12,7 @@ import { dailyBoarding } from './boarding';
 import { dayOf, hourOf, weekOf, weekdayOf } from './clock';
 import { runDailyEconomy } from './economy';
 import { updateRating } from './rating';
+import { changeFunds } from '../core/actions';
 import { S } from '../ui/strings';
 
 /**
@@ -48,6 +49,7 @@ export class Simulation {
     const pasture = (st.pastureHealth - 50) / 50;
     for (const h of st.horses) {
       updateHorse(ctx, h, simSec, simMin);
+      maybeTurnOut(ctx, h, simMin);
       // good pasture turnout lifts spirits, parched paddocks wear them down
       h.morale = clamp(h.morale + pasture * 0.004 * simMin, 0, 100);
     }
@@ -94,6 +96,13 @@ export class Simulation {
     }
 
     updateRating(ctx, simMin);
+    // one-time helping hand if money gets low early on
+    if (!st.giftGiven && st.funds < 3000 && day <= 30 && !st.gameOver) {
+      st.giftGiven = true;
+      changeFunds(ctx, 10_000, S.toast.gift);
+      ctx.bus.emit('toast', { text: S.toast.gift, kind: 'money' });
+      ctx.bus.emit('sfx', { name: 'coin' });
+    }
     if (day !== prevDay) this.onNewDay(day);
   }
 

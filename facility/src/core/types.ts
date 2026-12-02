@@ -1,5 +1,5 @@
 export type DecorKind = 'bench' | 'lamppost' | 'flowerbed' | 'bunting' | 'pumpkins' | 'trough';
-export type StructureKind = 'stable' | 'arena' | 'feedbarn' | 'washbay' | 'jumping' | 'dressage' | 'breeding' | DecorKind;
+export type StructureKind = 'stable' | 'arena' | 'feedbarn' | 'washbay' | 'jumping' | 'dressage' | 'breeding' | 'paddock' | DecorKind;
 export type VenueKind = 'arena' | 'jumping' | 'dressage';
 export type Rot = 0 | 1 | 2 | 3;
 export type ToolId = 'select' | 'path' | 'demolish' | StructureKind;
@@ -21,7 +21,7 @@ export interface HorseStats {
   temperament: number;
 }
 
-export type HorseTask = 'resting' | 'toArena' | 'training' | 'toStall' | 'toWash' | 'washing';
+export type HorseTask = 'resting' | 'toArena' | 'training' | 'toStall' | 'toWash' | 'washing' | 'toPasture' | 'grazing';
 export type Gait = 'idle' | 'walk' | 'trot' | 'canter';
 export type Surface = 'stall' | 'path' | 'sand' | 'grass';
 export type TrainMode = 'lunge' | 'loop' | 'transitions' | 'course' | 'flatwork' | 'gridwork' | 'circles' | 'serpentine' | 'lateral';
@@ -68,6 +68,12 @@ export interface Horse extends HorseSpec {
   boarder: Boarder | null;
   /** days until a foal is grown (0 = adult) */
   growDays: number;
+  /** paddock the horse is turned out in (0 = none) */
+  pastureId?: number;
+  grazeMinutes?: number;
+  /** 0..1 while rolling in the grass */
+  rollT?: number;
+  nextWander?: number;
   /** genetic stat ceiling for bred horses (null = default) */
   potential: HorseStats | null;
   venuePref: VenuePref;
@@ -195,6 +201,10 @@ export interface GameState {
   nextId: number;
   log: LogEntry[];
   gameOver: boolean;
+  /** how the farm was started */
+  mode?: 'little' | 'empty';
+  /** one-time money gift when funds run low early on */
+  giftGiven?: boolean;
   seed: number;
 }
 

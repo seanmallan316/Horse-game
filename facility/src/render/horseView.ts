@@ -15,6 +15,8 @@ interface HorseVis {
   trainer: THREE.Object3D;
   trainerRig: import('../staff/staffModel').PersonRig | null;
   line: THREE.Line;
+  lastJump: number;
+  hoverK: number;
 }
 
 export interface FootfallInfo {
@@ -55,6 +57,48 @@ function createTrainer(): THREE.Group {
   return g;
 }
 
+/** Selection ring: a soft golden circle with little hearts and stars around it. */
+function ringTexture(): THREE.CanvasTexture {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const cx = S / 2;
+  const grd = g.createRadialGradient(cx, cx, S * 0.28, cx, cx, S * 0.44);
+  grd.addColorStop(0, 'rgba(255,214,90,0)');
+  grd.addColorStop(0.55, 'rgba(255,214,90,0.85)');
+  grd.addColorStop(1, 'rgba(255,214,90,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, S, S);
+  const heart = (x: number, y: number, r: number, col: string): void => {
+    g.fillStyle = col;
+    g.beginPath();
+    g.moveTo(x, y + r * 0.9);
+    g.bezierCurveTo(x - r * 1.4, y - r * 0.2, x - r * 0.6, y - r * 1.2, x, y - r * 0.35);
+    g.bezierCurveTo(x + r * 0.6, y - r * 1.2, x + r * 1.4, y - r * 0.2, x, y + r * 0.9);
+    g.fill();
+  };
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const x = cx + Math.cos(a) * S * 0.37;
+    const y = cx + Math.sin(a) * S * 0.37;
+    if (i % 2) heart(x, y, 11, '#ff5c8a');
+    else {
+      g.fillStyle = '#fff59d';
+      g.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const rr = k % 2 ? 5 : 12;
+        const aa = (k / 10) * Math.PI * 2;
+        g.lineTo(x + Math.cos(aa) * rr, y + Math.sin(aa) * rr);
+      }
+      g.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** Keeps horse meshes in sync with state and drives their animation. */
 export class HorseView {
   readonly root = new THREE.Group();
@@ -62,13 +106,16 @@ export class HorseView {
   private ring: THREE.Mesh;
   selectedId = 0;
   onFootfall: ((f: FootfallInfo) => void) | null = null;
+  /** take-off (land=false) and landing (land=true, clear=whether the rails stayed up) */
+  onJump: ((x: number, z: number, land: boolean, clear: boolean, h: Horse) => void) | null = null;
+  hoveredId = 0;
   private tmp = new THREE.Vector3();
 
   constructor(private ctx: Ctx) {
     ctx.bus.on('horsesChanged', () => this.sync());
     this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(1.1, 1.3, 40).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: '#e8c46a', transparent: true, opacity: 0.85, depthWrite: false }),
+      new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: ringTexture(), transparent: true, depthWrite: false }),
     );
     this.ring.visible = false;
     this.ring.renderOrder = 4;
@@ -100,7 +147,7 @@ export class HorseView {
       line.visible = false;
       line.frustumCulled = false;
       this.root.add(model.root, trainer, line);
-      const v: HorseVis = { horse: h, model, trainer, trainerRig, line };
+      const v: HorseVis = { horse: h, model, trainer, trainerRig, line, lastJump: 0, hoverK: 0 };
       model.onFootfall = (_leg, front) => {
         if (!this.onFootfall) return;
         const hh = v.horse;
@@ -120,15 +167,43 @@ export class HorseView {
   update(dt: number, simScale: number): void {
     for (const v of this.vis.values()) {
       const h = v.horse;
-      const lift = h.jumpT > 0 ? Math.sin(h.jumpT * Math.PI) * 1.05 : 0;
-      v.model.root.position.set(h.x, 0.02 + lift, h.z);
+      const lift = h.jumpT > 0 ? Math.sin(h.jumpT * Math.PI) * 1.15 : 0;
+      const roll = h.rollT ?? 0;
+      const rollK = roll > 0 ? Math.sin(roll * Math.PI) : 0;
+      v.model.root.position.set(h.x, 0.02 + lift - rollK * 0.55, h.z);
       v.model.root.rotation.y = h.heading;
+      v.model.graze = h.task === 'grazing' && h.gait === 'idle' && roll === 0;
+      if (h.jumpT > 0 && v.lastJump === 0) this.onJump?.(h.x, h.z, false, true, h);
+      if (h.jumpT === 0 && v.lastJump > 0.55) {
+        // landed: rails stay up more often for nimble horses
+        const seed = Math.sin(h.trainAngle * 12.9898 + h.id * 78.233) * 43758.5453;
+        const clear = seed - Math.floor(seed) < 0.6 + h.stats.agility / 260;
+        this.onJump?.(h.x, h.z, true, clear, h);
+      }
+      v.lastJump = h.jumpT;
       v.model.jump = h.jumpT;
       const grow = h.growDays > 0 ? 1 - h.growDays / FOAL_GROW_DAYS : 1;
       const sc = 0.6 + 0.4 * grow;
       v.model.root.scale.setScalar(sc);
       // gentle lean into lunging circles
-      v.model.root.rotation.z = h.task === 'training' && h.gait === 'canter' ? (h.lane === 1 ? 0.06 : -0.06) : 0;
+      v.model.root.rotation.z = rollK > 0 ? rollK * 1.45 * Math.sin(roll * Math.PI * 3) : h.task === 'training' && h.gait === 'canter' ? (h.lane === 1 ? 0.06 : -0.06) : 0;
+      // hover glow: gentle warm tint on this horse's own materials
+      const hk = this.hoveredId === h.id || this.selectedId === h.id ? 1 : 0;
+      if (Math.abs(hk - v.hoverK) > 0.01) {
+        v.hoverK += (hk - v.hoverK) * Math.min(1, dt * 10);
+        v.model.root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          for (const mat of ([] as THREE.Material[]).concat(m.material)) {
+            const sm = mat as THREE.MeshStandardMaterial;
+            if (!sm.emissive) continue;
+            if (sm.userData.glows === undefined) sm.userData.glows = sm.emissiveIntensity > 0 && sm.emissive.getHex() !== 0;
+            if (sm.userData.glows) continue; // keep authored glows (eye shine)
+            sm.emissive.setRGB(1, 0.78, 0.3);
+            sm.emissiveIntensity = v.hoverK * 0.16;
+          }
+        });
+      }
       v.model.setTack(h.task === 'toArena' || h.task === 'training');
       v.model.update(dt, h.gait, simScale);
 
@@ -156,9 +231,10 @@ export class HorseView {
     const sel = this.selectedId ? this.vis.get(this.selectedId) : undefined;
     this.ring.visible = !!sel;
     if (sel) {
-      this.ring.position.set(sel.horse.x, 0.08, sel.horse.z);
-      const s = 1 + Math.sin(performance.now() * 0.005) * 0.05;
+      this.ring.position.set(sel.horse.x, 0.09, sel.horse.z);
+      const s = 1 + Math.sin(performance.now() * 0.005) * 0.06;
       this.ring.scale.set(s, 1, s);
+      this.ring.rotation.y += dt * 0.6;
     }
   }
 

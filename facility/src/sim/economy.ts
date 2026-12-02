@@ -27,9 +27,20 @@ export function estimateDaily(ctx: Ctx): DailyBill {
     if (st.kind === 'arena') lessons += Math.round(140 + s.reputation * 5);
     if (st.kind === 'dressage') lessons += Math.round(110 + s.rating * 30);
   }
-  const wages = s.staff.reduce((a, x) => a + x.wage, 0);
+  let wages = s.staff.reduce((a, x) => a + x.wage, 0);
   const boarding = boardingIncome(ctx);
-  return { feed, upkeep, wages, lessons, boarding, net: lessons + boarding - feed - upkeep - wages };
+  // starter week: bills are half price for the first 7 days
+  let f = feed;
+  if (starterWeek(ctx)) {
+    f = Math.round(feed / 2);
+    upkeep = Math.round(upkeep / 2);
+    wages = Math.round(wages / 2);
+  }
+  return { feed: f, upkeep, wages, lessons, boarding, net: lessons + boarding - f - upkeep - wages };
+}
+
+export function starterWeek(ctx: Ctx): boolean {
+  return ctx.state.minutes < 7 * 1440;
 }
 
 /** Runs at midnight: feed, wages, upkeep; lesson and boarding income. */
