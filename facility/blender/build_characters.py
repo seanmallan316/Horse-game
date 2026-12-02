@@ -311,6 +311,36 @@ tack_parts = [Part(_xf(_bm_uvsphere(1.0, 24, 12), scale=(0.39, 0.32, 0.12), loc=
               Part(_xf(_bm_cyl(0.405, 0.405, 0.1, 24), scale=(1, 1, 1), rot=Matrix.Rotation(math.pi / 2, 3, 'X'), loc=(0, -0.2, BODY_Z)), "TackTrim", rigid("body"))]
 marking("tack", tack_parts)
 
+# ---- dress-up accessories (all hidden by default; toggled from the wardrobe)
+COL.update({"Pearl": (0.97, 0.92, 0.98), "Gold": (0.95, 0.75, 0.3), "Bow": (0.95, 0.35, 0.55), "Petal": (0.98, 0.6, 0.75),
+            "Petal2": (0.98, 0.9, 0.4), "Leaf": (0.35, 0.65, 0.3), "Rug": (0.45, 0.3, 0.85), "Star": (0.98, 0.85, 0.3),
+            "Party": (0.3, 0.75, 0.95), "Pom": (0.98, 0.95, 0.95)})
+horn = []
+for k in range(7):
+    t = k / 7
+    r = 0.045 * (1 - t) + 0.008
+    horn.append(Part(_xf(_bm_uvsphere(r, 10, 6), loc=(0, -1.06 - 0.04 * t, 2.04 + 0.33 * t)), "Pearl" if k % 2 == 0 else "Gold", head_w))
+horn.append(Part(_xf(_bm_cyl(0.05, 0.004, 0.36, 12), rot=Matrix.Rotation(-0.12, 3, 'X'), loc=(0, -1.08, 2.2)), "Pearl", head_w))
+marking("acc_horn", horn)
+crown = []
+for k in range(11):
+    a2 = -0.9 + 1.8 * k / 10
+    p = Vector((math.sin(a2) * 0.2, -0.86 - math.cos(a2) * 0.12, 2.06 - abs(a2) * 0.06))
+    crown.append(Part(_xf(_bm_uvsphere(0.045, 10, 6), loc=p), ["Petal", "Petal2", "Pearl"][k % 3], head_w))
+    crown.append(Part(_xf(_bm_uvsphere(0.03, 8, 5), scale=(1.4, 0.6, 0.5), loc=p + Vector((0.03, 0.03, -0.02))), "Leaf", head_w))
+marking("acc_flower_crown", crown)
+bow = [Part(_xf(_bm_uvsphere(1.0, 12, 8), scale=(0.08, 0.04, 0.06), loc=(sx * 0.07, -0.62, 1.68)), "Bow", neck_w) for sx in (-1, 1)]
+bow.append(Part(_xf(_bm_uvsphere(0.035, 10, 6), loc=(0, -0.62, 1.68)), "Bow", neck_w))
+marking("acc_bow", bow)
+rug = [Part(_xf(_bm_uvsphere(1.0, 32, 16), scale=(0.385, 0.62, 0.3), loc=(0, 0.1, BODY_Z + 0.1)), "Rug", rigid("body"))]
+for k in range(9):
+    a2 = k * 0.7
+    rug.append(Part(_xf(_bm_uvsphere(0.035, 8, 5), loc=(math.cos(a2) * 0.38, 0.1 + math.sin(a2 * 1.3) * 0.4, BODY_Z + 0.12 + 0.12 * math.sin(a2))), "Star", rigid("body")))
+marking("acc_blanket", rug)
+hat = [Part(_xf(_bm_cyl(0.09, 0.005, 0.26, 14), loc=(0.07, -0.88, 2.2)), "Party", head_w),
+       Part(_xf(_bm_uvsphere(0.04, 10, 6), loc=(0.07, -0.88, 2.34)), "Pom", head_w)]
+marking("acc_party_hat", hat)
+
 
 # ---------------- horse animation
 def leg_angles(t, phase, duty, amp_u, lift):

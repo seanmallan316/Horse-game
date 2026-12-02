@@ -110,7 +110,7 @@
         "graze": 2.4
       },
       "withers": 1.55,
-      "note": "hide mark_* and tack by default; show per horse"
+      "note": "hide mark_*, tack and acc_* by default; show per horse. Accessories: acc_horn, acc_flower_crown, acc_bow, acc_blanket, acc_party_hat"
     },
     "person": {
       "file": "person.glb",
@@ -123,23 +123,6 @@
         "walk": 1.0,
         "carry": 1.0,
         "brush": 1.2
-      },
-      "variants": {
-        "groom": [
-          "hat"
-        ],
-        "trainer": [
-          "cap"
-        ],
-        "vet": [
-          "vet_coat",
-          "ponytail"
-        ],
-        "props": {
-          "carry": "prop_bucket",
-          "brush": "prop_brush"
-        },
-        "note": "hide hat, cap, vet_coat, ponytail, prop_bucket, prop_brush by default; show per role/clip"
       }
     },
     "welcome_sign": {
