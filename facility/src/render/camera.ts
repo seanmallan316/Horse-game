@@ -1,0 +1,77 @@
+import * as THREE from 'three';
+import { HALF } from '../core/constants';
+
+/** Isometric-style perspective rig: pan, clamped zoom, 90-degree animated rotation. */
+export class CameraRig {
+  readonly camera: THREE.PerspectiveCamera;
+  readonly target = new THREE.Vector3(0, 0, 4);
+  private goalTarget = new THREE.Vector3(0, 0, 4);
+  yaw = Math.PI / 4;
+  private goalYaw = Math.PI / 4;
+  private pitch = THREE.MathUtils.degToRad(48);
+  distance = 70;
+  private goalDistance = 70;
+  readonly minDist = 14;
+  readonly maxDist = 135;
+
+  constructor(aspect: number) {
+    this.camera = new THREE.PerspectiveCamera(32, aspect, 0.5, 1400);
+    this.apply();
+  }
+
+  rotate(steps: number): void {
+    this.goalYaw += (steps * Math.PI) / 2;
+  }
+
+  zoom(factor: number): void {
+    this.goalDistance = THREE.MathUtils.clamp(this.goalDistance * factor, this.minDist, this.maxDist);
+  }
+
+  setZoom(d: number): void {
+    this.goalDistance = this.distance = THREE.MathUtils.clamp(d, this.minDist, this.maxDist);
+  }
+
+  /** Pan by screen-space amounts expressed in "fraction of view height". */
+  panScreen(dx: number, dy: number): void {
+    const k = this.distance * 0.75;
+    this.panWorld(-dx * k, dy * k);
+  }
+
+  /** Pan along camera-aligned ground axes (right, forward) in metres. */
+  panWorld(right: number, forward: number): void {
+    const cy = Math.cos(this.goalYaw);
+    const sy = Math.sin(this.goalYaw);
+    this.goalTarget.x += right * cy - forward * sy;
+    this.goalTarget.z += -right * sy - forward * cy;
+    const lim = HALF + 12;
+    this.goalTarget.x = THREE.MathUtils.clamp(this.goalTarget.x, -lim, lim);
+    this.goalTarget.z = THREE.MathUtils.clamp(this.goalTarget.z, -lim, lim);
+  }
+
+  focus(x: number, z: number): void {
+    this.goalTarget.set(x, 0, z);
+  }
+
+  update(dt: number): void {
+    const k = 1 - Math.exp(-dt * 9);
+    this.yaw += (this.goalYaw - this.yaw) * (1 - Math.exp(-dt * 7));
+    this.distance += (this.goalDistance - this.distance) * k;
+    this.target.lerp(this.goalTarget, k);
+    this.apply();
+  }
+
+  private apply(): void {
+    const cp = Math.cos(this.pitch);
+    this.camera.position.set(
+      this.target.x + Math.sin(this.yaw) * cp * this.distance,
+      this.target.y + Math.sin(this.pitch) * this.distance,
+      this.target.z + Math.cos(this.yaw) * cp * this.distance,
+    );
+    this.camera.lookAt(this.target);
+  }
+
+  resize(aspect: number): void {
+    this.camera.aspect = aspect;
+    this.camera.updateProjectionMatrix();
+  }
+}

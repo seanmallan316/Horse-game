@@ -1,0 +1,54 @@
+import type { Horse } from './types';
+
+export interface ToastMsg {
+  text: string;
+  kind?: 'info' | 'good' | 'bad' | 'money';
+}
+
+export interface CompetitionResult {
+  horseName: string;
+  placing: number;
+  field: { name: string; score: number; mine: boolean }[];
+  prize: number;
+  repGain: number;
+}
+
+export interface GameEvents {
+  funds: number;
+  reputation: number;
+  structuresChanged: void;
+  pathsChanged: void;
+  horsesChanged: void;
+  horseUpdated: Horse;
+  toast: ToastMsg;
+  newDay: number;
+  connectivity: string[];
+  gameOver: void;
+  speed: number;
+  competition: CompetitionResult;
+  marketChanged: void;
+  log: void;
+}
+
+type Handler<T> = (payload: T) => void;
+
+/** Minimal typed publish/subscribe bus. */
+export class EventBus {
+  private handlers = new Map<keyof GameEvents, Set<Handler<never>>>();
+
+  on<K extends keyof GameEvents>(type: K, fn: Handler<GameEvents[K]>): () => void {
+    let set = this.handlers.get(type);
+    if (!set) {
+      set = new Set();
+      this.handlers.set(type, set);
+    }
+    set.add(fn as Handler<never>);
+    return () => set!.delete(fn as Handler<never>);
+  }
+
+  emit<K extends keyof GameEvents>(type: K, payload: GameEvents[K]): void {
+    const set = this.handlers.get(type);
+    if (!set) return;
+    for (const fn of set) (fn as Handler<GameEvents[K]>)(payload);
+  }
+}
