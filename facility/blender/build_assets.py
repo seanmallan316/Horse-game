@@ -333,7 +333,8 @@ def export(name, meta=None):
     """Joins the parts by role (roof*/lamp*/rest), exports <name>.glb."""
     roofs = [o for o in _parts if o.name.startswith("roof")]
     lamps = [o for o in _parts if o.name.startswith("lamp")]
-    rest = [o for o in _parts if o not in roofs and o not in lamps]
+    spins = [o for o in _parts if o.name.startswith("spin")]
+    rest = [o for o in _parts if o not in roofs and o not in lamps and o not in spins]
     out_objs = []
 
     def join(objs, nm):
@@ -371,6 +372,13 @@ def export(name, meta=None):
     for i, l in enumerate(lamps):
         lo = join([l], "lamp_%d" % i)
         out_objs.append(lo)
+    sp = join(spins, "spin")
+    if sp:
+        # pivot the spinner at its hub so the game can rotate it in place
+        hub = sum((Vector(c) for c in sp.bound_box), Vector()) / 8
+        sp.data.transform(Matrix.Translation(-hub))
+        sp.location = hub
+        out_objs.append(sp)
     bpy.ops.object.select_all(action='DESELECT')
     for o in out_objs:
         o.select_set(True)
@@ -909,6 +917,258 @@ def fence_post_rail():
     rail_fence([(-1.0, 0), (1.0, 0)], "wood_light", "wood_light", 1.2, 2, 2.0)
 
 
+
+# =================================================================== DECOR
+def welcome_sign():
+    for x in (-1.1, 1.1):
+        box((0.16, 0.16, 1.9), (x, 0, 0.95), "wood", 0.04)
+        ball(0.11, (x, 0, 1.93), "wood_light", 1)
+    box((2.6, 0.12, 0.75), (0, 0, 1.45), "cream", 0.06)
+    box((2.75, 0.14, 0.1), (0, 0, 1.85), "roof_green", 0.04)
+    box((2.75, 0.14, 0.1), (0, 0, 1.05), "roof_green", 0.04)
+    text("Meadowbrook", 0.34, (0, -0.08, 1.48), "roof_green", depth=0.03)
+    for x in (-0.95, 0.95):                         # horseshoes either side
+        for a in range(7):
+            ang = math.pi * (0.15 + 0.7 * a / 6) + math.pi
+            box((0.05, 0.04, 0.05), (x + math.cos(ang) * 0.1, -0.08, 1.45 - math.sin(ang) * 0.1), "brass", 0.01)
+    for k in range(10):
+        a = k / 10 * math.tau
+        ball(0.14, (math.cos(a) * 0.5, -0.4 + math.sin(a) * 0.25, 0.12), "leaf", 1)
+        ball(0.08, (math.cos(a) * 0.5, -0.4 + math.sin(a) * 0.25, 0.24), ["pink", "yellow", "purple", "white"][k % 4], 1)
+
+
+def trophy():
+    box((0.36, 0.36, 0.12), (0, 0, 0.06), "wood_dark", 0.03)
+    box((0.26, 0.26, 0.1), (0, 0, 0.17), "wood_dark", 0.03)
+    cyl(0.04, 0.2, (0, 0, 0.32), "brass", 12)
+    cyl(0.18, 0.32, (0, 0, 0.6), "brass", 20, 0.02, r2=0.08) if False else None
+    cyl(0.08, 0.3, (0, 0, 0.58), "brass", 20, 0.02, r2=0.2)
+    ball(0.2, (0, 0, 0.74), "brass", 2, scale=(1, 1, 0.35))
+    for sx in (-1, 1):
+        cyl(0.025, 0.22, (sx * 0.24, 0, 0.62), "brass", 8, rot=(0, 0, 0))
+        ball(0.04, (sx * 0.24, 0, 0.74), "brass", 1)
+        ball(0.04, (sx * 0.24, 0, 0.5), "brass", 1)
+    ball(0.05, (0, -0.12, 0.6), "barn_red", 1)
+
+
+def rosette():
+    for k in range(16):
+        a = k / 16 * math.tau
+        ball(0.07, (math.cos(a) * 0.16, 0, 0.5 + math.sin(a) * 0.16), "blue", 1, scale=(1, 0.3, 1))
+    cyl(0.12, 0.04, (0, -0.02, 0.5), "white", 20, 0.01, rot=(math.radians(90), 0, 0))
+    cyl(0.07, 0.05, (0, -0.04, 0.5), "brass", 16, 0.01, rot=(math.radians(90), 0, 0))
+    for sx in (-1, 1):
+        box((0.1, 0.02, 0.36), (sx * 0.06, 0.01, 0.2), "blue", 0.01, rot=(0, sx * 0.25, 0))
+
+
+def bench():
+    for x in (-0.7, 0.7):
+        box((0.1, 0.45, 0.45), (x, 0, 0.22), "black", 0.03)
+        box((0.1, 0.06, 0.5), (x, 0.22, 0.65), "black", 0.02)
+    for k in range(3):
+        box((1.7, 0.13, 0.05), (0, -0.15 + k * 0.15, 0.47), "wood_light", 0.02)
+    for k in range(2):
+        box((1.7, 0.05, 0.12), (0, 0.24, 0.62 + k * 0.17), "wood_light", 0.02)
+
+
+def picnic_table():
+    box((1.8, 0.8, 0.07), (0, 0, 0.75), "wood_light", 0.02)
+    for sy in (-1, 1):
+        box((1.8, 0.28, 0.06), (0, sy * 0.65, 0.45), "wood_light", 0.02)
+        for x in (-0.7, 0.7):
+            box((0.08, 0.08, 1.0), (x, sy * 0.3, 0.42), "wood", 0.02, rot=(sy * 0.55, 0, 0))
+    for k in range(6):
+        box((0.29, 0.81, 0.08), (-0.75 + k * 0.3, 0, 0.8), ["barn_red", "white"][k % 2], 0.005)
+    ball(0.08, (0.3, 0.1, 0.86), "barn_red", 1)
+    ball(0.07, (0.45, 0.05, 0.85), "leaf2", 1)
+
+
+def wheelbarrow():
+    cyl(0.18, 0.08, (0, -0.55, 0.18), "black", 16, 0.02, rot=(0, math.radians(90), 0))
+    box((0.6, 0.8, 0.28), (0, 0, 0.45), "roof_green", 0.08)
+    box((0.5, 0.7, 0.05), (0, 0, 0.6), "hay", 0.02)
+    ball(0.22, (0, 0, 0.6), "hay", 1, scale=(1.1, 1.4, 0.5))
+    for sx in (-1, 1):
+        box((0.05, 1.3, 0.05), (sx * 0.25, 0.1, 0.38), "wood", 0.01, rot=(0.15, 0, 0))
+        box((0.05, 0.05, 0.3), (sx * 0.22, 0.25, 0.15), "wood", 0.01)
+
+
+def water_trough():
+    box((1.6, 0.6, 0.5), (0, 0, 0.3), "metal", 0.08)
+    box((1.45, 0.45, 0.05), (0, 0, 0.53), "water", 0.02)
+    for x in (-0.65, 0.65):
+        box((0.08, 0.55, 0.08), (x, 0, 0.05), "black", 0.02)
+
+
+def mailbox():
+    box((0.1, 0.1, 1.1), (0, 0, 0.55), "wood", 0.02)
+    box((0.3, 0.5, 0.25), (0, 0, 1.2), "barn_red", 0.08)
+    cyl(0.15, 0.5, (0, 0, 1.33), "barn_red", 16, 0.02, rot=(math.radians(90), 0, 0))
+    box((0.03, 0.15, 0.2), (0.17, 0.12, 1.4), "yellow", 0.01)
+
+
+def pond():
+    me = bpy.data.meshes.new("pond"); bm = bmesh.new()
+    bmesh.ops.create_circle(bm, cap_ends=True, segments=40, radius=1.0)
+    for v in bm.verts:
+        a = math.atan2(v.co.y, v.co.x)
+        v.co.x *= 2.0 + 0.25 * math.sin(a * 3)
+        v.co.y *= 1.4 + 0.2 * math.cos(a * 2)
+    bm.to_mesh(me); bm.free()
+    ob = _link(me, "water"); ob.location = (0, 0, 0.03); _finish(ob, "water", 0)
+    for k in range(18):
+        a = k / 18 * math.tau
+        r = 2.2 + 0.25 * math.sin(a * 3)
+        ball(rng.uniform(0.16, 0.26), (math.cos(a) * r, math.sin(a) * (1.55 + 0.2 * math.cos(a * 2)), 0.05), "stone", 1, scale=(1, 1, 0.55), jitter=0.12)
+    for k in range(5):
+        x, y = rng.uniform(-1.3, 1.3), rng.uniform(-0.8, 0.8)
+        cyl(0.18, 0.02, (x, y, 0.05), "leaf2", 14, 0)
+        if k % 2 == 0:
+            ball(0.05, (x + 0.05, y, 0.09), "pink", 1)
+    for k in range(6):
+        a = rng.uniform(0, math.tau)
+        x, y = math.cos(a) * 2.1, math.sin(a) * 1.5
+        for j in range(3):
+            cyl(0.015, 0.7, (x + j * 0.05, y, 0.35), "leaf3", 5, 0, rot=(0.1 * j, 0, 0))
+        cyl(0.03, 0.15, (x, y, 0.68), "wood_dark", 6, 0)
+    duck(0.4, 0.2, 0.06, 0.5)
+    duck(-0.5, -0.3, 0.06, 2.4, small=True)
+    duck(-0.2, -0.5, 0.06, 2.0, small=True)
+
+
+def duck(x, y, z, rot, small=False):
+    s = 0.55 if small else 1.0
+    c = "yellow" if small else "white"
+    ux, uy = math.cos(rot), math.sin(rot)
+    ball(0.13 * s, (x, y, z + 0.08 * s), c, 2, scale=(1.4, 1, 0.8))
+    ball(0.08 * s, (x + ux * 0.13 * s, y + uy * 0.13 * s, z + 0.2 * s), c, 2)
+    ball(0.035 * s, (x + ux * 0.21 * s, y + uy * 0.21 * s, z + 0.19 * s), "orange", 1, scale=(1.4, 1, 0.5))
+    for sx in (-1, 1):
+        ball(0.013 * s, (x + ux * 0.16 * s - uy * sx * 0.05 * s, y + uy * 0.16 * s + ux * sx * 0.05 * s, z + 0.23 * s), "black", 1)
+
+
+def windmill():
+    cyl(0.12, 6.0, (0, 0, 3.0), "metal", 10, 0.02, r2=0.06)
+    for k in range(4):
+        a = k / 4 * math.tau + math.pi / 4
+        box((0.06, 0.06, 6.2), (math.cos(a) * 0.55, math.sin(a) * 0.55, 3.0), "metal", 0.01, rot=(math.sin(a) * -0.09, math.cos(a) * 0.09, 0))
+    box((0.4, 0.6, 0.3), (0, 0.1, 6.1), "barn_red", 0.06, name="body_head")
+    box((0.05, 1.0, 0.6), (0, 0.85, 6.15), "white", 0.02)
+    # blades on their own node so the game can spin them about Y (glTF Z)
+    for k in range(12):
+        a = k / 12 * math.tau
+        box((0.2, 0.03, 1.1), (math.sin(a) * 0.65, -0.25, 6.1 + math.cos(a) * 0.65), "white" if k % 2 else "barn_red", 0.02,
+            rot=(0, -a, 0), name="spin_blade")
+    cyl(0.12, 0.1, (0, -0.25, 6.1), "barn_red", 12, rot=(math.radians(90), 0, 0), name="spin_hub")
+
+
+def rocks():
+    for k in range(4):
+        ball(rng.uniform(0.2, 0.45), (rng.uniform(-0.5, 0.5), rng.uniform(-0.4, 0.4), 0.08), "stone", 1, scale=(1.2, 1, 0.65), jitter=0.15)
+    ball(0.1, (0.4, -0.3, 0.05), "leaf2", 1)
+
+
+def mushrooms():
+    for k in range(5):
+        x, y = rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25)
+        h = rng.uniform(0.08, 0.18)
+        cyl(0.025, h, (x, y, h / 2), "cream", 8, 0.005)
+        ball(0.06 + h * 0.3, (x, y, h), "barn_red", 2, scale=(1, 1, 0.55))
+        for j in range(3):
+            a = j * 2.1
+            ball(0.012, (x + math.cos(a) * 0.04, y + math.sin(a) * 0.04, h + 0.03), "white", 1)
+
+
+def lamp_post():
+    cyl(0.12, 0.25, (0, 0, 0.12), "black", 12, 0.02)
+    cyl(0.05, 2.6, (0, 0, 1.45), "black", 10, 0.01)
+    box((0.3, 0.3, 0.05), (0, 0, 2.75), "black", 0.02)
+    ball(0.14, (0, 0, 2.92), "lamp", 2, name="lamp_0")
+    cyl(0.2, 0.15, (0, 0, 3.12), "black", 4, 0.02, r2=0.02)
+    ball(0.15, (0, 0.15, 1.8), "leaf", 1)
+    for k in range(4):
+        ball(0.06, (math.cos(k) * 0.1, 0.18 + math.sin(k) * 0.08, 1.85), ["pink", "purple"][k % 2], 1)
+
+
+def bunting():
+    for x in (-3, 3):
+        cyl(0.06, 3.0, (x, 0, 1.5), "white", 8)
+        ball(0.08, (x, 0, 3.02), "barn_red", 1)
+    cols = ["barn_red", "yellow", "blue", "roof_green", "pink", "orange"]
+    n = 14
+    for k in range(n):
+        t = (k + 0.5) / n
+        x = -3 + 6 * t
+        z = 2.8 - 0.5 * math.sin(math.pi * t)
+        me = bpy.data.meshes.new("flag"); bm = bmesh.new()
+        a = bm.verts.new((-0.16, 0, 0)); b = bm.verts.new((0.16, 0, 0)); c = bm.verts.new((0, 0, -0.34))
+        bm.faces.new([a, b, c]); bm.to_mesh(me); bm.free()
+        ob = _link(me, "flag"); ob.location = (x, 0, z)
+        sol = ob.modifiers.new("sol", 'SOLIDIFY'); sol.thickness = 0.015
+        _finish(ob, cols[k % len(cols)], 0)
+
+
+def dog():
+    # a friendly farm dog sitting
+    ball(0.22, (0, 0.05, 0.3), "wood_light", 2, scale=(0.85, 1.1, 1.0))
+    ball(0.16, (0, -0.12, 0.55), "wood_light", 2)
+    ball(0.08, (0, -0.27, 0.52), "cream", 2, scale=(1, 1.2, 0.8))
+    ball(0.03, (0, -0.35, 0.54), "black", 1)
+    for sx in (-1, 1):
+        ball(0.025, (sx * 0.07, -0.24, 0.6), "black", 1)
+        ball(0.08, (sx * 0.13, -0.08, 0.6), "wood", 1, scale=(0.5, 0.6, 1.2))
+        box((0.07, 0.07, 0.25), (sx * 0.08, -0.12, 0.12), "wood_light", 0.03)
+        ball(0.09, (sx * 0.12, 0.12, 0.1), "wood_light", 1, scale=(0.8, 1.4, 0.6))
+    box((0.04, 0.25, 0.04), (0, 0.3, 0.12), "wood_light", 0.02, rot=(0.6, 0, 0.4), name="body_tail")
+    cyl(0.12, 0.04, (0, -0.1, 0.45), "barn_red", 16, 0.01)
+
+
+def cat():
+    ball(0.13, (0, 0.04, 0.13), "orange", 2, scale=(0.8, 1.2, 0.9))
+    ball(0.1, (0, -0.1, 0.27), "orange", 2)
+    for sx in (-1, 1):
+        cyl(0.04, 0.07, (sx * 0.055, -0.1, 0.38), "orange", 4, 0, r2=0.005)
+        ball(0.018, (sx * 0.04, -0.19, 0.29), "roof_green", 1)
+    ball(0.015, (0, -0.2, 0.26), "pink", 1)
+    for k in range(4):
+        ball(0.04, (0.09 + k * 0.03, 0.1 + k * 0.04, 0.05 + k * 0.05), "orange", 1)
+
+
+def butterfly():
+    cols = ("orange", "blue")
+    for sx in (-1, 1):
+        ball(0.06, (sx * 0.055, 0.02, 0.0), cols[0], 1, scale=(1, 0.8, 0.12), name="body_wing_up")
+        ball(0.04, (sx * 0.045, -0.04, -0.01), cols[1], 1, scale=(1, 0.8, 0.12), name="body_wing_lo")
+    ball(0.015, (0, 0, 0), "black", 1, scale=(1, 3.5, 1))
+
+
+def bird():
+    ball(0.07, (0, 0, 0.07), "blue", 2, scale=(0.9, 1.3, 0.9))
+    ball(0.05, (0, -0.07, 0.13), "blue", 2)
+    ball(0.02, (0, -0.12, 0.13), "orange", 1, scale=(1, 1.5, 0.6))
+    ball(0.04, (0, -0.02, 0.06), "orange", 1, scale=(0.9, 1, 0.7))
+    for sx in (-1, 1):
+        ball(0.012, (sx * 0.03, -0.1, 0.15), "black", 1)
+        ball(0.05, (sx * 0.06, 0.02, 0.09), "blue", 1, scale=(0.3, 1.2, 0.6))
+
+
+def pumpkin_patch():
+    for k in range(4):
+        x, y = rng.uniform(-0.6, 0.6), rng.uniform(-0.4, 0.4)
+        r = rng.uniform(0.15, 0.25)
+        for j in range(6):
+            a = j / 6 * math.tau
+            ball(r * 0.6, (x + math.cos(a) * r * 0.45, y + math.sin(a) * r * 0.45, r * 0.6), "orange", 2, scale=(1, 1, 0.9))
+        cyl(0.03, 0.1, (x, y, r * 1.15), "leaf3", 6, 0)
+        ball(0.1, (x + 0.15, y + 0.1, 0.03), "leaf", 1, scale=(1, 1, 0.3))
+
+
+DECOR = [("welcome_sign", welcome_sign), ("trophy", trophy), ("rosette", rosette), ("bench", bench),
+         ("picnic_table", picnic_table), ("wheelbarrow", wheelbarrow), ("water_trough", water_trough),
+         ("mailbox", mailbox), ("pond", pond), ("windmill", windmill), ("rocks", rocks), ("mushrooms", mushrooms),
+         ("lamp_post", lamp_post), ("bunting", bunting), ("dog", dog), ("cat", cat), ("butterfly", butterfly),
+         ("bird", bird), ("pumpkin_patch", pumpkin_patch)]
+
 BUILDERS = [
     ("stable", stable, {"w": 4, "d": 3}), ("arena", arena, {"w": 10, "d": 6}), ("feedbarn", feedbarn, {"w": 4, "d": 3}),
     ("washbay", washbay, {"w": 3, "d": 3}), ("jumping", jumping, {"w": 12, "d": 8}), ("dressage", dressage, {"w": 12, "d": 7}),
@@ -917,7 +1177,7 @@ BUILDERS = [
     ("tree_oak", tree_oak, {"prop": True}), ("tree_round", tree_round, {"prop": True}), ("tree_pine", tree_pine, {"prop": True}),
     ("bush", bush, {"prop": True}), ("hedge", hedge, {"prop": True}), ("flowers", flowers, {"prop": True}),
     ("hay_bale", hay_bale, {"prop": True}), ("fence_post_rail", fence_post_rail, {"prop": True}),
-]
+] + [(n, f, {"prop": True, "decor": True}) for n, f in DECOR]
 
 for name, fn, meta in BUILDERS:
     if not want(name):

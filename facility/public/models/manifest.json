@@ -109,7 +109,8 @@
         "jump": 1.4,
         "graze": 2.4
       },
-      "withers": 1.55
+      "withers": 1.55,
+      "note": "hide mark_* and tack by default; show per horse"
     },
     "person": {
       "file": "person.glb",
@@ -122,7 +123,139 @@
         "walk": 1.0,
         "carry": 1.0,
         "brush": 1.2
+      },
+      "variants": {
+        "groom": [
+          "hat"
+        ],
+        "trainer": [
+          "cap"
+        ],
+        "vet": [
+          "vet_coat",
+          "ponytail"
+        ],
+        "props": {
+          "carry": "prop_bucket",
+          "brush": "prop_brush"
+        },
+        "note": "hide hat, cap, vet_coat, ponytail, prop_bucket, prop_brush by default; show per role/clip"
       }
+    },
+    "welcome_sign": {
+      "file": "welcome_sign.glb",
+      "tris": 5800,
+      "prop": true,
+      "decor": true
+    },
+    "trophy": {
+      "file": "trophy.glb",
+      "tris": 1212,
+      "prop": true,
+      "decor": true
+    },
+    "rosette": {
+      "file": "rosette.glb",
+      "tris": 960,
+      "prop": true,
+      "decor": true
+    },
+    "bench": {
+      "file": "bench.glb",
+      "tris": 972,
+      "prop": true,
+      "decor": true
+    },
+    "picnic_table": {
+      "file": "picnic_table.glb",
+      "tris": 1444,
+      "prop": true,
+      "decor": true
+    },
+    "wheelbarrow": {
+      "file": "wheelbarrow.glb",
+      "tris": 856,
+      "prop": true,
+      "decor": true
+    },
+    "water_trough": {
+      "file": "water_trough.glb",
+      "tris": 432,
+      "prop": true,
+      "decor": true
+    },
+    "mailbox": {
+      "file": "mailbox.glb",
+      "tris": 512,
+      "prop": true,
+      "decor": true
+    },
+    "pond": {
+      "file": "pond.glb",
+      "tris": 1786,
+      "prop": true,
+      "decor": true
+    },
+    "windmill": {
+      "file": "windmill.glb",
+      "tris": 2424,
+      "prop": true,
+      "decor": true,
+      "note": "node 'spin' rotates about its local Z (glTF) to turn the blades"
+    },
+    "rocks": {
+      "file": "rocks.glb",
+      "tris": 100,
+      "prop": true,
+      "decor": true
+    },
+    "mushrooms": {
+      "file": "mushrooms.glb",
+      "tris": 1800,
+      "prop": true,
+      "decor": true
+    },
+    "lamp_post": {
+      "file": "lamp_post.glb",
+      "tris": 812,
+      "prop": true,
+      "decor": true
+    },
+    "bunting": {
+      "file": "bunting.glb",
+      "tris": 592,
+      "prop": true,
+      "decor": true
+    },
+    "dog": {
+      "file": "dog.glb",
+      "tris": 892,
+      "prop": true,
+      "decor": true
+    },
+    "cat": {
+      "file": "cat.glb",
+      "tris": 324,
+      "prop": true,
+      "decor": true
+    },
+    "butterfly": {
+      "file": "butterfly.glb",
+      "tris": 100,
+      "prop": true,
+      "decor": true
+    },
+    "bird": {
+      "file": "bird.glb",
+      "tris": 280,
+      "prop": true,
+      "decor": true
+    },
+    "pumpkin_patch": {
+      "file": "pumpkin_patch.glb",
+      "tris": 2080,
+      "prop": true,
+      "decor": true
     }
   }
 }

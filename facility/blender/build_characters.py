@@ -527,6 +527,20 @@ for sx, s in ((1, "L"), (-1, "R")):
 person = build_mesh("Person", pp, parm)
 hat = build_mesh("hat", [Part(_xf(_bm_cyl(0.27, 0.27, 0.025, 24), loc=(0, 0, 1.72)), "Hat", rigid("head")),
                          Part(_xf(_bm_uvsphere(1.0, 20, 10), scale=(0.15, 0.15, 0.1), loc=(0, 0, 1.76)), "Hat", rigid("head"))], parm)
+COL.update({"Cap": (0.2, 0.45, 0.85), "Coat": (0.97, 0.97, 0.97), "Badge": (0.9, 0.2, 0.25), "Clip": (0.95, 0.4, 0.6),
+            "Helmet": (0.15, 0.15, 0.2), "Brush": (0.55, 0.35, 0.2)})
+# outfit variants (toggle per staff role): trainer cap + whistle, vet coat with a heart badge, ponytail hair
+cap = build_mesh("cap", [Part(_xf(_bm_uvsphere(1.0, 20, 10), scale=(0.18, 0.18, 0.1), loc=(0, 0.01, 1.71)), "Cap", rigid("head")),
+                         Part(_xf(_bm_cyl(0.11, 0.11, 0.015, 16), scale=(1, 1.1, 1), loc=(0, -0.15, 1.69)), "Cap", rigid("head")),
+                         Part(_xf(_bm_uvsphere(0.03, 8, 6), loc=(0.02, -0.14, 1.28)), "Hat", rigid("spine"))], parm)
+coat = build_mesh("vet_coat", [Part(_xf(_bm_uvsphere(1.0, 24, 14), scale=(0.215, 0.155, 0.36), loc=(0, 0, 1.08)), "Coat",
+                                    blend_along("hips", "spine", (0, 0, 0.95), (0, 0, 1.35))),
+                               Part(_xf(_bm_uvsphere(1.0, 10, 6), scale=(0.035, 0.01, 0.035), loc=(-0.09, -0.155, 1.25)), "Badge", rigid("spine"))]
+                   + [Part(bm, "Coat", rigid("uarm_" + s_)) for sx_, s_ in ((1, "L"), (-1, "R"))
+                      for bm in capsule_between((sx_ * 0.2, 0, 1.36), (sx_ * 0.24, 0, 1.12), 0.07, 0.06, 12)], parm)
+pony = build_mesh("ponytail", [Part(_xf(_bm_uvsphere(1.0, 14, 8), scale=(0.07, 0.08, 0.16), loc=(0, 0.2, 1.52)), "Hair", rigid("head")),
+                               Part(_xf(_bm_uvsphere(0.04, 10, 6), loc=(0, 0.18, 1.64)), "Clip", rigid("head"))], parm)
+brush_prop = build_mesh("prop_brush", [Part(_xf(_bm_uvsphere(1.0, 12, 8), scale=(0.05, 0.1, 0.04), loc=(-0.26, -0.04, 0.84)), "Brush", rigid("larm_R"))], parm)
 bucket = build_mesh("prop_bucket", [Part(_xf(_bm_cyl(0.1, 0.12, 0.2, 14), loc=(0.26, -0.15, 0.75)), "Shirt", rigid("larm_L"))], parm)
 bucket.data.materials.clear(); bucket.data.materials.append(M("Tack"))
 
