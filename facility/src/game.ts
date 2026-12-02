@@ -29,6 +29,7 @@ import { createRenderer, qualityPreset, type QualityPreset } from './render/rend
 import { StructureView } from './render/structureView';
 import { StaffView } from './render/staffView';
 import { BlobShadows } from './render/blobShadows';
+import { LampPools } from './render/lampPools';
 import { RainFx } from './weather/rainFx';
 import { PostFX } from './render/post';
 import { EnvLight } from './render/envLight';
@@ -150,6 +151,9 @@ export class Game {
   private barnLights: THREE.PointLight[] = [];
   private barnTimer = 0;
   private lampTimer = 0;
+  private poolTimer = 0;
+  /** warm lamplight pools on the ground at night */
+  private lampPools = new LampPools();
   private rippleAcc = 0;
   private tmpV = new THREE.Vector3();
   private grassColor = new THREE.Color('#6d8f45');
@@ -409,6 +413,7 @@ export class Game {
     this.sparkles = new DustSystem(Math.round(this.preset.particles * 0.6), true);
     this.scene.add(this.sparkles.points);
     this.scene.add(this.hearts.group);
+    this.scene.add(this.lampPools.mesh);
     for (let i = 0; i < this.preset.lampLights; i++) {
       const l = new THREE.PointLight('#ffc070', 0, 9, 2);
       this.lampLights.push(l);
@@ -1411,6 +1416,12 @@ export class Game {
       });
     }
     for (const l of this.lampLights) l.intensity = l.userData.on === false ? 0 : night * 7;
+    this.poolTimer -= realDt;
+    if (this.poolTimer <= 0 && night > 0.2) {
+      this.poolTimer = 1.5;
+      this.lampPools.setLamps(this.structures.lampPositions());
+    }
+    this.lampPools.update(night, this.lampLights.length ? 0.75 : 1);
     this.barnTimer -= realDt;
     if (this.barnLights.length && this.barnTimer <= 0) {
       this.barnTimer = 0.5;

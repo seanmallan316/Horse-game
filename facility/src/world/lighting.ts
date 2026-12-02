@@ -17,16 +17,18 @@ interface Key {
 const SUN_SCALE = 2.2;
 const HEMI_SCALE = 1.75;
 
+// moonlit, not murky: a cool blue key from the moon, a softer blue sky fill and a neutral (not green)
+// bounce from the ground, so horses and buildings still read; lamps add warm pools (render/lampPools)
 const NIGHT: Omit<Key, 'h'> = {
-  sun: '#8fa6d8',
+  sun: '#a9bff0',
   sunI: 0.4,
-  hemiSky: '#3f5486',
-  hemiGround: '#121a14',
-  hemiI: 0.42,
-  top: '#040817',
-  horizon: '#17233f',
-  fog: '#121a2c',
-  exposure: 1.0,
+  hemiSky: '#5f78b4',
+  hemiGround: '#262a33',
+  hemiI: 0.62,
+  top: '#07102a',
+  horizon: '#22325a',
+  fog: '#1b2640',
+  exposure: 1.16,
 };
 
 const KEYS: Key[] = [
