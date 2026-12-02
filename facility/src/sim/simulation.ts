@@ -12,6 +12,7 @@ import { dailyBoarding } from './boarding';
 import { dayOf, hourOf, weekOf, weekdayOf } from './clock';
 import { runDailyEconomy } from './economy';
 import { updateRating } from './rating';
+import { separate } from './separation';
 import { changeFunds } from '../core/actions';
 import { S } from '../ui/strings';
 
@@ -54,6 +55,7 @@ export class Simulation {
       h.morale = clamp(h.morale + pasture * 0.004 * simMin, 0, 100);
     }
     for (const s of st.staff) updateStaff(ctx, s, simSec, simMin);
+    separate(ctx, simSec);
 
     // stall cleanliness decays (faster with a horse in it) and dirty stalls hurt morale
     for (const s of st.structures) {
