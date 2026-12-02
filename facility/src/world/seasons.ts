@@ -96,7 +96,7 @@ export class SeasonParticles {
       vertexShader: `
         attribute float aSeed; attribute vec3 aColor;
         uniform float uTime; uniform vec3 uCenter; uniform float uFall; uniform float uFlutter; uniform float uSize;
-        varying vec3 vColor; varying float vSpin;
+        varying vec3 vColor; varying float vSpin; varying float vNear;
         void main() {
           vColor = aColor;
           vec3 box = vec3(44.0, 20.0, 44.0);
@@ -109,18 +109,20 @@ export class SeasonParticles {
           p.xz = mod(p.xz - uCenter.xz + box.xz * 0.5, box.xz) + uCenter.xz - box.xz * 0.5;
           vSpin = sin(uTime * 3.0 + aSeed * 20.0);
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = uSize * (0.7 + aSeed * 0.6) * 1400.0 / -mv.z;
+          // flakes right in front of the lens would be big fuzzy blobs: cap their size and fade them out
+          gl_PointSize = min(uSize * (0.7 + aSeed * 0.6) * 1400.0 / -mv.z, 9.0);
+          vNear = smoothstep(4.0, 12.0, -mv.z);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
         uniform float uAlpha; uniform float uRound; uniform float uLight;
-        varying vec3 vColor; varying float vSpin;
+        varying vec3 vColor; varying float vSpin; varying float vNear;
         void main() {
           vec2 c = gl_PointCoord - 0.5;
           // round flakes, or squashed spinning leaves / petals
           vec2 q = mix(vec2(c.x * (1.0 + abs(vSpin) * 1.4), c.y), c, uRound);
           float d = length(q);
-          float a = smoothstep(0.5, 0.32, d) * uAlpha;
+          float a = smoothstep(0.5, 0.32, d) * uAlpha * vNear;
           if (a < 0.02) discard;
           gl_FragColor = vec4(vColor * uLight, a);
           #include <colorspace_fragment>

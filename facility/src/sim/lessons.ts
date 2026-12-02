@@ -36,7 +36,7 @@ export function updateLessons(ctx: Ctx, prevHour: number, hour: number): void {
       }
       st.lesson = { day, horseId: h.id, kids: st.rating >= 2 ? 2 : 1, phase: 'arrive', since: st.minutes, prevPref: h.venuePref };
       ctx.bus.emit('toast', { text: S.lessons.arrive, kind: 'good' });
-      ctx.bus.emit('sfx', { name: 'cheer' });
+      ctx.bus.emit('sfx', { name: 'kids_laugh' });
     }
     return;
   }
@@ -67,6 +67,7 @@ export function updateLessons(ctx: Ctx, prevHour: number, hour: number): void {
     bump(ctx, 'lessons');
     ctx.bus.emit('toast', { text: S.lessons.done(fmtMoney(fee)), kind: 'money' });
     ctx.bus.emit('sfx', { name: 'coin' });
+    ctx.bus.emit('sfx', { name: 'kids_laugh' });
     L.phase = 'leave';
     L.since = st.minutes;
   } else if (L.phase === 'leave' && elapsed >= WALK_MINUTES) {

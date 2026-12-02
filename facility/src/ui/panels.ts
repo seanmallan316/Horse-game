@@ -7,6 +7,7 @@ import { colorName, horseValue } from '../horses/horseData';
 import { MODE_INFO } from '../horses/venues';
 import { trainBlocker } from '../horses/horseAI';
 import { TRAIT_ICON, traitOf } from '../horses/personality';
+import { knownTricks, trickProgress, TRICKS } from '../horses/tricks';
 import { breedBlocker, breedingUnlocked } from '../breeding/breeding';
 import { inherit, phenotype } from '../breeding/genetics';
 import { DISCIPLINES, eligibility, performanceScore, TIERS } from '../sim/competition';
@@ -115,6 +116,17 @@ function badges(ctx: Ctx, h: Horse): string {
   return b.join('');
 }
 
+/** Tricks: learned ones can be shown off, others practised (three practices learn one). */
+function trickRow(h: Horse): string {
+  const T = S.tricks;
+  return `<div class="trick-row"><span class="trick-label">${ICONS.sparkle}${T.title}</span>${TRICKS.map((t) => {
+    const p = trickProgress(h, t);
+    const known = p >= 100;
+    const dots = [34, 68, 100].map((v) => `<i class="${p >= v ? 'on' : ''}"></i>`).join('');
+    return `<button class="trick-chip ${known ? 'known' : ''}" data-act="${known ? 'trick-show' : 'trick-teach'}" data-id="${h.id}" data-trick="${t}" title="${known ? T.show : T.teach}">${T.name[t]}<span class="dots">${known ? ICONS.star : dots}</span></button>`;
+  }).join('')}</div>`;
+}
+
 /** Personality chip (icon + word + what it means) and the best friend, if any. */
 function traitRow(ctx: Ctx, h: Horse): string {
   const t = traitOf(h);
@@ -167,13 +179,14 @@ export function renderRoster(ctx: Ctx, ui: UIState): string {
       <span class="status ${cls}" data-status="${h.id}">${label}</span></div>
       ${h.boarder ? `<div class="owner">${R.visitor(esc(h.boarder.owner), fmtMoney(h.boarder.fee), round(h.boarder.satisfaction))}</div>` : ''}
       ${traitRow(ctx, h)}
+      ${h.growDays > 0 || h.boarder ? '' : trickRow(h)}
       ${statGrid(h.stats, h.potential)}
       <div class="care-grid four">${careBlock('energy', h.energy, `e${h.id}`)}${careBlock('tummy', 100 - h.hunger, `h${h.id}`)}${careBlock('happy', h.morale, `m${h.id}`)}${careBlock('legs', 100 - h.fatigue, `f${h.id}`)}</div>
       <div class="meta clean-row">${ICONS.broom} ${S.care.clean} <b data-m="c${h.id}">${clean === undefined ? '-' : round(clean)}</b>%</div>
       <div class="actions">
-        <button class="btn gold" data-act="care" data-id="${h.id}" ${h.task === 'resting' || h.task === 'grazing' ? '' : 'disabled'}>${ICONS.heart}${S.cuddle.button}</button>
-        <button class="btn gold" data-act="dress" data-id="${h.id}" ${h.task === 'resting' || h.task === 'grazing' ? '' : 'disabled'}>${ICONS.hanger}${S.wardrobe.button}</button>
-        <button class="btn gold" data-act="ride" data-id="${h.id}" ${(h.task === 'resting' || h.task === 'grazing') && h.growDays <= 0 && h.injuryDays <= 0 && !h.boarder && h.energy >= 20 ? '' : 'disabled'}>${ICONS.ride}${S.ride.button}</button>
+        <button class="btn gold" data-act="care" data-id="${h.id}">${ICONS.heart}${S.cuddle.button}</button>
+        <button class="btn gold" data-act="dress" data-id="${h.id}">${ICONS.hanger}${S.wardrobe.button}</button>
+        <button class="btn gold" data-act="ride" data-id="${h.id}" ${h.boarder ? 'disabled' : ''}>${ICONS.ride}${S.ride.button}</button>
         <button class="btn" data-act="feed" data-id="${h.id}" title="${fmtMoney(EXTRA_FEED_COST)}">${ICONS.carrot}${R.feed}</button>
         <button class="btn" data-act="rest" data-id="${h.id}">${ICONS.moon}${R.rest}</button>
         <button class="btn primary" data-act="train" data-id="${h.id}" ${trainBlocker(ctx, h) ? 'disabled' : ''}>${ICONS.bolt}${R.train}</button>
@@ -287,7 +300,24 @@ export function refreshStaff(root: HTMLElement, ctx: Ctx): void {
 // ------------------------------------------------------------------ shows
 const TROPHY_COL = ['#ffc53d', '#cfd8dc', '#e0a070'];
 
+/** Shows panel: the weekend shows, plus the everyday Talent show for horses that know tricks. */
 export function renderShows(ctx: Ctx, ui: UIState): string {
+  const main = renderShowsMain(ctx, ui);
+  if (ui.showTab === 'trophies') return main;
+  const T = S.tricks;
+  const day = Math.floor(ctx.state.minutes / 1440) + 1;
+  const stars = ctx.state.horses.filter((h) => !h.boarder && knownTricks(h).length);
+  let html = `<div class="card talent-card"><h4 class="section-title" style="margin-top:0">${ICONS.sparkle}${T.talent}</h4><p class="panel-note">${T.talentNote}</p>`;
+  if (!stars.length) html += `<p class="why">${T.talentNone}</p>`;
+  for (const h of stars) {
+    const done = h.talentDay === day;
+    html += `<div class="card-top" style="margin-top:6px">${swatch(h)}<div><h3>${esc(h.name)}</h3><div class="meta">${knownTricks(h).map((t) => T.name[t]).join(', ')}</div></div>
+      <button class="btn gold" style="margin-left:auto" data-act="talent" data-id="${h.id}" ${done || (h.task !== 'resting' && h.task !== 'grazing') ? 'disabled' : ''}>${ICONS.trophy}${done ? T.talentDone : T.talentGo}</button></div>`;
+  }
+  return main + html + '</div>';
+}
+
+function renderShowsMain(ctx: Ctx, ui: UIState): string {
   const st = ctx.state;
   const T = S.shows;
   const tabs = `<div class="seg tabs"><button data-act="showtab" data-id="enter" class="${ui.showTab === 'enter' ? 'on' : ''}">${T.tabEnter}</button><button data-act="showtab" data-id="trophies" class="${ui.showTab === 'trophies' ? 'on' : ''}">${T.tabCups(st.trophies.length)}</button></div>`;
@@ -461,6 +491,9 @@ export function renderSettings(s: Settings, ctx: Ctx): string {
     <input type="range" class="vol" style="width:140px;margin-left:auto" min="0" max="100" value="${round(s.volume * 100)}" data-act="volume"/></div>
     <div class="actions"><span class="il">${ICONS.music}<span>${T.music}</span></span><input type="range" class="vol" style="width:140px;margin-left:auto" min="0" max="100" value="${round(s.music * 100)}" data-act="music"/></div></div>
     ${canSpeak() ? `<div class="card"><div class="actions" style="margin-top:0"><label class="switch" style="margin-left:0"><input type="checkbox" data-act="readaloud" ${s.readAloud ? 'checked' : ''}/><span class="knob"></span>${S.speak.setting}</label></div><p class="panel-note" style="margin-top:6px">${S.speak.settingNote}</p></div>` : ''}
+    <div class="card"><h4 class="section-title" style="margin-top:0">${S.textSize.title}</h4>
+    <div class="seg big" style="margin-top:8px"><button data-act="textsize" data-id="normal" class="${s.textSize !== 'big' ? 'on' : ''}">Aa ${S.textSize.normal}</button><button data-act="textsize" data-id="big" class="${s.textSize === 'big' ? 'on' : ''}"><b style="font-size:1.3em">Aa</b> ${S.textSize.big}</button></div>
+    <div class="actions"><label class="switch" style="margin-left:0"><input type="checkbox" data-act="bigbuttons" ${s.bigButtons ? 'checked' : ''}/><span class="knob"></span>${S.bigButtons.setting}</label></div><p class="panel-note" style="margin-top:6px">${S.bigButtons.note}</p></div>
     <div class="card"><div class="actions" style="margin-top:0"><label class="switch" style="margin-left:0"><input type="checkbox" data-act="calm" ${s.calmMotion ? 'checked' : ''}/><span class="knob"></span>${S.calm.setting}</label></div><p class="panel-note" style="margin-top:6px">${S.calm.note}</p></div>
     <div class="card"><h4 class="section-title" style="margin-top:0">${T.game}</h4>
     <div class="actions"><button class="btn primary" data-act="save">${ICONS.save}${T.save}</button><button class="btn" data-act="guide">${ICONS.star}${T.guide}</button><button class="btn danger" data-act="newgame">${T.newGame}</button></div>

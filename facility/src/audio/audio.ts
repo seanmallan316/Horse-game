@@ -136,6 +136,37 @@ export class AudioEngine {
     if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(v * this.duck, this.ctx.currentTime, 0.2);
   }
 
+  private extraLoops = new Map<string, { gain: GainNode; src: AudioBufferSourceNode }>();
+
+  /**
+   * Named looping sample (e.g. gallop_loop) faded to `level` (0 = silent) at a playback `rate`.
+   * Created on first use; returns false when the sample is not available.
+   */
+  setLoop(name: string, level: number, rate = 1): boolean {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return false;
+    let l = this.extraLoops.get(name);
+    if (!l) {
+      if (level <= 0.001) return this.buffers.has(name);
+      const buf = this.buffers.get(name);
+      if (!buf) return false;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.loopStart = 0.03;
+      src.loopEnd = Math.max(0.1, buf.duration - 0.03);
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(gain).connect(this.master);
+      src.start(0, 0.03);
+      l = { gain, src };
+      this.extraLoops.set(name, l);
+    }
+    l.gain.gain.setTargetAtTime(Math.max(0, level) * (this.manifest[name]?.gain ?? 1), ctx.currentTime, 0.12);
+    l.src.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.1);
+    return true;
+  }
+
   /** Seamless loops (trimmed of MP3 encoder padding) for rain and birds. */
   private startLoops(): void {
     const ctx = this.ctx;

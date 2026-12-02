@@ -42,6 +42,9 @@ export const STICKERS: StickerDef[] = [
   { id: 'friends', name: 'Best Friends', how: 'Two horses become best friends in the field', icon: 'heart', bg: '#ffd1e6' },
   { id: 'ride', name: 'Off We Go!', how: 'Go for a ride', icon: 'horse', bg: '#d9f1ff' },
   { id: 'lesson', name: 'Little Riders', how: 'Teach a riding lesson', icon: 'staff', bg: '#d8f5c8' },
+  { id: 'grandma', name: 'Grandma\'s Star', how: 'Make Grandma Rose proud with a 3-star farm', icon: 'letter', bg: '#ffe3ee' },
+  { id: 'trick', name: 'Clever Horse', how: 'Teach a horse a trick', icon: 'sparkle', bg: '#e8f6ff' },
+  { id: 'talent', name: 'Star of the Show', how: 'Take part in a Talent show', icon: 'trophy', bg: '#fff1a8' },
   { id: 'unicorn', name: 'Magic Friend', how: 'A unicorn lives at your farm', icon: 'unicorn', bg: '#e6dcff' },
 ];
 
@@ -104,6 +107,8 @@ export function checkStickers(ctx: Ctx): void {
   has('dress_up', (c.dressups ?? 0) >= 1);
   has('photo_1', (c.photos ?? 0) >= 1);
   has('friends', (c.friends ?? 0) >= 1);
+  has('trick', (c.tricks ?? 0) >= 1);
+  has('talent', (c.talent ?? 0) >= 1);
   has('ride', (c.rides ?? 0) >= 1);
   has('lesson', (c.lessons ?? 0) >= 1);
   has('jobs_3', (c.allJobs ?? 0) >= 1);

@@ -52,14 +52,17 @@ export function placeStructure(ctx: Ctx, kind: StructureKind, gx: number, gz: nu
     ctx.bus.emit('toast', { text: S.toast.needStars(def.name, def.minRating), kind: 'bad' });
     return false;
   }
-  if (!canAfford(ctx, def.cost)) {
+  // decorations from Grandma Rose's gifts are free
+  const free = !!def.decor && (ctx.state.freeDecor ?? 0) > 0;
+  if (!free && !canAfford(ctx, def.cost)) {
     ctx.bus.emit('toast', { text: S.toast.poor(def.name, fmtMoney(def.cost)), kind: 'bad' });
     return false;
   }
   const lay = stallLayout(kind);
   ctx.state.structures.push({ id: ctx.state.nextId++, kind, gx, gz, rot, ...(lay ? { clean: lay.x.map(() => 100) } : {}) });
   ctx.grid.rebuild(ctx.state);
-  changeFunds(ctx, -def.cost, def.name);
+  if (free) ctx.state.freeDecor = (ctx.state.freeDecor ?? 1) - 1;
+  else changeFunds(ctx, -def.cost, def.name);
   ctx.bus.emit('toast', { text: def.decor ? S.toast.pretty(def.name) : S.toast.built(def.name), kind: 'money' });
   const c = gridToWorld(gx, gz);
   ctx.bus.emit('celebrate', { x: c.x, z: c.z, big: !def.decor });

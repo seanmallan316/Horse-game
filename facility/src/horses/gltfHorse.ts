@@ -188,6 +188,7 @@ const _q3 = new THREE.Quaternion();
 const _v1 = new THREE.Vector3();
 const AX_Y = new THREE.Vector3(0, 1, 0);
 const AX_Z = new THREE.Vector3(0, 0, 1);
+const AX_X = new THREE.Vector3(1, 0, 0);
 
 /**
  * Skinned authored horse (horse.glb) driven like the procedural HorseModel:
@@ -217,6 +218,8 @@ export class GltfHorse implements HorseRig {
   private coatMat: THREE.MeshStandardMaterial | null = null;
   private mud: MudState | null = null;
   private bones = new Map<string, { bone: THREE.Bone; rest: THREE.Quaternion }>();
+  private trickName = '';
+  private trickT = 0;
   private fid = { t: Math.random() * 10, swish: 0, swishAt: 2 + Math.random() * 4, turn: 0, turnDir: 1, turnAt: 3 + Math.random() * 5 };
 
   constructor(asset: CharacterAsset, look: HorseLook) {
@@ -234,7 +237,7 @@ export class GltfHorse implements HorseRig {
         o.visible = false;
         this.acc.set(n.replace(/_\d+$/, ''), o);
       }
-      if ((o as THREE.Bone).isBone && ['head', 'neck', 'tail1', 'tail2', 'body'].includes(n)) this.bones.set(n, { bone: o as THREE.Bone, rest: o.quaternion.clone() });
+      if ((o as THREE.Bone).isBone && ['head', 'neck', 'tail1', 'tail2', 'body', 'u_lf', 'l_lf'].includes(n)) this.bones.set(n, { bone: o as THREE.Bone, rest: o.quaternion.clone() });
       if (n.startsWith('mark_')) {
         if (n === 'mark_blaze') o.visible = !!look.blaze;
         else if (n === 'mark_star') o.visible = !!look.star && !look.blaze;
@@ -444,6 +447,49 @@ export class GltfHorse implements HorseRig {
     this.mud.attr.needsUpdate = true;
   }
 
+  // ---------------------------------------------------------------- tricks
+  /** Play a trick on top of the idle pose: bow, spin, wave (a front hoof), nod. */
+  doTrick(name: string): void {
+    this.trickName = name;
+    this.trickT = 0;
+  }
+
+  private static TRICK_LEN: Record<string, number> = { bow: 2.6, spin: 1.9, wave: 2.6, nod: 2.0 };
+
+  private applyTrick(dt: number): void {
+    if (!this.trickName) return;
+    const len = GltfHorse.TRICK_LEN[this.trickName] ?? 2;
+    this.trickT += dt;
+    const t = this.trickT / len;
+    if (t >= 1) {
+      this.trickName = '';
+      this.model.rotation.y = 0;
+      return;
+    }
+    const env = Math.sin(Math.min(1, t * 1.25) * Math.PI); // in, hold, out
+    const ease = t * t * (3 - 2 * t);
+    switch (this.trickName) {
+      case 'bow':
+        this.turnBone('body', AX_X, -0.14 * env);
+        this.turnBone('neck', AX_X, 0.75 * env);
+        this.turnBone('head', AX_X, 0.35 * env);
+        break;
+      case 'nod':
+        this.turnBone('neck', AX_X, (0.12 + 0.28 * Math.max(0, Math.sin(t * Math.PI * 8))) * env);
+        this.turnBone('head', AX_X, 0.2 * Math.sin(t * Math.PI * 8) * env);
+        break;
+      case 'wave':
+        this.turnBone('body', AX_X, 0.1 * env);
+        this.turnBone('u_lf', AX_X, (-1.05 + 0.3 * Math.sin(t * Math.PI * 10)) * env);
+        this.turnBone('l_lf', AX_X, 0.9 * env);
+        this.turnBone('neck', AX_Y, 0.2 * env);
+        break;
+      case 'spin':
+        this.model.rotation.y = ease * Math.PI * 2;
+        break;
+    }
+  }
+
   // ---------------------------------------------------------------- idle fidgets
   /** Rotate a bone about a model-space axis (on top of whatever the clip set this frame). */
   private turnBone(name: string, axis: THREE.Vector3, ang: number): void {
@@ -510,7 +556,8 @@ export class GltfHorse implements HorseRig {
       } else this.current.timeScale = 1;
     }
     this.mixer.update(dt * scale);
-    if (scale > 0) this.fidget(dt * Math.min(scale, 1.5), gait === 'idle' && !this.graze);
+    if (scale > 0 && !this.trickName) this.fidget(dt * Math.min(scale, 1.5), gait === 'idle' && !this.graze);
+    this.applyTrick(dt);
     if (gait !== 'idle' && this.current && this.onFootfall) {
       const dur = this.current.getClip().duration || 1;
       const phase = (this.current.time % dur) / dur;

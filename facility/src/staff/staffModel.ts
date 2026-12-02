@@ -6,6 +6,8 @@ import { assets, type CharacterAsset } from '../assets/assets';
 /** Common interface for procedural and authored (GLB) people. */
 export interface PersonRig {
   readonly root: THREE.Group;
+  /** a gesture shown while standing still ('wave' or 'cheer'), null for none */
+  pose: 'wave' | 'cheer' | null;
   update(dt: number, walking: boolean, working: boolean, carrying?: boolean): void;
   dispose(): void;
 }
@@ -128,6 +130,7 @@ export class StaffModel implements PersonRig {
 
   /** walking: whether moving; working: small gestures. dt in sim seconds. */
   private seated = false;
+  pose: 'wave' | 'cheer' | null = null;
 
   /** Riding pose for the simple model: legs forward and apart. */
   sitAstride(): void {
@@ -138,6 +141,16 @@ export class StaffModel implements PersonRig {
 
   update(dt: number, walking: boolean, working: boolean): void {
     if (this.seated) return;
+    if (this.pose && !walking) {
+      // simple model: right arm up waving (both arms for a cheer)
+      this.phase = (this.phase + dt * 1.6) % 1;
+      const w = Math.sin(this.phase * Math.PI * 2);
+      this.arms[1].rotation.set(0, 0, 2.6 + w * 0.3);
+      this.arms[0].rotation.set(0, 0, this.pose === 'cheer' ? -2.6 - w * 0.3 : 0);
+      this.legs[0].rotation.x = this.legs[1].rotation.x = 0;
+      return;
+    }
+    this.arms[0].rotation.z = this.arms[1].rotation.z = 0;
     this.amp += ((walking ? 1 : 0) - this.amp) * Math.min(1, dt * 6);
     if (walking) this.phase = (this.phase + dt * 1.15) % 1;
     const s = Math.sin(this.phase * Math.PI * 2);
@@ -182,6 +195,7 @@ export class GltfPerson implements PersonRig {
   private wave = false;
   private ride = false;
   private waveT = Math.random() * 10;
+  pose: 'wave' | 'cheer' | null = null;
 
   constructor(asset: CharacterAsset, role: StaffRole, seed: number, shirt?: string, look: PersonLook = {}) {
     const o = { ...OUTFITS[role], ...(shirt ? { top: shirt } : {}) };
@@ -240,14 +254,18 @@ export class GltfPerson implements PersonRig {
   update(dt: number, walking: boolean, working: boolean, carrying = false): void {
     const carry = walking && carrying && this.actions.has('carry');
     const brushing = !walking && working;
-    this.play(carry ? 'carry' : walking ? 'walk' : brushing ? 'brush' : 'idle');
+    // authored clips when the model has them: seated riding, waving, cheering
+    const rideClip = this.ride && this.actions.has('ride');
+    const gesture = !walking && !this.ride ? this.pose ?? (this.wave && this.actions.has('wave') ? 'wave' : null) : null;
+    const gestureClip = gesture && this.actions.has(gesture) ? gesture : null;
+    this.play(rideClip ? 'ride' : gestureClip ?? (carry ? 'carry' : walking ? 'walk' : brushing ? 'brush' : 'idle'));
     if (this.bucket) this.bucket.visible = carry;
     if (this.brush) this.brush.visible = brushing;
     for (const a of this.arms) a.bone.quaternion.copy(a.rest);
     for (const l of this.legs) l.bone.quaternion.copy(l.rest);
     this.mixer.update(dt);
-    if (this.ride) {
-      // astride: thighs forward and apart, knees bent down along the horse's sides
+    if (this.ride && !rideClip) {
+      // no "ride" clip: astride by bending the leg bones (thighs forward and apart, knees down)
       for (const l of this.legs) {
         const side = l.name.endsWith('_l') ? 1 : -1;
         if (l.name.startsWith('u')) {
@@ -261,7 +279,7 @@ export class GltfPerson implements PersonRig {
         }
       }
     }
-    if (this.wave && !walking) {
+    if ((this.wave || this.pose) && !walking && !gestureClip && !this.ride) {
       // cheer: one arm (or both) up, waving side to side
       this.waveT += dt;
       for (const a of this.arms) {

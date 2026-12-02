@@ -41,16 +41,27 @@ export class StaffView {
     return hits.length ? ((hits[0].object.userData.staffId as number) ?? 0) : 0;
   }
 
+  private waveUntil = new Map<number, number>();
+
+  /** The helper waves hello for a couple of seconds. */
+  wave(id: number): void {
+    this.waveUntil.set(id, performance.now() + 2600);
+  }
+
   positionOf(id: number): THREE.Vector3 | null {
     return this.vis.get(id)?.model.root.position ?? null;
   }
 
   update(dt: number, simScale: number): void {
     if (this.vis.size !== this.ctx.state.staff.length) this.sync();
+    const now = performance.now();
     for (const { staff: s, model } of this.vis.values()) {
       model.root.position.set(s.x, 0.1, s.z);
       model.root.rotation.y = s.heading;
-      model.update(dt * simScale, s.task === 'walking', s.task === 'working' && s.job?.kind !== 'rest' && s.job?.kind !== 'coach', s.role === 'groom' && s.supplies > 0);
+      const waving = (this.waveUntil.get(s.id) ?? 0) > now;
+      model.pose = waving ? 'wave' : null;
+      // a waving helper stops for a moment (animates even when the farm is paused)
+      model.update(waving ? dt : dt * simScale, s.task === 'walking' && !waving, !waving && s.task === 'working' && s.job?.kind !== 'rest' && s.job?.kind !== 'coach', s.role === 'groom' && s.supplies > 0);
     }
   }
 }

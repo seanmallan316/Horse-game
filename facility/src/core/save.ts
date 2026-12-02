@@ -133,6 +133,8 @@ export function loadSettings(): Settings {
       muted: !!s.muted,
       readAloud: !!s.readAloud,
       calmMotion: typeof s.calmMotion === 'boolean' ? s.calmMotion : prefersCalm(),
+      textSize: s.textSize === 'big' ? 'big' : 'normal',
+      bigButtons: !!s.bigButtons,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

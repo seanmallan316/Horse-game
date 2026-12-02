@@ -77,6 +77,7 @@ export function enterCompetition(ctx: Ctx, id: number, discipline: Discipline = 
   const T = TIERS[tier];
   const D = DISCIPLINES[discipline];
   changeFunds(ctx, -T.fee, `${T.name} ${D.name} entry: ${h.name}`);
+  bump(ctx, 'shows');
   // pretty outfits give a tiny confidence boost and a chance at the Best Dressed rosette
   const worn = wornCount(h);
   const brave = h.trait === 'brave' && discipline !== 'dressage' ? 2.5 : 0;

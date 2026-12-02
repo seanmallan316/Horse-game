@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Ctx } from '../core/context';
 import type { CompetitionResult } from '../core/events';
-import type { Structure, VenueKind } from '../core/types';
+import type { Horse, Structure, VenueKind } from '../core/types';
 import { localToWorld, rotY } from '../grid/grid';
 import { assets, cloneWithMaterials } from '../assets/assets';
 import { GltfHorse } from '../horses/gltfHorse';
@@ -104,65 +104,7 @@ export class ShowScene {
     this.host.setSpeed(0);
     this.host.scene.add(this.group);
 
-    const W = (x: number, z: number): THREE.Vector3 => {
-      const p = localToWorld(venue!, x, z);
-      return new THREE.Vector3(p.x, 0, p.z);
-    };
-    // crowd, grandstand and podium go on the far side of the ring so they never block the view
-    const cam = rig.camera.position;
-    const c0 = W(0, 0);
-    const toCam = new THREE.Vector2(cam.x - c0.x, cam.z - c0.z);
-    const a = venue.rot * (Math.PI / 2);
-    const camLocalZ = toCam.x * Math.sin(a) + toCam.y * Math.cos(a);
-    const far = camLocalZ > 0 ? -1 : 1; // local z sign of the far side
-    const face = rotY(venue.rot) + (far > 0 ? Math.PI : 0); // look towards the ring centre
-    const n = 16;
-    for (let i = 0; i < n; i++) {
-      const lx = -half.x + 2 + ((half.x * 2 - 4) * i) / (n - 1) + (Math.random() - 0.5) * 0.6;
-      if (far > 0 && kind !== 'dressage' && Math.abs(lx + 1) < 2.2) continue; // keep the gate clear
-      const kid = Math.random() < 0.3;
-      const p = W(lx, far * (half.z + (kid ? 1.0 : 1.4) + Math.random() * 0.7));
-      const rp = createPersonRig('groom', i * 7 + 3, SHIRTS[(i * 3 + Math.floor(Math.random() * 8)) % SHIRTS.length], {
-        skin: SKINS[Math.floor(Math.random() * SKINS.length)],
-        hair: HAIRS[Math.floor(Math.random() * HAIRS.length)],
-        parts: PARTS[Math.floor(Math.random() * PARTS.length)],
-        wave: Math.random() < 0.45,
-        kid,
-      });
-      rp.root.position.copy(p);
-      rp.root.rotation.y = face;
-      this.group.add(rp.root);
-      this.crowd.push({ rig: rp, base: p.clone(), phase: Math.random() * 6 });
-    }
-    const stand = assets.prop('grandstand');
-    if (stand) {
-      const o = cloneWithMaterials(stand);
-      o.position.copy(W(half.x - 5, far * (half.z + 4.6)));
-      o.rotation.y = face; // its front (+Z) faces the ring
-      this.group.add(o);
-    }
-    // flags along the far rail and balloon bunches at the corners
-    for (let i = 0; i < 4; i++) {
-      const f = makeFlag(SHIRTS[(i * 2 + 1) % SHIRTS.length]);
-      f.position.copy(W(-half.x + 1 + ((half.x * 2 - 2) * i) / 3, far * (half.z + 3.1)));
-      f.rotation.y = face + Math.PI / 2;
-      this.group.add(f);
-      this.flags.push(f.getObjectByName('flag') as THREE.Mesh);
-    }
-    for (const sx of [-1, 1]) {
-      const b = makeBalloons(sx > 0 ? 2 : 0);
-      b.position.copy(W(sx * (half.x + 0.8), far * (half.z + 0.6)));
-      this.group.add(b);
-      this.balloons.push(b);
-    }
-    const bunt = assets.prop('bunting');
-    for (const lx of [-half.x + 3, 0.5 + half.x / 2]) {
-      if (!bunt) break;
-      const o = cloneWithMaterials(bunt);
-      o.position.copy(W(lx, far * (half.z + 0.5)));
-      o.rotation.y = face;
-      this.group.add(o);
-    }
+    const { W, far, face } = this.stage(venue, kind, half);
 
     // the performing horse (a visual copy; the real one stays at home)
     this.horse = assets.horse ? new GltfHorse(assets.horse, h) : new HorseModel(h);
@@ -257,6 +199,8 @@ export class ShowScene {
         // the horse trots over and stands proudly by the podium
         this.horse!.root.position.copy(W(-half.x + 4, far * (half.z - 4.4)));
         this.horse!.root.rotation.y = face + Math.PI / 2;
+        // the crowd cheers (arms up, a little hop) when the prize is shown
+        for (const c of this.crowd) c.rig.pose = 'cheer';
         if (r.placing <= 3) {
           const src = assets.prop(r.placing === 1 ? 'trophy' : 'rosette');
           if (src) {
@@ -301,6 +245,168 @@ export class ShowScene {
     };
     this.raf = requestAnimationFrame(loop);
     return true;
+  }
+
+
+  /**
+   * Talent show: the horse stands in the middle of the ring and shows off its tricks one after
+   * another while the crowd waves, then everyone cheers and a rosette pops up. Purely visual.
+   */
+  playTalent(h: Horse, tricks: string[], done: () => void): boolean {
+    const st = this.host.ctx.state;
+    const venue = st.structures.find((s) => s.kind === 'arena') ?? st.structures.find((s) => s.kind === 'dressage') ?? st.structures.find((s) => s.kind === 'jumping');
+    if (!venue || !tricks.length) return false;
+    const kind = venue.kind as VenueKind;
+    const half = VENUE_HALF[kind];
+    const rig = this.host.rig;
+    const prev = { target: rig.target.clone(), dist: rig.distance, yaw: rig.yaw, speed: st.speed, minDist: rig.minDist };
+    this.host.setSpeed(0);
+    this.host.scene.add(this.group);
+    const { W, face } = this.stage(venue, kind, half);
+    const horse: HorseRig = assets.horse ? new GltfHorse(assets.horse, h) : new HorseModel(h);
+    this.horse = horse;
+    horse.setTack(false);
+    const centre = W(0, 0);
+    horse.root.position.copy(centre).setY(0.02);
+    horse.root.rotation.y = face + Math.PI * 0.8;
+    this.group.add(horse.root);
+    const ov = document.createElement('div');
+    ov.className = 'show-overlay';
+    ov.innerHTML = `<div class="show-title">${esc(S.tricks.talentTitle)}</div><button class="btn big show-skip">${S.show.skip}</button>`;
+    this.host.uiRoot().appendChild(ov);
+    this.host.uiRoot().classList.add('showing');
+    this.overlay = ov;
+    rig.follow = null;
+    rig.minDist = 9;
+    rig.focus(centre.x, centre.z);
+    rig.rotateTo(face);
+    rig.setZoom(19, true);
+    const calm = this.host.calm();
+    const slot = 2.9;
+    const end = 1 + tricks.length * slot;
+    let t = 0;
+    let nextTrick = 0;
+    let finished = false;
+    let last = performance.now();
+    const finish = (): void => {
+      if (finished) return;
+      finished = true;
+      cancelAnimationFrame(this.raf);
+      this.cleanup();
+      rig.minDist = prev.minDist;
+      rig.focus(prev.target.x, prev.target.z);
+      rig.setZoom(prev.dist, true);
+      rig.rotateTo(prev.yaw);
+      this.host.setSpeed(prev.speed || 1);
+      done();
+    };
+    (ov.querySelector('.show-skip') as HTMLElement).addEventListener('click', finish);
+    this.host.sfx('cheer');
+    const loop = (): void => {
+      this.raf = requestAnimationFrame(loop);
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      t += dt;
+      if (nextTrick < tricks.length && t >= 1 + nextTrick * slot) {
+        horse.doTrick(tricks[nextTrick]);
+        this.host.sfx(nextTrick % 2 ? 'nicker' : 'star', centre.x, centre.z);
+        this.host.sparkle(centre.x, 1.8, centre.z);
+        for (const c of this.crowd) c.rig.pose = Math.random() < 0.6 ? 'wave' : null;
+        nextTrick++;
+      }
+      if (t >= end && !this.prize) {
+        for (const c of this.crowd) c.rig.pose = 'cheer';
+        const src = assets.prop('rosette');
+        if (src) {
+          this.prize = cloneWithMaterials(src);
+          this.prize.position.copy(centre).add(new THREE.Vector3(0, 2.9, 0));
+          this.prize.scale.setScalar(0.01);
+          this.group.add(this.prize);
+        }
+        this.host.sfx('fanfare');
+        this.host.sfx('cheer');
+      }
+      if (this.prize) {
+        const k = Math.min(1, (t - end) / 0.7);
+        this.prize.scale.setScalar(Math.max(0.01, k < 1 ? 1.6 * Math.sin(k * Math.PI * 0.75) : 1.4));
+        this.prize.rotation.y += dt * 1.6;
+      }
+      horse.update(dt, 'idle', 1);
+      for (const c of this.crowd) {
+        c.rig.update(dt, false, false);
+        c.rig.root.position.y = c.base.y + Math.abs(Math.sin(t * 6 + c.phase)) * (calm ? 0.04 : 0.12);
+      }
+      if (t > end + 3) finish();
+    };
+    this.raf = requestAnimationFrame(loop);
+    return true;
+  }
+
+  /** Crowd, grandstand, flags, balloons and bunting on the far side of the ring from the camera. */
+  private stage(venue: Structure, kind: VenueKind, half: { x: number; z: number }): { W: (x: number, z: number) => THREE.Vector3; far: number; face: number } {
+    const rig = this.host.rig;
+    const W = (x: number, z: number): THREE.Vector3 => {
+      const p = localToWorld(venue, x, z);
+      return new THREE.Vector3(p.x, 0, p.z);
+    };
+    // crowd, grandstand and podium go on the far side of the ring so they never block the view
+    const cam = rig.camera.position;
+    const c0 = W(0, 0);
+    const toCam = new THREE.Vector2(cam.x - c0.x, cam.z - c0.z);
+    const a = venue.rot * (Math.PI / 2);
+    const camLocalZ = toCam.x * Math.sin(a) + toCam.y * Math.cos(a);
+    const far = camLocalZ > 0 ? -1 : 1; // local z sign of the far side
+    const face = rotY(venue.rot) + (far > 0 ? Math.PI : 0); // look towards the ring centre
+    const n = 16;
+    for (let i = 0; i < n; i++) {
+      const lx = -half.x + 2 + ((half.x * 2 - 4) * i) / (n - 1) + (Math.random() - 0.5) * 0.6;
+      if (far > 0 && kind !== 'dressage' && Math.abs(lx + 1) < 2.2) continue; // keep the gate clear
+      const kid = Math.random() < 0.3;
+      const p = W(lx, far * (half.z + (kid ? 1.0 : 1.4) + Math.random() * 0.7));
+      const rp = createPersonRig('groom', i * 7 + 3, SHIRTS[(i * 3 + Math.floor(Math.random() * 8)) % SHIRTS.length], {
+        skin: SKINS[Math.floor(Math.random() * SKINS.length)],
+        hair: HAIRS[Math.floor(Math.random() * HAIRS.length)],
+        parts: PARTS[Math.floor(Math.random() * PARTS.length)],
+        wave: Math.random() < 0.45,
+        kid,
+      });
+      rp.root.position.copy(p);
+      rp.root.rotation.y = face;
+      this.group.add(rp.root);
+      this.crowd.push({ rig: rp, base: p.clone(), phase: Math.random() * 6 });
+    }
+    const stand = assets.prop('grandstand');
+    if (stand) {
+      const o = cloneWithMaterials(stand);
+      o.position.copy(W(half.x - 5, far * (half.z + 4.6)));
+      o.rotation.y = face; // its front (+Z) faces the ring
+      this.group.add(o);
+    }
+    // flags along the far rail and balloon bunches at the corners
+    for (let i = 0; i < 4; i++) {
+      const f = makeFlag(SHIRTS[(i * 2 + 1) % SHIRTS.length]);
+      f.position.copy(W(-half.x + 1 + ((half.x * 2 - 2) * i) / 3, far * (half.z + 3.1)));
+      f.rotation.y = face + Math.PI / 2;
+      this.group.add(f);
+      this.flags.push(f.getObjectByName('flag') as THREE.Mesh);
+    }
+    for (const sx of [-1, 1]) {
+      const b = makeBalloons(sx > 0 ? 2 : 0);
+      b.position.copy(W(sx * (half.x + 0.8), far * (half.z + 0.6)));
+      this.group.add(b);
+      this.balloons.push(b);
+    }
+    const bunt = assets.prop('bunting');
+    for (const lx of [-half.x + 3, 0.5 + half.x / 2]) {
+      if (!bunt) break;
+      const o = cloneWithMaterials(bunt);
+      o.position.copy(W(lx, far * (half.z + 0.5)));
+      o.rotation.y = face;
+      this.group.add(o);
+    }
+
+    return { W, far, face };
   }
 
   private cleanup(): void {

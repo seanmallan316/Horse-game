@@ -16,6 +16,9 @@ import { SeasonParticles, seasonState } from './world/seasons';
 import { patchForSnow, SeasonProps, setTrodden, snowCap } from './world/winter';
 import { LessonView } from './render/lessonView';
 import { checkJobs } from './core/jobs';
+import { knownTricks } from './horses/tricks';
+import { bump } from './core/progress';
+import { checkLetterGoals, dueLetter, markShown } from './core/letters';
 import { Tutorial } from './ui/tutorial';
 import { speak } from './ui/speech';
 import { DustSystem } from './render/particles';
@@ -40,6 +43,7 @@ import { cellOf, footprintSize, gridToWorld, localToWorld } from './grid/grid';
 import { TILE } from './core/constants';
 import { DEFS, stallLayout } from './structures/defs';
 import { navigate } from './grid/navigation';
+import { footprintCenter } from './grid/grid';
 import { esc, ICONS } from './ui/icons';
 import { taskLabel } from './ui/panels';
 import { VENUE_HALF } from './structures/defs';
@@ -123,7 +127,11 @@ export class Game {
   private lateWinter = false;
   private breathT = 0;
   private friendT = 0;
-  private coolSky = new THREE.Color('#8fa9e0');
+  private bellT = 8;
+  private letterT = 3;
+  private coolSky = new THREE.Color('#9fb6e6');
+  private paleSun = new THREE.Color('#fff2e0');
+  private snowFog = new THREE.Color('#b9c6da');
   private tutorial!: Tutorial;
   private jobsTimer = 0;
   private lampLights: THREE.PointLight[] = [];
@@ -316,6 +324,19 @@ export class Game {
       const r = cv.getBoundingClientRect();
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.rig.camera);
+      // tapping a helper: they wave hello
+      const sid = this.horses.pick(ray) ? 0 : this.staffView.pick(ray);
+      if (sid) {
+        const who = this.ctx.state.staff.find((x) => x.id === sid);
+        const sp = this.staffView.positionOf(sid);
+        this.staffView.wave(sid);
+        if (who && sp) {
+          const q = sp.clone().setY(2.1).project(this.rig.camera);
+          this.hud.bubble(S.staffHi(who.name.split(' ')[0]), r.left + ((q.x + 1) / 2) * r.width, r.top + ((1 - q.y) / 2) * r.height);
+        }
+        this.audio.blip('click');
+        return;
+      }
       const hit = this.decor.poke(ray);
       if (!hit) return;
       const lines = S.pets[hit.kind];
@@ -414,7 +435,14 @@ export class Game {
       openCare: (id, mode) => this.openCare(id, mode),
       photoMode: () => void this.openPhoto(),
       openRide: (id) => void this.openRide(id),
+      talentShow: (id) => void this.talentShow(id),
       restartTutorial: () => this.tutorial.start(true),
+      setLook: (v) => {
+        if (v.textSize) this.settings.textSize = v.textSize;
+        if (v.bigButtons !== undefined) this.settings.bigButtons = v.bigButtons;
+        this.applyCalm();
+        saveSettings(this.settings);
+      },
       setCalm: (v) => {
         this.settings.calmMotion = v;
         this.applyCalm();
@@ -612,6 +640,8 @@ export class Game {
     const v = !!this.settings.calmMotion;
     this.rig.calm = v;
     document.documentElement.classList.toggle('calm', v);
+    document.documentElement.classList.toggle('text-big', this.settings.textSize === 'big');
+    document.documentElement.classList.toggle('big-buttons', !!this.settings.bigButtons);
   }
 
   /** Begin a brand-new farm (state is fresh): ready-made little farm or an empty field. */
@@ -658,6 +688,10 @@ export class Game {
     if (h && (h.task === 'resting' || h.task === 'grazing')) {
       this.hud.togglePanel(null);
       void this.loadCare().then((c) => c.open(h, mode));
+    } else if (h) {
+      // never a dead button: say why, kindly
+      this.hud.toast(S.toast.busy(h.name), 'info');
+      this.audio.blip('error');
     }
   }
 
@@ -745,7 +779,10 @@ export class Game {
     if (!h || this.careActive || this.ride?.active) return;
     const mod = await import('./ui/rideMode');
     if (!mod.canRide(h)) {
-      this.hud.toast(S.ride.cant(h.name), 'bad');
+      const R = S.ride;
+      const why = h.growDays > 0 ? R.tooSmall(h.name) : h.injuryDays > 0 ? R.sore(h.name) : h.energy < 20 ? R.tired(h.name) : S.toast.busy(h.name);
+      this.hud.toast(why, 'info');
+      this.audio.blip('error');
       return;
     }
     this.ride ??= new mod.RideMode({
@@ -765,10 +802,37 @@ export class Game {
       toast: (t) => this.hud.toast(t, 'good'),
       calm: () => !!this.settings.calmMotion,
       readAloud: () => this.settings.readAloud,
+      loop: (n, level, rate) => void this.audio.setLoop(n, level, rate),
+      winter: () => this.season.snow > 0.4,
     });
     this.selectHorse(0);
     this.hud.togglePanel(null);
     this.ride.open(h);
+  }
+
+  /** Talent show: once a day, a horse shows off its tricks in the ring (everyone gets a rosette). */
+  private async talentShow(id: number): Promise<void> {
+    const st = this.ctx.state;
+    const h = st.horses.find((x) => x.id === id);
+    if (!h) return;
+    const tricks = knownTricks(h);
+    const day = Math.floor(st.minutes / 1440) + 1;
+    if (!tricks.length || h.talentDay === day) return;
+    const show = await this.loadShow();
+    const reward = (): void => {
+      h.talentDay = day;
+      const prize = 300;
+      actions.changeFunds(this.ctx, prize, `Talent show: ${h.name}`);
+      h.morale = Math.min(100, h.morale + 8);
+      this.ctx.bus.emit('celebrate', { x: h.x, z: h.z, big: true });
+      bump(this.ctx, 'talent');
+      const list = tricks.map((t) => S.tricks.name[t].toLowerCase()).join(', ');
+      this.hud.talentResult(h.name, list, actions.fmtMoney(prize));
+    };
+    if (!show?.playTalent(h, tricks, reward)) {
+      this.hud.toast(S.tricks.talentNone, 'info');
+      return;
+    }
   }
 
   get rideActive(): boolean {
@@ -1042,7 +1106,7 @@ export class Game {
       pan = (dx * right.x + dz * right.z) / 30;
     }
     // a soft, higher "nicker" made from the neigh sample
-    if (name === 'nicker') {
+    if (name === 'nicker' && !this.audio.has('nicker')) {
       this.audio.play('neigh', { distance, pan, gain: 0.4, pitch: 1.32 });
       return;
     }
@@ -1100,6 +1164,26 @@ export class Game {
     this.sparkles.update(realDt);
     this.hearts.update(realDt);
     this.tutorial.update(realDt);
+    // Grandma Rose's letters (never on top of another card, a ride or a show)
+    this.letterT -= realDt;
+    if (this.letterT <= 0 && this.started && !st.gameOver) {
+      this.letterT = 2;
+      for (const l of checkLetterGoals(this.ctx)) {
+        const g = [l.gift.money ? actions.fmtMoney(l.gift.money) : '', l.gift.decor ? S.grandma.giftDecor(l.gift.decor) : ''].filter(Boolean).join(' + ');
+        if (g) this.hud.toast(S.grandma.thanks(g), 'money');
+        this.sfx('star');
+        this.hud.confetti();
+      }
+      const busy = !!this.container.querySelector('.modal-wrap') || this.careActive || this.rideActive || this.photo?.active || st.speed === 0;
+      const tutorialOn = (st.tutorial ?? -1) >= 0 && Math.floor(st.minutes / 1440) < 1;
+      const due = busy || tutorialOn ? null : dueLetter(this.ctx);
+      if (due) {
+        markShown(this.ctx, due);
+        const prev = st.speed;
+        this.setSpeed(0);
+        this.hud.letterCard(due.id, due.gift, () => this.setSpeed(prev || 1));
+      }
+    }
     this.lessons.update(realDt * (st.speed === 0 ? 0 : Math.min(st.speed, 2)));
     // best friends grazing side by side: a little heart floats up between them now and then
     this.friendT -= realDt;
@@ -1125,8 +1209,11 @@ export class Game {
     // snow: cool blue shade and a little less sun so white fields keep their shape
     const snowNow = this.season.snow;
     if (snowNow > 0.01) {
-      this.lighting.hemi.color.lerp(this.coolSky, 0.45 * snowNow);
+      // keep snow bluish-white: pull the (dusk-lavender) sky light and the sun towards neutral cool tones
+      this.lighting.hemi.color.lerp(this.coolSky, 0.7 * snowNow);
+      this.lighting.sun.color.lerp(this.paleSun, 0.45 * snowNow);
       this.lighting.sun.intensity *= 1 - 0.22 * snowNow;
+      if (this.scene.fog) (this.scene.fog as THREE.Fog).color.lerp(this.snowFog, 0.5 * snowNow);
     }
     // seasons: in winter the rain falls as snow
     this.seasonTimer -= realDt;
@@ -1144,6 +1231,17 @@ export class Game {
     }
     const sn = this.season;
     this.seasonProps.update(realDt, sn.season, this.lateWinter, this.lighting.nightFactor);
+    if (this.lateWinter && this.lighting.nightFactor > 0.3 && st.speed > 0) {
+      this.bellT -= realDt;
+      if (this.bellT <= 0) {
+        this.bellT = 25 + Math.random() * 25;
+        const barn = st.structures.find((b) => b.kind === 'stable');
+        if (barn) {
+          const c = footprintCenter(barn.kind, barn.gx, barn.gz, barn.rot);
+          this.sfx('jingle_bells', c.x, c.z);
+        }
+      }
+    }
     // frosty breath puffs from horses in the cold
     if (sn.snow > 0.4) {
       this.breathT -= realDt;

@@ -145,6 +145,7 @@ export class HorseView {
 
   constructor(private ctx: Ctx) {
     ctx.bus.on('horsesChanged', () => this.sync());
+    ctx.bus.on('trick', (e) => this.trick(e.id, e.trick));
     this.ring = new THREE.Mesh(
       new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: ringTexture(), transparent: true, depthWrite: false }),
@@ -305,6 +306,11 @@ export class HorseView {
     const roots = [...this.vis.values()].map((v) => v.model.root);
     const hits = ray.intersectObjects(roots, true);
     return hits.length ? (hits[0].object.userData.horseId as number) ?? 0 : 0;
+  }
+
+  /** Show off a trick (works while the farm is paused too). */
+  trick(id: number, name: string): void {
+    this.vis.get(id)?.model.doTrick(name);
   }
 
   rigOf(id: number): HorseRig | null {

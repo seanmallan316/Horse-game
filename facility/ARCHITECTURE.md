@@ -402,3 +402,30 @@ public/models/           optional GLB models + manifest.json (Blender pipeline i
   The title screen shows a card per slot with a thumbnail (captured with saves, at most every 30 s), the farm name
   ("<first horse>'s Farm") and day / horses; empty slots start a new farm there; × deletes after a confirm.
   Nothing is saved until a farm has actually been started.
+
+## Polish round 6: new sounds & clips, letters, tricks, bigger UI
+
+* **Sounds**: `AudioEngine.setLoop(name, level, rate)` drives named loops. Ride mode plays `gallop_loop` at trot and
+  canter (volume and rate follow speed) or `snow_steps` in winter, `ride_sting` on start, `woosh_jump` on hops and
+  `collect` for horseshoes / carrots. `nicker` is the happy-horse sound (falls back to a pitched neigh),
+  `kids_laugh` when lesson children arrive and leave, `jingle_bells` now and then near the barns on late-winter
+  evenings.
+* **person.glb clips**: `PersonRig.pose` ('wave' | 'cheer') plays the authored clip when present (bone-offset or
+  arm-group fallbacks otherwise); riders use the `ride` clip (leg-bone bending only without it); lesson children
+  wave; the show crowd switches to `cheer` when the prize appears; tapping a helper makes them stop, wave and say hi.
+* **Snow at dusk**: season particles cap their point size (9 px) and fade out within ~4-12 m of the camera; in snow
+  the sky light, sun colour and fog are pulled towards neutral cool tones so dusk stays bluish-white.
+* **Letters from Grandma Rose** (`core/letters.ts`): eight letters over the first three weeks (at most one every two
+  days, daytime, never over another card / ride / photo / the first-day tutorial), each with a small goal measured
+  from lifetime counters and a gift (money or free decorations: `GameState.freeDecor`, shown as "Gift: N free" in
+  the build palette). A final letter when the farm reaches 3 stars (sticker "Grandma's Star"). Read-aloud aware.
+* **Tricks** (`horses/tricks.ts`): Bow, Nod yes, Wave a hoof, Spin; three practices learn one (90 game minutes rest
+  between practices, cheeky/brave horses learn faster). Tricks are bone rotations layered after the mixer in
+  `GltfHorse.applyTrick` (body/neck/head/front-leg bones; spin turns the model), with a group-based fallback in the
+  procedural horse. Show off from the card, the care screen ("Trick!"), or the daily **Talent show** in the Shows
+  panel: `ShowScene.playTalent` reuses the crowd staging (now `ShowScene.stage`), the horse performs each trick, the
+  crowd waves then cheers, a rosette pops and the horse earns $300.
+* **Settings**: Word size (Normal / Big) and Big buttons (`html.text-big`, `html.big-buttons`).
+* **Kid-friendliness fixes**: Cuddle / Dress up / Ride are never greyed out; tapping them when the horse is busy,
+  tired, hurt or a baby gives a kind reason instead. The ride Home button is bigger, the phone "Next" hint wraps
+  instead of being cut off, and helpers react when tapped.

@@ -32,6 +32,9 @@ export interface RideHost {
   toast(text: string): void;
   calm(): boolean;
   readAloud(): boolean;
+  /** looping sound (e.g. hoofbeats) at a level 0..1 and playback rate */
+  loop(name: string, level: number, rate?: number): void;
+  winter(): boolean;
 }
 
 /** Buildings the horse can't walk through (rings, jumping fields and paddocks are fine). */
@@ -113,7 +116,7 @@ export class RideMode {
     this.host.scene.add(this.group);
     this.mountRider();
     this.buildUI();
-    this.host.sfx('fanfare');
+    this.host.sfx('ride_sting');
     bump(ctx, 'rides');
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKeyUp);
@@ -129,6 +132,8 @@ export class RideMode {
   close(): void {
     if (!this.layer) return;
     cancelAnimationFrame(this.raf);
+    this.host.loop('gallop_loop', 0);
+    this.host.loop('snow_steps', 0);
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('keyup', this.onKeyUp);
     this.layer.remove();
@@ -341,7 +346,7 @@ export class RideMode {
     const h = this.horse;
     if (!h || this.jumpT > 0) return;
     this.jumpT = 0.0001;
-    this.host.sfx('jump', h.x, h.z);
+    this.host.sfx('woosh_jump', h.x, h.z);
   }
 
   // ---------------------------------------------------------------- per frame
@@ -408,6 +413,16 @@ export class RideMode {
     }
     h.jumpT = this.jumpT;
     this.rider?.update(dt, false, false);
+    // hoofbeats: a galloping loop at trot and canter (crunchy snow steps in winter), quiet in the air
+    const moving = this.jumpT === 0 && this.v > WALK_SPEED * 0.6;
+    const k = Math.min(1, this.v / CANTER_SPEED);
+    if (this.host.winter()) {
+      this.host.loop('snow_steps', moving ? 0.18 + 0.25 * k : 0, 0.8 + 0.7 * k);
+      this.host.loop('gallop_loop', 0);
+    } else {
+      this.host.loop('gallop_loop', moving && this.v > WALK_SPEED * 1.4 ? 0.12 + 0.3 * k : 0, 0.75 + 0.35 * k);
+      this.host.loop('snow_steps', 0);
+    }
     // chase camera swings round behind the horse
     this.host.rig.rotateTo(h.heading + Math.PI);
     // collectibles spin and bob
@@ -425,12 +440,11 @@ export class RideMode {
     this.group.remove(it.obj);
     ctx.state.rideItems!.got.push(it.idx);
     this.host.sparkle(it.pos.x, 1.3, it.pos.z, true);
-    if (it.kind === 'shoe') {
-      changeFunds(ctx, SHOE_REWARD, 'Golden horseshoe');
-      this.host.sfx('coin');
-    } else {
+    this.host.sfx('collect');
+    if (it.kind === 'shoe') changeFunds(ctx, SHOE_REWARD, 'Golden horseshoe');
+    else {
       h.morale = Math.min(100, h.morale + 10);
-      this.host.sfx('chew', h.x, h.z);
+      setTimeout(() => this.host.sfx('chew', h.x, h.z), 350);
     }
     bump(ctx, it.kind === 'shoe' ? 'shoes' : 'rideCarrots');
     this.updateCounts();

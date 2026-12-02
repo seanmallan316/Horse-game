@@ -9,6 +9,7 @@ import type { HorseRig } from '../horses/horseModel';
 import { GltfHorse } from '../horses/gltfHorse';
 import { dressHorse, isUnlocked, isWearing, lockText, SWATCH_NAMES, SWATCHES, WARDROBE, type WardrobeItem } from '../horses/wardrobe';
 import { esc, ICONS } from './icons';
+import { knownTricks } from '../horses/tricks';
 import { S } from './strings';
 import { speak } from './speech';
 
@@ -194,6 +195,7 @@ export class CareGame {
     L.innerHTML = `
       <div class="care-top"><h2>${h.unicorn ? ICONS.unicorn : ICONS.heart}<span>${esc(C.title(h.name))}</span></h2>
         <button class="btn" data-c="speak" title="${S.speak.button}" aria-label="${S.speak.button}">${ICONS.sound}</button>
+        ${knownTricks(h).length ? `<button class="btn gold" data-c="trick">${ICONS.sparkle}${S.tricks.careBtn}</button>` : ''}
         <button class="btn primary big" data-c="close">${C.done}</button></div>
       <div class="care-hint" role="status"></div>
       <div class="care-stage" tabindex="0" role="button" aria-label="${esc(h.name)}"></div>
@@ -217,6 +219,12 @@ export class CareGame {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-c],[data-m],[data-w],[data-sw]');
       if (!t) return;
       if (t.dataset.c === 'close') this.close();
+      else if (t.dataset.c === 'trick') {
+        const list = knownTricks(h);
+        this.host.ctx.bus.emit('trick', { id: h.id, trick: list[Math.floor(Math.random() * list.length)] });
+        this.host.sfx('nicker', h.x, h.z);
+        this.host.sparkle(h.x, 1.8, h.z, true);
+      }
       else if (t.dataset.c === 'speak') speak(`${C.title(h.name)}. ${(L.querySelector('.care-hint') as HTMLElement).textContent}`);
       else if (t.dataset.m) this.setMode(t.dataset.m as Mode);
       else if (t.dataset.w) this.toggleItem(t.dataset.w as WardrobeItem);

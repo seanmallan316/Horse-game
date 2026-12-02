@@ -124,6 +124,12 @@ export interface Horse extends HorseSpec {
   nickerAt?: number;
   /** personality (given once) */
   trait?: Trait;
+  /** trick progress 0..100 (100 = learned) */
+  tricks?: Record<string, number>;
+  /** game minute of the last trick practice */
+  trickAt?: number;
+  /** day of the last Talent show */
+  talentDay?: number;
   /** giving a riding lesson right now (lunging with a little rider) */
   lesson?: boolean;
   /** id of this horse's best friend (made by sharing a field) */
@@ -245,6 +251,10 @@ export interface GameState {
   lessonDay?: number;
   /** today's riding lesson, if any */
   lesson?: { day: number; horseId: number; kids: number; phase: 'arrive' | 'ride' | 'leave'; since: number; prevPref: string } | null;
+  /** Grandma Rose's letters */
+  letters?: { shown: string[]; gifts: string[]; lastDay: number };
+  /** free decorations still to place (gifts) */
+  freeDecor?: number;
   /** first-play helper (Biscuit) progress: step index, or -1 when finished/skipped */
   tutorial?: number;
   seed: number;
@@ -260,4 +270,8 @@ export interface Settings {
   readAloud: boolean;
   /** calmer camera moves, fewer confetti and sparkles */
   calmMotion?: boolean;
+  /** bigger words everywhere */
+  textSize?: 'normal' | 'big';
+  /** bigger buttons for little hands */
+  bigButtons?: boolean;
 }

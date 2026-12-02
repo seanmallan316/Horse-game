@@ -29,6 +29,7 @@ import { nextStep } from './nextStep';
 import { canSpeak, speak } from './speech';
 import { STICKERS } from '../core/progress';
 import { JOB_REWARD, JOBS, jobProgress } from '../core/jobs';
+import { practiseTrick, type Trick } from '../horses/tricks';
 import { renameHorse } from '../core/actions';
 import {
   PANEL_ICONS,
@@ -59,6 +60,7 @@ export interface UIHost {
   saveNow(): void;
   photoMode(): void;
   openRide(id: number): void;
+  talentShow(id: number): void;
   restartTutorial(): void;
   newGame(): void;
   focusHorse(id: number): void;
@@ -71,6 +73,7 @@ export interface UIHost {
   setMusic(v: number): void;
   setReadAloud(v: boolean): void;
   setCalm(v: boolean): void;
+  setLook(v: { textSize?: 'normal' | 'big'; bigButtons?: boolean }): void;
   openCare(id: number, mode?: 'pet' | 'dress'): void;
 }
 
@@ -360,7 +363,7 @@ export class HUD {
       return `<button class="pal-item ${d.decor ? 'decor' : ''} ${locked ? 'locked' : ''} ${this.tool === k ? 'active' : ''}" data-build="${k}" ${locked ? 'disabled' : ''} title="${esc(d.description)}">
           <span class="pi-icon">${icon}</span><span class="pi-body"><b>${d.name}</b>
           <span class="meta">${esc(d.description)}</span>${d.decor ? '' : `<span class="meta dim">${S.build.size(d.w, d.d, fmtMoney(d.upkeep))}</span>`}</span>
-          <span class="pi-cost">${locked ? `${ICONS.lock} ${S.build.locked(d.minRating ?? 0)}` : fmtMoney(d.cost)}</span></button>`;
+          <span class="pi-cost">${locked ? `${ICONS.lock} ${S.build.locked(d.minRating ?? 0)}` : d.decor && (st.freeDecor ?? 0) > 0 ? `<b class="free-tag">${S.build.freeDecor(st.freeDecor ?? 0)}</b>` : fmtMoney(d.cost)}</span></button>`;
     };
     this.palette.innerHTML =
       `<div class="pal-title">${S.build.title}</div>` +
@@ -500,6 +503,25 @@ export class HUD {
         this.togglePanel(null);
         this.host.openRide(id);
         return;
+      case 'trick-teach': {
+        const h = ctx.state.horses.find((x) => x.id === id);
+        if (h) practiseTrick(ctx, h, t.dataset.trick as Trick);
+        break;
+      }
+      case 'trick-show': {
+        ctx.bus.emit('trick', { id, trick: t.dataset.trick ?? 'bow' });
+        this.host.sfx('nicker');
+        ctx.bus.emit('hearts', id);
+        this.host.focusHorse(id);
+        break;
+      }
+      case 'textsize':
+        this.host.setLook({ textSize: t.dataset.id === 'big' ? 'big' : 'normal' });
+        break;
+      case 'talent':
+        this.togglePanel(null);
+        this.host.talentShow(id);
+        return;
       case 'rename':
         this.namePopup(id, false);
         return;
@@ -575,6 +597,7 @@ export class HUD {
     const t = e.target as HTMLInputElement;
     if (t.dataset.act === 'readaloud') this.host.setReadAloud(t.checked);
     if (t.dataset.act === 'calm') this.host.setCalm(t.checked);
+    if (t.dataset.act === 'bigbuttons') this.host.setLook({ bigButtons: t.checked });
     if (t.dataset.act === 'schedule') toggleSchedule(this.host.ctx, Number(t.dataset.id));
     if (t.dataset.act === 'venue') setVenuePref(this.host.ctx, Number(t.dataset.id), t.value as VenuePref);
     if (t.dataset.act === 'mute') {
@@ -941,6 +964,35 @@ export class HUD {
       if (r.left < q.right + 6 && r.right > q.left - 6 && r.top < q.bottom + 6 && r.bottom > q.top - 6) return true;
     }
     return false;
+  }
+
+  /** Result card after a Talent show. */
+  talentResult(name: string, tricks: string, money: string): void {
+    const T = S.tricks;
+    this.modal(T.talentTitle, `<div class="result-cup">${ICONS.medal ?? ICONS.trophy}</div><p class="big-text">${T.talentResult(esc(name), tricks, money)}</p>`, [{ label: S.shows.back, cls: 'primary big' }]);
+    this.confetti();
+    this.host.sfx('cheer');
+    if (this.host.settings.readAloud) speak(T.talentResult(name, tricks, money));
+  }
+
+  /** A cosy letter from Grandma Rose with one small goal and the gift for doing it. */
+  letterCard(id: string, gift: { money?: number; decor?: number }, onClose: () => void): void {
+    const G = S.grandma;
+    const L = G.letters[id];
+    this.togglePanel(null);
+    const giftText = [gift.money ? fmtMoney(gift.money) : '', gift.decor ? G.giftDecor(gift.decor) : ''].filter(Boolean).join(' + ');
+    const final = id === 'stars';
+    const body = `<div class="letter-paper"><div class="letter-ico">${ICONS.letter}</div><p class="letter-text">${L.text}</p>
+      <div class="letter-goal"><b>${final ? '' : G.goal}</b> ${L.goal}</div>
+      ${final ? '' : `<div class="letter-gift">${ICONS.heart}<span>${G.gift} <b>${giftText}</b></span></div>`}
+      <p class="letter-sign">${G.sign}</p></div>
+      ${canSpeak() ? `<button class="btn small speak-btn" data-letter="speak">${ICONS.sound}${S.speak.button}</button>` : ''}`;
+    const w = this.modal(G.from, body, [{ label: G.ok, cls: 'primary big', onClick: onClose }]);
+    w.classList.add('letter');
+    const text = `${L.text} ${final ? '' : `${G.goal} ${L.goal}.`} ${G.sign}`;
+    w.querySelector('[data-letter]')?.addEventListener('click', () => speak(text));
+    if (this.host.settings.readAloud) speak(text);
+    this.host.sfx('star');
   }
 
   /** Gentle bedtime summary. */

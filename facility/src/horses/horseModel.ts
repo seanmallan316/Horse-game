@@ -26,6 +26,8 @@ export interface HorseRig {
   setTack(visible: boolean): void;
   /** dress-up wardrobe items (and their colours) */
   setOutfit(o: Outfit | undefined): void;
+  /** play a trick (bow, spin, wave, nod) on top of the idle pose */
+  doTrick(name: string): void;
   update(dt: number, gait: Gait, scale: number): void;
   hoofWorld(leg: number, out: THREE.Vector3): THREE.Vector3;
   dispose(): void;
@@ -248,6 +250,32 @@ export class HorseModel implements HorseRig {
   private outfit: Outfit = {};
   private tackOn = false;
 
+  private trick = '';
+  private trickT = 0;
+
+  doTrick(name: string): void {
+    this.trick = name;
+    this.trickT = 0;
+  }
+
+  /** simple model: tricks by turning the body / neck groups */
+  private applyTrick(dt: number): void {
+    if (!this.trick) return;
+    this.trickT += dt;
+    const len = this.trick === 'spin' ? 1.9 : 2.4;
+    const t = this.trickT / len;
+    if (t >= 1) {
+      this.trick = '';
+      this.body.rotation.y = 0;
+      return;
+    }
+    const env = Math.sin(Math.min(1, t * 1.25) * Math.PI);
+    if (this.trick === 'spin') this.body.rotation.y = t * t * (3 - 2 * t) * Math.PI * 2;
+    else if (this.trick === 'bow') this.neck.rotation.x += 0.6 * env;
+    else if (this.trick === 'nod') this.neck.rotation.x += 0.3 * Math.max(0, Math.sin(t * Math.PI * 8)) * env;
+    else if (this.trick === 'wave') this.legs[0].hip.rotation.x = -1.0 * env + 0.3 * Math.sin(t * 30) * env;
+  }
+
   setOutfit(o: Outfit | undefined): void {
     this.outfit = { ...(o ?? {}) };
     const e = this.extras;
@@ -346,6 +374,7 @@ export class HorseModel implements HorseRig {
     // tail swish
     this.tail.rotation.z = Math.sin(this.t * 1.7) * 0.18 * (1 - a * 0.6) + Math.sin(this.t * 0.4) * 0.08;
     this.tail.rotation.x = -0.2 * a + Math.sin(ph) * 0.15 * a;
+    this.applyTrick(dt);
   }
 
   /** Approximate world position of a hoof (for dust). */
